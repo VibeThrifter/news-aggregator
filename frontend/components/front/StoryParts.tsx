@@ -21,7 +21,7 @@ export function StoryImage({ src, sizes, className = "", priority = false }: { s
   if (!src) return null;
   return (
     <div className={`relative overflow-hidden bg-paper-200 ${className}`}>
-      <Image src={src} alt="" fill priority={priority} sizes={sizes} className="object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
+      <Image src={src} alt="" fill priority={priority} sizes={sizes} className="object-cover transition-transform duration-500 ease-out motion-safe:group-hover:scale-[1.03]" />
     </div>
   );
 }

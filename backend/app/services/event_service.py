@@ -28,6 +28,7 @@ from backend.app.events.scoring import (
 from backend.app.events.maintenance import refresh_centroid
 from backend.app.repositories import EventRepository, InsightRepository
 from backend.app.services.insight_service import INSIGHT_REFRESH_TTL, InsightService
+from backend.app.services.talkshow_flags import is_talkshow_article, reanalyse_on
 from backend.app.llm.client import BaseLLMClient, LLMResponse
 from backend.app.llm.providers import NEWS_PIPELINE_PRIORITY, StepLLMClient
 
@@ -527,6 +528,9 @@ class EventService:
 
             repo = EventRepository(session)
             now = datetime.now(timezone.utc)
+            # A talk show piece (Story 14.46) starts an analysis only when the switch in Beheer
+            # lets the analysis read talk shows; else the item waits for a newspaper
+            schedule_insights = not is_talkshow_article(article) or await reanalyse_on()
             decision = await self._decide(
                 session=session,
                 article=article,
@@ -549,6 +553,7 @@ class EventService:
                     date_boost=decision.date_boost,
                     timestamp=now,
                     correlation_id=correlation_id,
+                    schedule_insights=schedule_insights,
                 )
                 correlation_log.info(
                     "event_assignment_linked",
@@ -573,6 +578,7 @@ class EventService:
                 entity_payload=entity_payload,
                 timestamp=now,
                 correlation_id=correlation_id,
+                schedule_insights=schedule_insights,
             )
             correlation_log.info(
                 "event_assignment_created",
@@ -1654,6 +1660,7 @@ class EventService:
         entity_payload: List[Dict[str, Optional[str]]],
         timestamp: datetime,
         correlation_id: str | None,
+        schedule_insights: bool = True,
     ) -> EventAssignmentResult:
         event = await repo.create_event_skeleton(
             article=article,
@@ -1683,7 +1690,10 @@ class EventService:
                 event.last_updated_at,
                 session=session,
             )
-        await self._maybe_schedule_insight_generation(event.id, event.last_updated_at, correlation_id)
+        if schedule_insights:
+            await self._maybe_schedule_insight_generation(
+                event.id, event.last_updated_at, correlation_id
+            )
         return EventAssignmentResult(
             article_id=article.id,
             event_id=event.id,

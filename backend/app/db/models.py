@@ -188,6 +188,8 @@ class LLMInsight(Base):
     statistical_issues: Mapped[List[Dict[str, Any]] | None] = mapped_column(JSON, nullable=True)
     timing_analysis: Mapped[Dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     scientific_plurality: Mapped[Dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    # Journalistieke maatstaven per artikel (Story 14.44, migration 028), checked against the texts
+    maatstaven: Mapped[List[Dict[str, Any]] | None] = mapped_column(JSON, nullable=True)
     raw_response: Mapped[str | None] = mapped_column(Text, nullable=True)
     generated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
@@ -962,4 +964,36 @@ class PressRelease(Base):
     text: Mapped[str] = mapped_column(Text, nullable=False)
     read_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow, server_default=func.now()
+    )
+
+
+class TalkshowVideo(Base):
+    """A talk show video the talk show service read (Story 14.46, migration 029).
+
+    Local working database only. ``parts`` holds the topics the LLM found with their piece and
+    where each went (``article_id``, or the items it was judged against); ``transcript`` the
+    captions as ``[start, duration, text]`` rows, cleared after a while (the storage rule). What
+    the website shows is the article of each linked topic.
+    """
+
+    __tablename__ = "talkshow_videos"
+    __table_args__ = (Index("idx_talkshow_videos_published", "published_at"),)
+
+    video_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    show: Mapped[str] = mapped_column(String(64), nullable=False)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    duration: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # split | too_short | too_long | no_captions | no_topics | failed
+    status: Mapped[str] = mapped_column(String(32), nullable=False)
+    transcript: Mapped[list[Any] | None] = mapped_column(JSONBType, nullable=True)
+    parts: Mapped[list[Any] | None] = mapped_column(JSONBType, nullable=True)
+    model: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    read_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow,
+        server_default=func.now()
     )

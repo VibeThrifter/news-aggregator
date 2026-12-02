@@ -35,7 +35,7 @@ export function PlaceNews({
               href={resolveEventSlug(item)}
               className="group block py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-blue"
             >
-              <span className="block font-serif text-[15px] font-bold leading-snug text-ink-900 decoration-1 underline-offset-4 group-hover:underline">
+              <span className="block font-serif text-[15px] font-bold leading-snug text-ink-900 transition-colors duration-150 group-hover:text-accent-blue">
                 {item.title}
               </span>
               <span className="mt-1 block text-xs text-ink-500">

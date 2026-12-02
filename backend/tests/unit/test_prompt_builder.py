@@ -530,6 +530,36 @@ def test_no_link_note_without_links() -> None:
     assert LINK_NOTE not in block
 
 
+def test_a_talk_show_piece_gives_its_checked_speakers() -> None:
+    """Story 14.46: captions mishear names ("Kuzu Mans" in event 11353), so the analysis gets the
+    names that were checked against the video and the rule for every other name in the piece."""
+    from backend.app.llm.prompt_builder import TALKSHOW_NOTE
+
+    builder = PromptBuilder(settings=Settings())
+    piece = _article(
+        "vi",
+        "Er wordt verteld dat iemand vijf keer belde. Albert Verlinde vindt dat onbeschaafd.",
+        source_metadata={
+            "media_type": "talkshow",
+            "talkshow": {
+                "quotes": [
+                    {"speaker": "Albert Verlinde", "role": "gast", "gist": "Onbeschaafd."},
+                    {"speaker": "Albert Verlinde", "role": "gast", "gist": "Een mes in de rug."},
+                    {"speaker": None, "role": "de presentator", "gist": "Vijf keer gebeld."},
+                    {"speaker": "Pim Sedee", "role": "", "gist": "Weinig informatie."},
+                ]
+            },
+        },
+    )
+
+    block = builder._format_article_capsules(builder._build_capsules([piece, _article("a", "Tekst.")]))
+
+    assert "   Sprekers aan tafel: Albert Verlinde (gast); Pim Sedee\n" in block
+    assert block.count("Sprekers aan tafel: ") == 1  # the piece only, not the newspaper article
+    assert block.startswith(TALKSHOW_NOTE)
+    assert "reconstructie" in TALKSHOW_NOTE and "meningen" in TALKSHOW_NOTE
+
+
 @pytest.mark.asyncio
 async def test_the_analysis_reads_quotes_from_a_press_release(
     session_factory: async_sessionmaker[AsyncSession], monkeypatch: pytest.MonkeyPatch

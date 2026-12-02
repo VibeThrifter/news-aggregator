@@ -79,6 +79,9 @@ const PHASE_LABELS: Record<string, string> = {
   provider_voice_search: "Zoek met AI (ontbrekende stemmen)",
   provider_voice_web: "Zoek met AI: zoeken op het web",
   provider_bias: "Bias per zin",
+  provider_foreign_match: "Buitenlandse feeds: bij welk nieuws",
+  provider_talkshow: "Talkshows (onderwerpen en stuk)",
+  provider_talkshow_match: "Talkshows: bij welk nieuws",
 };
 const PHASE_ORDER = Object.keys(PHASE_LABELS);
 

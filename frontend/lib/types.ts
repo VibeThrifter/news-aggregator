@@ -154,6 +154,35 @@ export type AggregationResponse = {
   timing_analysis?: TimingAnalysis | null;
   scientific_plurality?: ScientificPlurality | null;
   involved_countries?: InvolvedCountry[];
+  /** Journalistieke maatstaven per artikel (Story 14.44) */
+  maatstaven?: ArticleStandards[];
+};
+
+/** Wederhoor (Leidraad B.3): an accusation in the article and whether the accused answers there */
+export type StandardsHearing = {
+  zin: string;
+  wie: string;
+  door?: string;
+  reactie: "ja" | "weigert" | "niet_bereikbaar" | "nee";
+  reactie_zin?: string;
+};
+
+/** A judgement in the journalist's own voice (Leidraad C) */
+export type StandardsOpinion = { zin: string; oordeel?: string };
+
+/**
+ * What one article's text shows against the Leidraad of the Raad voor de Journalistiek (Story
+ * 14.44). The backend keeps only findings whose sentences stand in the article.
+ */
+export type ArticleStandards = {
+  article_id: number;
+  article_url: string;
+  source?: string;
+  soort: "nieuws" | "opinie" | "verslag";
+  wederhoor: StandardsHearing[];
+  mening_eigen_stem: StandardsOpinion[];
+  /** The sentence in which the outlet notes a correction */
+  rectificatie?: string;
 };
 
 export type SpectrumDistribution =
@@ -165,6 +194,8 @@ export interface EventSourceBreakdownEntry {
   article_count: number;
   spectrum?: string | number | null; // 0-10 scale or legacy string
   is_international?: boolean;
+  /** A foreign outlet the backend reads through its own feed (Story 9.8; the reader can pick it) */
+  from_feed?: boolean;
 }
 
 export interface EventListItem {
@@ -713,4 +744,39 @@ export interface EntityCooccurrence {
   last_event_slug?: string | null;
   last_event_title?: string | null;
   last_seen?: string | null;
+}
+
+/**
+ * One statement in a talk show part (Story 14.46 "Aan tafel"), read by the AI from the automatic
+ * captions. `speaker` null: the name is not known ("een gast", or the role when given).
+ */
+export interface TalkshowQuote {
+  speaker: string | null;
+  role: string | null;
+  gist: string;
+  /** At most one short quote (≤ 20 words); the captions are not reliable word for word */
+  quote: string | null;
+  /** Seconds into the video */
+  t: number;
+}
+
+/**
+ * articles.source_metadata.talkshow: one topic of a talk show video, stored as one article of the
+ * news item it is about (Story 14.46). The piece itself is in articles.summary.
+ */
+export interface TalkshowPart {
+  video_id: string;
+  /** Start and end of this topic in the video, in seconds */
+  start: number;
+  end: number;
+  /** Length of the whole video, in seconds */
+  duration: number;
+  programme: string;
+  broadcaster: string | null;
+  video_title: string;
+  /** One sentence: what this part discusses */
+  topic: string;
+  quotes: TalkshowQuote[];
+  ai: true;
+  model: string;
 }

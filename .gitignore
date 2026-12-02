@@ -74,3 +74,5 @@ data/vector_index.bin
 data/vector_index.meta.json
 data/scheduler_state.json
 data/local-db/
+# Aan tafel (Story 14.46): measurement runs with cached YouTube captions (never in git)
+data/talkshow-measure/

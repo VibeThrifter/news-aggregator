@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import useSWR from "swr";
 import { AlertTriangle, ArrowLeft, FlaskConical, Waypoints } from "lucide-react";
 
-import { pmMatch, pmNeighborhood } from "@/lib/api";
+import { getEntityAppearances, pmMatch, pmNeighborhood } from "@/lib/api";
 import { useUrlPanel } from "@/lib/explore/hooks";
 import { actorKeys } from "@/lib/explore/normalize";
 import { bestMatch, compatibleMatches, MIN_NETWORK_DEGREE } from "@/lib/explore/pm-graph";
@@ -104,6 +104,18 @@ export function ActorScreen({ slug }: { slug: string }) {
     return kind ? [`${kind}:${own}`] : [`person:${own}`, `org:${own}`, `actor:${own}`];
   }, [aliases, kind, resolved.researchKeys]);
 
+  // What the app knows about it (role in the model, research, the news it is in): the context a
+  // Wikipedia page found by name must fit. Same SWR key as "Ook in het nieuws": one call.
+  const appearances = useSWR(
+    aliases.length ? ["actor-appearances", aliases.join("|"), kind ?? "", demo] : null,
+    () => getEntityAppearances(aliases, 0, kind, { demo }),
+    exploreAuxSwrOptions,
+  );
+  const background = {
+    about: [entity?.role, entity?.type, lookup.data?.row?.role_label].filter(Boolean).join("\n"),
+    news: (appearances.data ?? []).map((row) => row.event_title).join("\n"),
+  };
+
   const typeLabel = [entity?.type, entity?.role].filter(Boolean).join(" · ") || (kind ? KIND_LABELS[kind] : "Actor");
   const pmError = Boolean(match.error || center.error);
 
@@ -175,7 +187,14 @@ export function ActorScreen({ slug }: { slug: string }) {
         {name !== "Onbekend" ? (
           <section className="space-y-2" aria-labelledby="actor-background">
             <SectionTitle id="actor-background">Achtergrond</SectionTitle>
-            <WikipediaBlock key={name} name={name} />
+            <WikipediaBlock
+              key={name}
+              name={name}
+              context={background}
+              wikidata={entity?.wikidata}
+              person={kind === "person"}
+              privatePerson={lookup.data?.row?.role_category === "prive"}
+            />
           </section>
         ) : null}
 

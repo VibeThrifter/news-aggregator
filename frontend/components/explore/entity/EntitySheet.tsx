@@ -1,8 +1,10 @@
 "use client";
 
 import { Pin, UserRound } from "lucide-react";
+import useSWR from "swr";
 
 import { actorKeys } from "@/lib/explore/normalize";
+import { researchTarget } from "@/lib/explore/research";
 import type { EventEntity } from "@/lib/types";
 
 import { dossierIds, useExplore } from "../ExploreContext";
@@ -11,6 +13,8 @@ import { PmSection } from "../network/PmSection";
 import { SubHeading } from "../ui/primitives";
 import { Sheet } from "../ui/Sheet";
 import { ArticleSearch, EntityCoverage, MentionsByOutlet } from "./ArticleMentions";
+import { fetchResearchLookup, researchSwrKey, researchSwrOptions } from "./useEntityResearch";
+import { useNewsText } from "./useNewsText";
 import { WikipediaBlock } from "./Wikipedia";
 
 const KIND_LABELS: Record<EventEntity["kind"], string> = {
@@ -35,6 +39,13 @@ export function EntitySheet({ entityKey }: { entityKey: string }) {
   const name = entity?.name ?? panel.param("n") ?? entityKey.replace(/-/g, " ");
   const keys = actorKeys(name, { person: entity?.kind === "person" });
   const aliases = Array.from(new Set([...(entity?.aliases ?? []), ...keys.aliases, entityKey]));
+
+  const news = useNewsText();
+  // "Wie is dit?" calls them a private person: no Wikipedia page (same SWR key as the research block)
+  const target = researchTarget({ entity, panelKey: entityKey, name, kindHint: entity?.kind ?? null });
+  const researchKeys = target ? [target.key] : [];
+  const research = useSWR(researchSwrKey(researchKeys, input.event.isDemo), () => fetchResearchLookup(researchKeys, input.event.isDemo), researchSwrOptions);
+  const isPerson = entity ? entity.kind === "person" : target?.kind === "person";
 
   // Where this person or organisation speaks in this news (one entry per outlet)
   const speaking = exploration.speakers.speakers.filter(
@@ -86,7 +97,13 @@ export function EntitySheet({ entityKey }: { entityKey: string }) {
 
         <section className="space-y-2">
           <SubHeading>Achtergrond</SubHeading>
-          <WikipediaBlock key={name} name={name} />
+          <WikipediaBlock
+            key={name}
+            name={name}
+            context={news}
+            person={isPerson}
+            privatePerson={research.data?.row?.role_category === "prive"}
+          />
         </section>
 
         <PmSection aliases={aliases} name={name} kind={entity?.kind ?? null} entityKey={entityKey} entity={entity} />

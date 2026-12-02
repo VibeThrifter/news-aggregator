@@ -1,16 +1,19 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import useSWR from "swr";
 import { ChevronDown, SlidersHorizontal } from "lucide-react";
 
 import { ApiClientError, EventListFilters, listEvents, type EventListItem } from "@/lib/api";
 import { DEFAULT_CATEGORY, getCategoryLabel } from "@/lib/categories";
+import { feedOutlets, outletList, readForeignOutlets, storeForeignOutlets } from "@/lib/foreign-outlets";
+import { readFeedOrder, storeFeedOrder, type FeedOrder } from "@/lib/front-page";
 import { eventListSwrOptions } from "@/lib/swr-config";
 
 import CategoryNav from "./CategoryNav";
 import DateRangeFilter from "./DateRangeFilter";
+import { ForeignOutletChip, ForeignOutletFilter } from "./ForeignOutletFilter";
 import { PILL } from "./explore/ui/primitives";
 import { FrontPage } from "./front/FrontPage";
 import MinSourcesFilter from "./MinSourcesFilter";
@@ -31,18 +34,15 @@ function getDefaultDateRange(): { startDate: string; endDate: string } {
 // undated: the default week was empty (the backend was off), so the page holds the newest news of any date
 type FeedPage = EventFeedResponse & { undated?: boolean };
 
-// The front page never stays empty only because nothing came in this week: without filters of the
-// reader it then shows the newest news there is
-async function listFeed(filters: EventListFilters): Promise<FeedPage> {
+// The front page never stays empty only because nothing came in this week: while the reader did not
+// choose a period it then shows the newest news there is. defaultPeriod comes from the page, which
+// knows the week it opened with: comparing with today's week here left a page that stayed open past
+// midnight empty (2026-12-02). A category or a number of sources is no choice of period ("Buitenland"
+// was empty while the news was paused, 2026-12-01); a search and a foreign outlet say so themselves
+export async function listFeed(filters: EventListFilters, defaultPeriod: boolean): Promise<FeedPage> {
   const page = await listEvents(filters);
-  const defaults = getDefaultDateRange();
-  const unfiltered =
-    !filters.search?.trim() &&
-    (!filters.category || filters.category === "all") &&
-    (filters.minSources ?? 1) <= 1 &&
-    filters.startDate === defaults.startDate &&
-    filters.endDate === defaults.endDate;
-  if (page.data.length > 0 || !unfiltered) return page;
+  const fallBack = defaultPeriod && !filters.search?.trim() && !filters.foreignOutlets?.length;
+  if (page.data.length > 0 || !fallBack) return page;
   return { ...(await listEvents({ ...filters, startDate: "", endDate: "" })), undated: true };
 }
 
@@ -118,6 +118,9 @@ function ErrorState({ message, onRetry, isRetrying }: ErrorStateProps) {
 
 interface EmptyStateProps {
   onRetry: () => void;
+  /** Buitenlandse blik: the outlets the reader picked, and the way back to all news */
+  foreignLabel?: string;
+  onClearForeign?: () => void;
   categoryLabel?: string;
   searchQuery?: string;
   onClearSearch?: () => void;
@@ -127,6 +130,8 @@ interface EmptyStateProps {
 
 function EmptyState({
   onRetry,
+  foreignLabel,
+  onClearForeign,
   categoryLabel,
   searchQuery,
   onClearSearch,
@@ -144,6 +149,9 @@ function EmptyState({
       message = `Geen events gevonden voor "${searchQuery}" in deze periode.`;
       hint = "Zoek in alle periodes of probeer een andere zoekterm.";
     }
+  } else if (foreignLabel) {
+    message = `Geen nieuws in deze periode waar ook ${foreignLabel} over schrijft.`;
+    hint = "Kies een langere periode of toon al het nieuws.";
   } else if (categoryLabel) {
     message = `Geen events in de categorie "${categoryLabel}".`;
     hint = "Probeer een andere categorie of bekijk alle events.";
@@ -165,6 +173,11 @@ function EmptyState({
             Zoek in alle periodes
           </button>
         )}
+        {foreignLabel && onClearForeign && (
+          <button type="button" onClick={onClearForeign} className={`${pill} border-ink-900 bg-ink-900 text-white hover:bg-ink-800`}>
+            Toon al het nieuws
+          </button>
+        )}
         {searchQuery && onClearSearch && (
           <button type="button" onClick={onClearSearch} className={`${pill} border-paper-300 bg-paper-50 text-ink-800 hover:bg-paper-200`}>
             Wis zoekopdracht
@@ -181,6 +194,11 @@ function EmptyState({
 type EventFeedResponse = Awaited<ReturnType<typeof listEvents>>;
 
 // Build a stable SWR key from filters
+const FEED_ORDERS: { id: FeedOrder; label: string }[] = [
+  { id: "tijd", label: "Tijd" },
+  { id: "bronnen", label: "Bronnen" },
+];
+
 function buildSwrKey(filters: EventListFilters): string {
   const params = new URLSearchParams();
   if (filters.startDate) params.set("startDate", filters.startDate);
@@ -190,6 +208,7 @@ function buildSwrKey(filters: EventListFilters): string {
   if (filters.search?.trim()) params.set("search", filters.search.trim());
   if (filters.searchAllPeriods) params.set("allPeriods", "true");
   if (filters.includeWithoutInsights) params.set("admin", "true");
+  if (filters.foreignOutlets?.length) params.set("foreign", [...filters.foreignOutlets].sort().join("|"));
   return `/api/events?${params.toString()}`;
 }
 
@@ -198,13 +217,35 @@ export default function EventFeed() {
   const activeCategory = searchParams.get("category") ?? DEFAULT_CATEGORY;
   const [searchQuery, setSearchQuery] = useState("");
   const [minSources, setMinSources] = useState(1);
-  const [dateRange, setDateRange] = useState(getDefaultDateRange);
+  // The week the page opened with; the period is the reader's choice once it differs
+  const [defaultRange] = useState(getDefaultDateRange);
+  const [dateRange, setDateRange] = useState(defaultRange);
+  const defaultPeriod = dateRange.startDate === defaultRange.startDate && dateRange.endDate === defaultRange.endDate;
   const [searchAllPeriods, setSearchAllPeriods] = useState(false);
   const [adminMode, setAdminMode] = useState(false);
   // The sources the reader chose; null = the default (every source except social media)
   const [chosenSources, setChosenSources] = useState<Set<string> | null>(null);
   // On phones the filters fold away behind one button
   const [filtersOpen, setFiltersOpen] = useState(false);
+  // Buitenlandse blik (Story 9.8): foreign outlets the reader picked, kept on this device. Read
+  // after the first render: the server has no storage
+  const [foreignOutlets, setForeignOutlets] = useState<string[]>([]);
+  useEffect(() => {
+    setForeignOutlets(readForeignOutlets());
+  }, []);
+  const chooseForeignOutlets = useCallback((names: string[]) => {
+    setForeignOutlets(names);
+    storeForeignOutlets(names);
+  }, []);
+  // The news of a day newest first or most outlets first: the reader's choice, kept on this device
+  const [order, setOrder] = useState<FeedOrder>("tijd");
+  useEffect(() => {
+    setOrder(readFeedOrder());
+  }, []);
+  const chooseOrder = useCallback((next: FeedOrder) => {
+    setOrder(next);
+    storeFeedOrder(next);
+  }, []);
 
   // Build filters object for server-side query
   const filters: EventListFilters = useMemo(() => ({
@@ -215,7 +256,8 @@ export default function EventFeed() {
     search: searchQuery,
     searchAllPeriods,
     includeWithoutInsights: adminMode,
-  }), [dateRange, activeCategory, minSources, searchQuery, searchAllPeriods, adminMode]);
+    foreignOutlets,
+  }), [dateRange, activeCategory, minSources, searchQuery, searchAllPeriods, adminMode, foreignOutlets]);
 
   // SWR key changes when filters change, triggering a new fetch
   const swrKey = useMemo(() => buildSwrKey(filters), [filters]);
@@ -224,7 +266,7 @@ export default function EventFeed() {
   // page; "Meer nieuws" adds the next ones (FEED_PAGE_SIZE each).
   const { data, error, isLoading, isValidating, mutate } = useSWR<FeedPage>(
     swrKey,
-    () => listFeed(filters),
+    () => listFeed(filters, defaultPeriod),
     eventListSwrOptions,
   );
 
@@ -276,6 +318,18 @@ export default function EventFeed() {
     }));
   }, [loaded]);
 
+  // The foreign outlets with a feed of their own that the news shown so far holds (they stay in the
+  // list while the reader looks at the news of one of them)
+  const [seenFeedOutlets, setSeenFeedOutlets] = useState<string[]>([]);
+  useEffect(() => {
+    const found = feedOutlets(loaded);
+    setSeenFeedOutlets((seen) => (found.every((name) => seen.includes(name)) ? seen : Array.from(new Set([...seen, ...found])).sort((a, b) => a.localeCompare(b, "nl"))));
+  }, [loaded]);
+  const foreignOptions = useMemo(
+    () => Array.from(new Set([...seenFeedOutlets, ...foreignOutlets])).sort((a, b) => a.localeCompare(b, "nl")),
+    [seenFeedOutlets, foreignOutlets],
+  );
+
   // Until the reader chooses, every source except social media; also the sources that only appear
   // on a later page
   const selectedSources = useMemo(
@@ -301,14 +355,14 @@ export default function EventFeed() {
   }, [data?.data, events]);
 
   const errorMessage = error ? resolveErrorMessage(error) : null;
-  const defaultRange = useMemo(getDefaultDateRange, []);
   const filtersChanged =
+    order !== "tijd" ||
     minSources > 1 ||
+    foreignOutlets.length > 0 ||
     adminMode ||
     // Per source in the news shown, so a search (fewer sources) does not count as a change
     availableSources.some((source) => selectedSources.has(source.name) === SOCIAL_MEDIA_SOURCES.has(source.name)) ||
-    dateRange.startDate !== defaultRange.startDate ||
-    dateRange.endDate !== defaultRange.endDate;
+    !defaultPeriod;
 
   // Get label for empty state
   const activeCategoryLabel =
@@ -400,6 +454,23 @@ export default function EventFeed() {
             onEndDateChange={handleEndDateChange}
           />
           <MinSourcesFilter value={minSources} onChange={handleMinSourcesChange} />
+          <div role="group" aria-label="Sorteer het nieuws" className="inline-flex min-h-[40px] items-center gap-1 rounded-full border border-paper-300 bg-paper-50 p-1 text-sm font-semibold">
+            <span className="pl-2.5 pr-1 font-normal text-ink-500">Sorteer</span>
+            {FEED_ORDERS.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                aria-pressed={order === option.id}
+                onClick={() => chooseOrder(option.id)}
+                className={`min-h-[32px] rounded-full px-3 transition-colors ${
+                  order === option.id ? "bg-ink-900 text-white" : "text-ink-800 hover:bg-paper-200"
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+          <ForeignOutletFilter outlets={foreignOptions} chosen={foreignOutlets} onChange={chooseForeignOutlets} />
           <SourceFilter
             sources={availableSources}
             selectedSources={selectedSources}
@@ -420,6 +491,8 @@ export default function EventFeed() {
         </div>
       </div>
 
+      <ForeignOutletChip chosen={foreignOutlets} onClear={() => chooseForeignOutlets([])} />
+
       {/* Event Feed */}
       <div id="event-feed" role="tabpanel" aria-label="Event feed">
         {errorMessage ? (
@@ -429,6 +502,8 @@ export default function EventFeed() {
         ) : events.length === 0 ? (
           <EmptyState
             onRetry={handleRefresh}
+            foreignLabel={foreignOutlets.length ? outletList(foreignOutlets) : undefined}
+            onClearForeign={() => chooseForeignOutlets([])}
             categoryLabel={activeCategoryLabel}
             searchQuery={searchQuery.trim() || undefined}
             onClearSearch={handleClearSearch}
@@ -437,7 +512,7 @@ export default function EventFeed() {
           />
         ) : (
           <>
-            <FrontPage events={events} leadPool={leadPool} />
+            <FrontPage events={events} leadPool={leadPool} order={order} />
             {hasMore ? (
               <div className="mt-12 flex flex-col items-center gap-2">
                 <button type="button" onClick={() => void loadMore()} disabled={loadingMore} className={`${PILL} disabled:opacity-60`}>

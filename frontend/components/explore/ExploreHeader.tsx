@@ -14,6 +14,7 @@ import { formatEventTimeframe, getCountryFlag, getCountryName, outletsLine } fro
 
 import { useExplore } from "./ExploreContext";
 import { EntityText } from "./entity/EntityText";
+import { ShareButton } from "./ShareButton";
 import { FullStory } from "./summary/FullStory";
 import { Balloon } from "./ui/Balloon";
 import { PILL } from "./ui/primitives";
@@ -73,10 +74,13 @@ export function ExploreHeader() {
         <Link href="/" className={PILL}>
           <ArrowLeft size={16} /> Nieuws
         </Link>
-        <button type="button" onClick={() => panel.open("dossier")} className={PILL}>
-          <FolderOpen size={16} /> Bewaard
-          {dossierCount ? <span className="rounded-full bg-ink-900 px-1.5 text-xs text-white">{dossierCount}</span> : null}
-        </button>
+        <div className="flex items-center gap-2">
+          <ShareButton title={input.event.title} />
+          <button type="button" onClick={() => panel.open("dossier")} className={PILL}>
+            <FolderOpen size={16} /> Bewaard
+            {dossierCount ? <span className="rounded-full bg-ink-900 px-1.5 text-xs text-white">{dossierCount}</span> : null}
+          </button>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-500">

@@ -92,7 +92,28 @@ const SOURCE_DOMAINS: Record<string, string> = {
   "INDEPEN": "indepen.eu",
 };
 
+// A talk show's own logo (Story 14.46): the picture of its YouTube channel. Its videos are on
+// youtube.com and the broadcaster's site has another logo (SBS6 gives Kijk's), so no domain gives it.
+// A new programme in backend/app/data/talkshows.yaml gets its line here (og:image of its channel page)
+const CHANNEL_PICTURE = (id: string) => `https://yt3.googleusercontent.com/${id}=s64-c-k-c0x00ffffff-no-rj`;
+const SOURCE_LOGOS: Record<string, string> = {
+  "Pauw & De Wit": CHANNEL_PICTURE("Zx8-hccL1tL8z4WHdYGg4FPEphuVHl31TkVbu1NtclH4qmp9WdIO_lUkKyX0FbZoW7ER7TRRkQ"),
+  "Buitenhof": CHANNEL_PICTURE("AUl4ZWvTKAr3mLTHdh3LHoV_7qPIHQ9HoJ5I2vs49G1y6obq9PVQSnZiVa9OKsDKOB4WSO7eiw"),
+  "Nieuws van de Dag": CHANNEL_PICTURE("IVbSP0hudwLcZeEOUvMjZy59EgRLQ5Iu7vAuRahJu9ib9dN1LbzS2S5IsJUa63ptTvmyswKOkA"),
+  "Vandaag Inside": CHANNEL_PICTURE("7eSHxno1_rQRK3hUjUD8-93GKicmIWXVs329WxiFivT-MvcUYSJLhvrw4KxKoK8-AcKu-owUKA"),
+  // On the channel of Vandaag Inside
+  "De Oranjezondag": CHANNEL_PICTURE("7eSHxno1_rQRK3hUjUD8-93GKicmIWXVs329WxiFivT-MvcUYSJLhvrw4KxKoK8-AcKu-owUKA"),
+  "NPO Radio 1": CHANNEL_PICTURE("R_n6YCB0rfVPekeB5lbjgBOcsnEEpI-5yHLYXvDxYXlG5E5rU8Z912O6Yc8LzQzL3pBAn0xuHA"),
+};
+
+/** The source's own logo when its domain does not give it (a talk show), else null. */
+export function getSourceLogo(sourceName: string): string | null {
+  return SOURCE_LOGOS[sourceName] ?? null;
+}
+
 export function getSourceFaviconUrl(sourceName: string): string {
+  const logo = SOURCE_LOGOS[sourceName];
+  if (logo) return logo;
   const domain = SOURCE_DOMAINS[sourceName];
   if (domain) {
     return `https://www.google.com/s2/favicons?domain=${domain}&sz=32`;

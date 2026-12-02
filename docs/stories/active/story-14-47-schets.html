@@ -1,0 +1,1102 @@
+<!doctype html>
+<!--
+  Schets bij Story 14.47 (docs/stories/active/story-14-47-de-kring.md), 2026-12-01. Geen app-code.
+  Open dit bestand in een browser. Het nieuws is event 11682; wie waar aan het woord komt (VOICES) is met de
+  hand uit de artikelteksten gehaald. De layoutfuncties in het script (ORDER, layout: pebble, arrange, band,
+  de stemmen met relax/leave) zijn de referentie voor de bouw.
+-->
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>:root{color-scheme:light}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style>
+</head>
+<body>
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Kring van stemmen</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Merriweather:wght@700;900&display=swap">
+<style>
+/* Layout: the news app's event page. A paper page, white rounded cards, serif headings. One figure card:
+   the ring with the angle groups as clouds around the news, next to it (under it on a phone) what you
+   tapped. Layers (voices, contradictions) are switched on with pills. Then the voices as a table.
+   One look on purpose: the app is light only, and this page shows the app. */
+:root {
+  --paper: #fafafa;
+  --card: #ffffff;
+  --wash: #f5f5f5;
+  --line: #eeeeee;
+  --line-2: #dcdcdc;
+  --ink: #1a1a1a;
+  --ink-2: #333333;
+  --ink-3: #666666;
+  --ink-4: #808080;
+  --ink-5: #b3b3b3;
+  --g-a: #0ea5e9;
+  --g-b: #f59e0b;
+  --g-c: #8b5cf6;
+  --g-d: #ef4444;
+  --g-e: #10b981;
+  --serif: "Merriweather", Georgia, Cambria, "Times New Roman", serif;
+  --sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.5;
+  padding-block: 22px 56px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  -webkit-font-smoothing: antialiased;
+}
+.page { max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+h1, h2, h3 { font-family: var(--serif); font-weight: 700; margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(22px, 4.6vw, 30px); line-height: 1.2; font-weight: 900; letter-spacing: -0.01em; }
+h2 { font-size: 19px; line-height: 1.25; }
+h3 { font-size: 15px; line-height: 1.35; }
+p { margin: 0; }
+.head { display: flex; flex-direction: column; gap: 8px; padding: 4px 2px 2px; }
+.kicker { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-3); }
+.tag { display: inline-flex; align-items: center; border-radius: 999px; background: var(--ink); color: var(--card); padding: 3px 10px; font-size: 12px; font-weight: 600; }
+.meta { font-size: 13px; color: var(--ink-3); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 24px; padding: 20px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+@media (max-width: 480px) { .card { padding: 16px; border-radius: 20px; } .ring-wrap { margin-inline: -8px; } }
+.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; }
+.layers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.layers .cap { font-size: 13px; color: var(--ink-3); margin-right: 2px; }
+.pill { appearance: none; font: inherit; font-size: 13px; font-weight: 500; line-height: 1; border: 1px solid var(--line-2); background: var(--card); color: var(--ink-2); border-radius: 999px; padding: 8px 14px; cursor: pointer; }
+.pill:hover { background: var(--wash); }
+.pill[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--card); }
+.key { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--ink-3); }
+.key:empty { display: none; }
+.key span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--ink); flex: none; }
+.dot.open { background: var(--card); border: 1.5px solid var(--ink-4); }
+.glyph { display: inline-flex; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--ink); align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: var(--ink); line-height: 1; flex: none; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
+
+.figure { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (min-width: 900px) { .figure { grid-template-columns: minmax(0, 1.35fr) minmax(290px, 0.65fr); gap: 28px; } }
+.ring-wrap { min-width: 0; display: flex; justify-content: center; }
+#ring { display: block; max-width: 100%; height: auto; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; }
+#ring text { font-family: var(--sans); }
+#ring [role="button"] { cursor: pointer; outline: none; }
+#ring [role="button"]:focus-visible .focus-ring { stroke: var(--ink); }
+.focus-ring { fill: none; stroke: transparent; stroke-width: 2; }
+.hit { fill: transparent; }
+.horizon { fill: none; stroke: var(--line-2); stroke-width: 1.5; }
+.beam { opacity: 0.11; transition: opacity 0.18s; }
+.beam.is-faded { opacity: 0.03; }
+.leader { stroke: var(--ink-5); stroke-width: 1; transition: opacity 0.18s; }
+.cloud { transition: opacity 0.18s; }
+.cloud-back { fill: var(--card); stroke: var(--card); stroke-linejoin: round; }
+.cloud-tint { opacity: 0.19; transition: opacity 0.18s; }
+.cloud-tint polygon { stroke-linejoin: round; }
+.cloud.is-on .cloud-tint { opacity: 0.3; }
+.cloud.is-faded .cloud-tint { opacity: 0.06; }
+.a-label { transition: opacity 0.18s; }
+.a-label text { fill: var(--ink); font-weight: 600; text-anchor: middle; }
+.a-label.is-faded { opacity: 0.3; }
+.chip { transition: opacity 0.18s; }
+.chip .body { fill: var(--card); stroke: var(--line-2); stroke-width: 1; }
+.chip text { fill: var(--ink); font-weight: 600; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.chip.is-sel .body { fill: var(--ink); stroke: var(--ink); }
+.chip.is-sel text { fill: var(--card); }
+.chip.is-on .body { stroke: var(--ink); stroke-width: 1.8; }
+.chip.is-named .body { stroke: var(--ink-4); stroke-dasharray: 3 3; }
+.chip.is-muted { opacity: 0.3; }
+.core .disc { fill: var(--card); stroke: var(--ink); stroke-width: 1.5; }
+.core.is-on .disc { fill: var(--ink); }
+.core text { fill: var(--ink); font-weight: 700; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.core.is-on text { fill: var(--card); }
+.same { fill: var(--card); stroke: var(--ink-4); stroke-width: 1; }
+.same-text { fill: var(--ink-2); font-size: 10px; font-weight: 700; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.copy-line { stroke: var(--ink-4); stroke-width: 1.2; stroke-dasharray: 2 4; opacity: 0; transition: opacity 0.18s; }
+.copy-line.is-on { opacity: 1; }
+.spoke { stroke: var(--ink-4); stroke-width: 1.2; opacity: 0; transition: opacity 0.18s; }
+.spoke.is-on { opacity: 1; }
+.spoke.is-on.is-strong { stroke: var(--ink); stroke-width: 1.5; }
+.spoke.is-named { stroke-dasharray: 3 3; }
+.voice { transition: opacity 0.18s; }
+.voice.is-off { opacity: 0.1; }
+.voice.is-dim { opacity: 0.2; }
+.voice .disc { fill: var(--ink); stroke: var(--card); stroke-width: 2; }
+.voice .ini { fill: var(--card); font-weight: 700; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.voice.is-open .disc { fill: var(--card); stroke: var(--ink-4); stroke-width: 1.6; }
+.voice.is-open .ini { fill: var(--ink-3); }
+.v-label { fill: var(--ink-2); font-size: 11.5px; font-weight: 500; dominant-baseline: central; paint-order: stroke; stroke: var(--card); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; transition: opacity 0.18s; }
+.v-label.is-hidden { opacity: 0; }
+.clash path { fill: none; stroke: var(--ink-2); stroke-width: 1.2; transition: opacity 0.18s; }
+.clash.is-on path { stroke: var(--ink); stroke-width: 1.8; }
+.clash.is-faded { opacity: 0.2; }
+.clash .badge { fill: var(--card); stroke: var(--ink); stroke-width: 1.5; }
+.clash.is-on .badge { fill: var(--ink); }
+.clash .sign { fill: var(--ink); font-weight: 700; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.clash.is-on .sign { fill: var(--card); }
+.mark .shape { fill: var(--card); stroke: var(--ink-4); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.mark.is-on .shape { stroke: var(--ink); stroke-width: 2; }
+.mark .num { fill: var(--ink-3); font-size: 11px; font-weight: 700; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.mark-cap { fill: var(--ink-3); font-size: 12px; dominant-baseline: central; }
+.float { pointer-events: none; }
+.float rect { fill: var(--ink); }
+.float text { fill: var(--card); font-size: 12px; font-weight: 600; dominant-baseline: central; text-anchor: middle; }
+@media (prefers-reduced-motion: reduce) { .beam, .cloud, .cloud-tint, .a-label, .chip, .spoke, .voice, .v-label, .clash path, .copy-line, .leader { transition: none; } }
+
+.side { min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.readout { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.readout .who { display: flex; flex-direction: column; gap: 4px; }
+.readout .sub { font-size: 13px; color: var(--ink-3); display: flex; gap: 7px; align-items: baseline; }
+.readout .sub .swatch { align-self: flex-start; margin-top: 5px; }
+.readout .count { font-size: 14px; font-weight: 600; color: var(--ink); }
+.readout .body { font-size: 14px; color: var(--ink-2); }
+.block { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.block > .label { font-size: 13px; color: var(--ink-3); display: flex; align-items: center; gap: 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip-btn { appearance: none; font: inherit; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--paper); color: var(--ink-2); border-radius: 999px; padding: 6px 11px; font-size: 13px; line-height: 1.25; cursor: pointer; text-align: left; max-width: 100%; }
+.chip-btn:hover { border-color: var(--line-2); background: var(--wash); }
+.chip-btn small { color: var(--ink-3); font-size: 12px; }
+.chip-btn:focus-visible, .pill:focus-visible, .angle:focus-visible, .more:focus-visible, .reset:focus-visible, .missing button:focus-visible, .says button:focus-visible, #matrix [role="button"]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.more, .reset { appearance: none; font: inherit; font-size: 13px; color: var(--ink-3); background: none; border: 0; padding: 4px 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; align-self: flex-start; }
+.plain { font-size: 13px; color: var(--ink-3); }
+.missing { display: flex; flex-direction: column; gap: 6px; }
+.missing button { appearance: none; font: inherit; font-size: 13px; line-height: 1.35; color: var(--ink-2); background: var(--card); border: 1.5px dashed var(--line-2); border-radius: 14px; padding: 7px 11px; display: flex; gap: 8px; text-align: left; cursor: pointer; }
+.missing button b { color: var(--ink-3); font-weight: 700; }
+.hint { font-size: 13px; color: var(--ink-4); }
+.angles { display: flex; flex-direction: column; }
+.angle { appearance: none; font: inherit; text-align: left; background: none; border: 0; border-radius: 12px; padding: 7px 8px; margin: 0 -8px; display: grid; grid-template-columns: 10px minmax(0, 1fr); gap: 1px 10px; align-items: baseline; cursor: pointer; color: var(--ink); }
+.angle:hover { background: var(--wash); }
+.angle .swatch { align-self: center; grid-row: 1; }
+.angle .name { font-size: 14px; font-weight: 600; grid-column: 2; line-height: 1.35; }
+.angle .with { font-size: 13px; color: var(--ink-3); grid-column: 2; }
+.says { display: flex; flex-direction: column; gap: 10px; }
+.says .row { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
+.says .row p { font-size: 14px; color: var(--ink-2); line-height: 1.4; }
+.sides { display: flex; flex-direction: column; gap: 12px; }
+.sides .side-row { display: flex; flex-direction: column; gap: 6px; }
+.sides .side-row p { font-size: 14px; color: var(--ink-2); line-height: 1.4; }
+.clash-row { appearance: none; font: inherit; text-align: left; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 8px 11px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; color: var(--ink); }
+.clash-row:hover { background: var(--wash); border-color: var(--line-2); }
+.clash-row b { font-size: 13.5px; font-weight: 600; }
+.clash-row span { font-size: 13px; color: var(--ink-3); }
+
+.table-scroll { overflow-x: auto; margin: 0 -4px; padding: 0 4px; }
+#matrix { border-collapse: collapse; width: 100%; font-size: 13px; }
+#matrix th, #matrix td { padding: 0; }
+#matrix thead th { vertical-align: bottom; padding-bottom: 8px; font-weight: 600; }
+#matrix .col { width: 26px; text-align: center; cursor: pointer; }
+#matrix .col .v { display: inline-flex; flex-direction: row; align-items: center; gap: 5px; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; font-size: 11.5px; color: var(--ink-2); }
+#matrix .col.is-on .v { color: var(--ink); font-weight: 700; }
+#matrix tbody tr { border-top: 1px solid var(--line); }
+#matrix tbody th { text-align: left; font-weight: 400; padding: 7px 8px 7px 0; color: var(--ink); cursor: pointer; min-width: 128px; }
+#matrix tbody tr.is-on th { font-weight: 600; }
+#matrix tbody tr.is-on, #matrix td.is-on { background: var(--wash); }
+#matrix td { text-align: center; }
+#matrix td .dot { width: 9px; height: 9px; vertical-align: middle; }
+#matrix .none th { color: var(--ink-3); cursor: pointer; }
+#matrix .none-row { display: flex; gap: 8px; align-items: flex-start; }
+#matrix .none .num { display: inline-flex; flex: none; width: 18px; height: 18px; border-radius: 50%; border: 1.5px dashed var(--ink-4); align-items: center; justify-content: center; font-size: 10.5px; font-weight: 700; color: var(--ink-3); margin-top: 1px; }
+@media (max-width: 480px) { #matrix .col { width: 21px; } #matrix tbody th { min-width: 112px; font-size: 12.5px; } }
+
+.notes ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; color: var(--ink-2); font-size: 14px; max-width: 72ch; }
+</style>
+
+<main class="page">
+  <header class="head">
+    <p class="kicker"><span class="tag">Schets</span> nog niet gebouwd</p>
+    <h1>Politiek akkoord over terugkeerhub in Rwanda, veel zorgen</h1>
+    <p class="meta">16 november 2026 · 10 Nederlandse outlets · 21 artikelen</p>
+  </header>
+
+  <section class="card" aria-labelledby="fig-title">
+    <div class="top">
+      <h2 id="fig-title">Wie zegt wat?</h2>
+      <div class="layers" role="group" aria-label="Ook tonen">
+        <span class="cap">Ook tonen</span>
+        <button class="pill" type="button" aria-pressed="false" data-layer="voices">Stemmen</button>
+        <button class="pill" type="button" aria-pressed="false" data-layer="clashes">Tegenspraak</button>
+      </div>
+    </div>
+    <div class="key" id="key" aria-hidden="true"></div>
+    <div class="figure">
+      <div class="ring-wrap" id="ring-wrap">
+        <svg id="ring" role="group" aria-label="De invalshoeken rond het nieuws, met de outlets die het zo brengen"></svg>
+      </div>
+      <div class="side">
+        <div class="readout" id="readout" aria-live="polite"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="matrix-title">
+    <h2 id="matrix-title">Wie komt waar aan het woord?</h2>
+    <div class="table-scroll"><table id="matrix" aria-label="Stemmen per outlet"></table></div>
+  </section>
+
+  <section class="card notes" aria-labelledby="notes-title">
+    <h2 id="notes-title">Bij deze schets</h2>
+    <ul>
+      <li>Het nieuws en de 21 artikelen zijn echt. De invalshoeken, wat elke outlet benadrukt, de tegenspraak, ‘zelfde tekst’ en wat niemand belicht staan zo in de app.</li>
+      <li>Van de zes ontbrekende stemmen uit de app staan er drie buiten de kring. De andere drie staan er anders in: UNHCR en IOM worden genoemd, de Spaanse premier en een jurist komen aan het woord.</li>
+      <li>Wie bij welke outlet praat of alleen genoemd wordt, is voor deze schets met de hand uit de teksten gehaald.</li>
+      <li>Welke wolk naast welke staat is uitgerekend: outlets die stemmen of tekst delen zo dicht mogelijk bij elkaar. De afstand tussen twee wolken zegt niets.</li>
+      <li>Vijf invalshoeken: deze analyse is van vóór de regel van hoogstens vier.</li>
+      <li>Niet in de schets: vijf buitenlandse outlets (daarvan is alleen de kop bekend) en de talkshow.</li>
+    </ul>
+  </section>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---- The news item (event 11682). Angles, stances, contradictions and gaps as the app has them;
+  //      who speaks where checked by hand against the article texts -------------------------------
+  const GROUPS = [
+    { key: "A", color: "var(--g-a)", label: "Kabinet presenteert de hub als stap naar meer terugkeer",
+      summary: "Deze bronnen brengen het nieuws vooral als beleidsstap, met citaten uit het persbericht en nadruk op de terugkeerdoelstelling en de voorwaarden voor deelnemers." },
+    { key: "B", color: "var(--g-b)", label: "Zorgen over mensenrechten en het autoritaire regime in Rwanda",
+      summary: "Deze bronnen benadrukken de mensenrechtensituatie in Rwanda, de kritiek van organisaties en de vraag of het plan binnen de EU-regels past." },
+    { key: "C", color: "var(--g-c)", label: "Juridische haalbaarheid en beperkte omvang",
+      summary: "Deze bronnen zetten vraagtekens bij de snelheid en juridische houdbaarheid van de uitzettingen, en wijzen op de verwachte rechtszaken en de kleine aantallen." },
+    { key: "D", color: "var(--g-d)", label: "Buitenlandse reacties: Spaanse kritiek en Rwandese verdediging",
+      summary: "Deze bronnen, gebaseerd op ANP-berichtgeving, geven de reacties van de Spaanse premier en de Rwandese minister weer." },
+    { key: "E", color: "var(--g-e)", label: "Satirische blik op het kabinet en de deal",
+      summary: "Deze bron neemt de deal met een ironische en kritische toon op en bekritiseert vooral het kabinet." },
+  ];
+  const OUTLETS = [
+    { key: "nos", name: "NOS", short: "NOS", group: "A", says: ["Persbericht-citaten: terugkeer is essentieel en cruciaal voor draagvlak"] },
+    { key: "rtl", name: "RTL Nieuws", short: "RTL", group: "A", says: ["Kabinet ziet kansen in nieuwe Europese regels"] },
+    { key: "telegraaf", name: "De Telegraaf", short: "Telegraaf", group: "A", says: ["Afgewezen asielzoekers die niet meewerken worden op het vliegtuig gezet"] },
+    { key: "volkskrant", name: "de Volkskrant", short: "Volkskrant", group: "B", says: ["Plan lijkt in strijd met EU-regels en werkt met een autoritair regime"] },
+    { key: "nu", name: "NU.nl", short: "NU.nl", group: "B", says: ["46 organisaties uiten zorgen; afspraken over toezicht nog niet concreet"] },
+    { key: "trouw", name: "Trouw", short: "Trouw", group: "B", says: ["Amnesty noemt de plannen schandelijk en ziet een zwart gat voor mensenrechten"] },
+    { key: "ad", name: "AD", short: "AD", group: "C", says: ["Juridisch kan het in principe, maar individuele rechtszaken zijn waarschijnlijk"] },
+    { key: "parool", name: "Het Parool", short: "Parool", group: "C", says: ["Kabinet wil vooral bewijzen dat terugsturen naar een derde land kan; procedures kunnen jaren duren"] },
+    { key: "dds", name: "De Dagelijkse Standaard", short: "DDS", group: "D", says: ["Sánchez ziet geen toekomst of menselijkheid in het plan", "Rwanda stelt dat het uit solidariteit meedoet en noemt de opvang van vluchtelingen"] },
+    { key: "geenstijl", name: "GeenStijl", short: "GeenStijl", group: "E", says: ["Spottende toon over het kabinet en de Rwanda-deal"] },
+  ];
+  // s: the outlet lets them speak (a quote, or what they say with their name); n: only named
+  const VOICES = [
+    { id: "berendsen", name: "Tom Berendsen", ini: "TB", role: "minister van Buitenlandse Zaken (CDA)", s: ["nos", "nu", "ad", "parool", "dds"], n: ["telegraaf", "volkskrant", "trouw", "geenstijl"] },
+    { id: "vdbrink", name: "Bart van den Brink", ini: "BB", role: "minister van Asiel en Migratie", s: ["volkskrant", "geenstijl", "parool", "dds"], n: ["nos", "telegraaf", "nu", "ad", "trouw"] },
+    { id: "unhcr", name: "UNHCR", ini: "UN", role: "VN-vluchtelingenorganisatie", s: [], n: ["nu", "ad", "parool", "volkskrant", "dds"] },
+    { id: "iom", name: "IOM", ini: "IO", role: "Internationale Organisatie voor Migratie", s: [], n: ["nu", "ad", "parool", "volkskrant", "dds"] },
+    { id: "vluchtelingenwerk", name: "VluchtelingenWerk", ini: "VW", role: "vluchtelingenorganisatie", s: ["rtl", "volkskrant"], n: ["nu", "dds"] },
+    { id: "hulp46", name: "46 hulporganisaties", ini: "46", role: "gezamenlijke verklaring", s: ["nu", "dds"], n: [] },
+    { id: "amnesty", name: "Amnesty International", label: "Amnesty", ini: "AI", role: "mensenrechtenorganisatie", s: ["trouw"], n: ["nos"] },
+    { id: "strik", name: "Tineke Strik", ini: "TS", role: "Europarlementariër (PRO)", s: ["dds", "trouw"], n: [] },
+    { id: "biruta", name: "Vincent Biruta", ini: "VB", role: "Rwandese minister van Binnenlandse Zaken", s: ["dds"], n: ["volkskrant"] },
+    { id: "ec", name: "Europese Commissie", ini: "EC", role: null, s: ["dds"], n: ["volkskrant"] },
+    { id: "ingewijden", name: "Anonieme ingewijden", label: "Ingewijden", ini: "?", role: "ingewijden en ambtenaren, zonder naam", s: ["ad", "parool"], n: [] },
+    { id: "frederiksen", name: "Mette Frederiksen", ini: "MF", role: "Deense premier", s: [], n: ["trouw", "dds"] },
+    { id: "kagame", name: "Paul Kagame", ini: "PK", role: "president van Rwanda", s: [], n: ["volkskrant", "ad"] },
+    { id: "hrw", name: "Human Rights Watch", ini: "HW", role: "mensenrechtenorganisatie", s: ["volkskrant"], n: [] },
+    { id: "freedomhouse", name: "Freedom House", ini: "FH", role: "mensenrechtenorganisatie", s: ["volkskrant"], n: [] },
+    { id: "palmer", name: "Nicola Palmer", ini: "NP", role: "specialist internationaal recht en Rwanda, Universiteit van Kaapstad", s: ["volkskrant"], n: [] },
+    { id: "reyntjens", name: "Filip Reyntjens", ini: "FR", role: "emeritus hoogleraar", s: ["volkskrant"], n: [] },
+    { id: "nyirubugara", name: "Olivier Nyirubugara", ini: "ON", role: "onderzoeker, Erasmus Universiteit", s: ["volkskrant"], n: [] },
+    { id: "bodskov", name: "Morten Bødskov", ini: "MB", role: "Deense minister van Migratie", s: ["trouw"], n: [] },
+    { id: "stocker", name: "Christian Stocker", ini: "CS", role: "Oostenrijkse bondskanselier", s: ["trouw"], n: [] },
+    { id: "karner", name: "Gerhard Karner", ini: "GK", role: "Oostenrijkse minister van Binnenlandse Zaken", s: ["trouw"], n: [] },
+    { id: "sanchez", name: "Pedro Sánchez", ini: "PS", role: "Spaanse premier", s: ["dds"], n: [] },
+    { id: "lenaers", name: "Jeroen Lenaers", ini: "JL", role: "Europarlementariër (CDA)", s: ["dds"], n: [] },
+    { id: "kamp", name: "Henk Kamp", ini: "HK", role: "oud-minister (VVD)", s: ["dds"], n: [] },
+    { id: "clingendael", name: "Clingendael", ini: "CL", role: "denktank", s: ["ad"], n: [] },
+    { id: "ministerie", name: "Ministerie van Asiel en Migratie", label: "Ministerie", ini: "MA", role: null, s: ["rtl"], n: [] },
+    { id: "clubs", name: "Mensenrechtenclubs", ini: "?", role: "zonder naam", s: ["telegraaf"], n: [] },
+  ];
+  // What no outlet lights (missing context) and who speaks at no outlet (missing voices)
+  const CONTEXT = [
+    { id: "c1", text: "Kosten van het plan", why: "Over de kosten is niets bekend, terwijl de Britse poging volgens AD 700 miljoen pond kostte. Er is geen begroting, geen bedrag per persoon en geen vergelijking met de kosten van uitzetting binnen Europa." },
+    { id: "c2", text: "Uitkomsten van eerdere derde-landendeals", why: "De Britse deal wordt genoemd als mislukt, en de Israëlische deal (2013) en de UNHCR-evacuaties uit Libië (vanaf 2019) worden vermeld in de Volkskrant, maar hun uitkomsten (aantal uitgezette mensen, latere beëindiging, rechtszaken) worden niet uitgewerkt." },
+    { id: "c3", text: "Wat Rwanda ontvangt", why: "Niemand weet wat Rwanda precies terugkrijgt. Het Parool meldt geld om de economie aan te jagen, NOS meldt economische steun, maar er zijn geen bedragen of voorwaarden." },
+    { id: "c4", text: "Mensenrechtensituatie in Rwanda onderbouwd met bronnen", why: "De mensenrechtensituatie wordt beschreven met Freedom House en een VN-commissie (over M23), maar er zijn geen cijfers of recente rapporten van de VN-mensenrechtenraad of het Rwandese onderzoek." },
+  ];
+  const GHOSTS = [
+    { id: "g1", text: "De betrokken migranten en asielzoekers zelf, of hun advocaten", why: "Geen enkel artikel bevat de stem van een asielzoeker of van een juridisch vertegenwoordiger die het plan gaat aanvechten." },
+    { id: "g2", text: "Rwandese mensenrechtenorganisaties en oppositie", why: "Het artikel citeert de Rwandese regering (Biruta) en Europese en internationale NGO's, maar geen Rwandese onafhankelijke stem binnen Rwanda zelf." },
+    { id: "g3", text: "Kamerleden en de oppositie in Den Haag", why: "Er komt geen Kamerlid aan het woord. Dat is opvallend, omdat er een kabinetscrisis speelt en omdat het plan een belangrijk speerpunt is." },
+  ];
+  const CLASHES = [
+    { id: "x1", topic: "Wanneer de eerste uitzettingen kunnen beginnen",
+      a: { keys: ["nos", "trouw"], text: "NOS en Trouw melden dat de eerste uitzettingen volgend jaar, dus vanaf 2027, de bedoeling zijn, met een eerste groep van enkele tientallen mensen." },
+      b: { keys: ["parool", "ad"], text: "Het Parool meldt dat het jaren kan duren voordat uitgeprocedeerden daadwerkelijk vertrekken, door verwachte rechtszaken met hoger beroep. Het AD schrijft dat na een bindend akkoord begin 2027 het eerste vliegtuig kan vertrekken, maar dat hoger beroep enkele jaren kan kosten." } },
+    { id: "x2", topic: "Juridische verenigbaarheid met de EU-regels",
+      a: { keys: ["volkskrant"], text: "De Volkskrant schrijft dat het plan lijkt in strijd te zijn met de nieuwe EU-regels, omdat die alleen afspraken toestaan met landen die internationale mensenrechtennormen respecteren." },
+      b: { keys: ["ad"], text: "Het AD meldt dat onderzoeksbureau Clingendael concludeerde dat uitzetting naar Rwanda juridisch in principe kan, mits Europese landen kunnen aantonen dat mensen goed worden opgevangen en mensenrechten gewaarborgd zijn." } },
+  ];
+  const COPIES = [
+    { a: "ad", b: "parool", from: "DPG Media" },
+    { a: "trouw", b: "dds", from: "ANP" },
+  ];
+  const CORE = "Nederland en vier andere Europese landen maakten maandag in Wenen bekend dat ze samen met Rwanda een terugkeerhub willen opzetten, een uitzetcentrum buiten Europa. De kopgroep bestaat uit Nederland, Duitsland, Denemarken, Oostenrijk en Griekenland.";
+
+  // ---- Helpers -------------------------------------------------------------------------------
+  const NS = "http://www.w3.org/2000/svg";
+  const K = OUTLETS.length;
+  const TAU = Math.PI * 2;
+  const SANS = "Inter, system-ui, sans-serif";
+  const outletOf = Object.fromEntries(OUTLETS.map((o) => [o.key, o]));
+  const groupOf = Object.fromEntries(GROUPS.map((g) => [g.key, g]));
+  VOICES.forEach((v) => { v.all = v.s.concat(v.n); v.c = v.all.length; });
+  const SPEAKING = VOICES.filter((v) => v.s.length > 0);
+  const ownVoices = (key) => VOICES.filter((v) => v.c === 1 && v.all[0] === key);
+  const membersOf = (group) => OUTLETS.filter((o) => o.group === group).map((o) => o.key);
+  const NUMBER = ["nul", "één", "twee", "drie", "vier", "vijf", "zes", "zeven", "acht", "negen", "tien"];
+
+  function svgEl(tag, attrs, parent) {
+    const node = document.createElementNS(NS, tag);
+    for (const k in attrs) node.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(node);
+    return node;
+  }
+  function el(tag, attrs) {
+    const node = document.createElement(tag);
+    for (const k in attrs || {}) {
+      if (k === "class") node.className = attrs[k];
+      else if (k === "text") node.textContent = attrs[k];
+      else node.setAttribute(k, attrs[k]);
+    }
+    for (let i = 2; i < arguments.length; i++) if (arguments[i]) node.append(arguments[i]);
+    return node;
+  }
+  const canvas = document.createElement("canvas").getContext("2d");
+  function measure(text, font) { canvas.font = font; return canvas.measureText(text).width; }
+  function permute(list) {
+    if (list.length < 2) return [list];
+    const out = [];
+    list.forEach((item, i) => { for (const rest of permute(list.filter((_, j) => j !== i))) out.push([item].concat(rest)); });
+    return out;
+  }
+  function wrapText(text, font, maxW) {
+    const lines = [];
+    let line = "";
+    for (const word of text.split(" ")) {
+      const next = line ? line + " " + word : word;
+      if (line && measure(next, font) > maxW) { lines.push(line); line = word; } else line = next;
+    }
+    if (line) lines.push(line);
+    return lines;
+  }
+  function convexHull(points) {
+    const pts = points.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const lower = [], upper = [];
+    for (const p of pts) { while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop(); lower.push(p); }
+    for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop(); upper.push(p); }
+    return lower.slice(0, -1).concat(upper.slice(0, -1));
+  }
+  const angleDiff = (a, b) => { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; if (d <= -Math.PI) d += TAU; return d; };
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const pointsOf = (list) => list.map((q) => q[0].toFixed(1) + "," + q[1].toFixed(1)).join(" ");
+
+  // ---- Order round the ring: an angle group stays together; outlets that share voices or text stand close --
+  const ORDER = (function () {
+    const groups = GROUPS.map((g) => OUTLETS.filter((o) => o.group === g.key)).filter((m) => m.length);
+    const inner = groups.map((m) => permute(m));
+    const chord = (a, b) => { const d = Math.abs(a - b); return 2 * Math.sin(Math.min(d, TAU - d) / 2); };
+    function cost(order) {
+      const gapW = 0.7, unit = TAU / (K + gapW * order.length), at = {};
+      let a = 0;
+      for (const members of order) { for (const o of members) { at[o.key] = a + unit / 2; a += unit; } a += gapW * unit; }
+      let sum = 0;
+      for (const v of VOICES) {
+        if (v.c < 2 || v.c > 5) continue;
+        for (let i = 0; i < v.all.length; i++) for (let j = i + 1; j < v.all.length; j++) sum += chord(at[v.all[i]], at[v.all[j]]);
+      }
+      for (const copy of COPIES) sum += 2 * chord(at[copy.a], at[copy.b]);
+      return sum;
+    }
+    let best = null;
+    for (const rest of permute(groups.slice(1).map((_, i) => i + 1))) {
+      const idx = [0].concat(rest);
+      (function pick(i, acc) {
+        if (i === idx.length) { const c = cost(acc); if (!best || c < best.cost - 1e-9) best = { cost: c, order: acc }; return; }
+        for (const perm of inner[idx[i]]) pick(i + 1, acc.concat([perm]));
+      })(0, []);
+    }
+    return best.order;
+  })();
+  const RING = [].concat.apply([], ORDER).map((o) => o.key);
+
+  // ---- Layout for one width --------------------------------------------------------------------
+  function layout(W, on) {
+    const narrow = W < 520;
+    const chipSize = narrow ? 11.5 : 13.5, chipFont = "600 " + chipSize + "px " + SANS;
+    const chipH = narrow ? 22 : 29, chipPad = narrow ? 8 : 12, chipGap = narrow ? 4 : 6, hullPad = narrow ? 9 : 14;
+    const lane = narrow ? 20 : 30, r0 = narrow ? 21 : 29;
+    const R = Math.min((W - 6) / 2, 250), edge = R - lane;
+    const cx = W / 2;
+    const chipW = {};
+    for (const o of OUTLETS) chipW[o.key] = Math.ceil(measure(o.short, chipFont)) + 2 * chipPad;
+
+    /** One angle group as a small bunch of outlets, seated against the lane in direction theta. */
+    function pebble(members, theta, flat) {
+      const forward = flat ? Math.sin(theta) < 0 : Math.cos(theta) > 0;
+      const list = forward ? members : members.slice().reverse();
+      let rows = [];
+      if (flat) for (let i = 0; i < list.length; i += 2) rows.push(list.slice(i, i + 2)); else rows = list.map((o) => [o]);
+      if (flat && Math.sin(theta) > 0) rows.reverse();
+      const rowW = rows.map((r) => r.reduce((s, o) => s + chipW[o.key], 0) + chipGap * (r.length - 1));
+      const bw = Math.max.apply(null, rowW), bh = rows.length * chipH + (rows.length - 1) * chipGap;
+      const chips = [];
+      rows.forEach((r, i) => {
+        let x = -rowW[i] / 2;
+        const y = -bh / 2 + i * (chipH + chipGap);
+        for (const o of r) { chips.push({ key: o.key, x, y, w: chipW[o.key], h: chipH }); x += chipW[o.key] + chipGap; }
+      });
+      const ux = Math.cos(theta), uy = Math.sin(theta);
+      let lo = 0, hi = edge;
+      for (let i = 0; i < 22; i++) {
+        const mid = (lo + hi) / 2;
+        let far = 0;
+        for (const sx of [-1, 1]) for (const sy of [-1, 1]) far = Math.max(far, Math.hypot(mid * ux + (sx * bw) / 2, mid * uy + (sy * bh) / 2));
+        if (far <= edge - hullPad) lo = mid; else hi = mid;
+      }
+      return { group: members[0].group, members, theta, bw, bh, x: lo * ux, y: lo * uy, chips };
+    }
+    const boxOf = (p) => ({ x0: p.x - p.bw / 2 - hullPad, x1: p.x + p.bw / 2 + hullPad, y0: p.y - p.bh / 2 - hullPad, y1: p.y + p.bh / 2 + hullPad });
+    function arrange(start) {
+      const weight = ORDER.map((m) => 1.1 + m.length), sum = weight.reduce((a, b) => a + b, 0);
+      const thetas = [], flats = [];
+      let a = start;
+      ORDER.forEach((m, i) => { const span = (TAU * weight[i]) / sum; thetas.push(a + span / 2); flats.push(Math.abs(Math.sin(a + span / 2)) > 0.62); a += span; });
+      const hit = (p, q) => { const A = boxOf(p), B = boxOf(q); return Math.min(A.x1, B.x1) - Math.max(A.x0, B.x0) + 7 > 0 && Math.min(A.y1, B.y1) - Math.max(A.y0, B.y0) + 7 > 0; };
+      let peb = ORDER.map((m, i) => pebble(m, thetas[i], flats[i]));
+      let hits = 0;
+      for (let it = 0; it < 300; it++) {
+        hits = 0;
+        for (let i = 0; i < peb.length; i++) for (let j = i + 1; j < peb.length; j++) {
+          if (!hit(peb[i], peb[j])) continue;
+          hits++;
+          const s = angleDiff(thetas[j], thetas[i]) >= 0 ? 1 : -1;
+          thetas[i] -= s * 0.01; thetas[j] += s * 0.01;
+        }
+        if (!hits) break;
+        peb = ORDER.map((m, i) => pebble(m, thetas[i], flats[i]));
+      }
+      const inner = Math.min.apply(null, peb.map((p) => { const B = boxOf(p); return Math.hypot(clamp(0, B.x0, B.x1), clamp(0, B.y0, B.y1)); }));
+      const top = peb.filter((p) => p.y < 0).length;
+      let cost = 3000 * hits + 40 * Math.abs(2 * top - peb.length) + (inner < r0 + 8 ? 600 * (r0 + 8 - inner) : -0.5 * inner);
+      for (const p of peb) cost += 90 * Math.max(0, 0.42 - Math.abs(Math.sin(p.theta)));
+      return { peb, cost };
+    }
+    let best = null;
+    for (let s = 0; s < 72; s++) { const t = arrange(-Math.PI / 2 + (s * TAU) / 72); if (!best || t.cost < best.cost - 1e-6) best = t; }
+    const pebbles = best.peb;
+
+    // The names of the angles, above and under the ring, each near its own cloud
+    const labelSize = narrow ? 11.5 : 13, labelFont = "600 " + labelSize + "px " + SANS, lineH = narrow ? 14.5 : 17;
+    function band(list) {
+      const n = list.length;
+      if (!n) return { h: 0, items: [] };
+      const gap = narrow ? 12 : 24, maxW = Math.min(narrow ? 190 : 240, (W - gap * (n - 1)) / n);
+      const items = list.slice().sort((a, b) => a.x - b.x).map((p) => {
+        const lines = wrapText(groupOf[p.group].label, labelFont, maxW - 2);
+        const w = Math.max.apply(null, lines.map((l) => measure(l, labelFont)));
+        return { p, lines, w, cx: clamp(cx + p.x * 1.1, w / 2, W - w / 2) };
+      });
+      for (let i = 1; i < n; i++) { const min = items[i - 1].cx + items[i - 1].w / 2 + gap + items[i].w / 2; if (items[i].cx < min) items[i].cx = min; }
+      for (let i = n - 1; i >= 0; i--) { const max = (i === n - 1 ? W : items[i + 1].cx - items[i + 1].w / 2 - gap) - items[i].w / 2; if (items[i].cx > max) items[i].cx = max; }
+      return { h: Math.max.apply(null, items.map((it) => it.lines.length)) * lineH, items };
+    }
+    const top = band(pebbles.filter((p) => p.y < 0)), bottom = band(pebbles.filter((p) => p.y >= 0));
+    const cy = (top.h ? top.h + 20 : 8) + R;
+    const bottomY = cy + R + 20;
+
+    const chips = {};
+    for (const p of pebbles) {
+      p.ax = cx + p.x; p.ay = cy + p.y;
+      p.box = { x0: p.ax - p.bw / 2 - hullPad, x1: p.ax + p.bw / 2 + hullPad, y0: p.ay - p.bh / 2 - hullPad, y1: p.ay + p.bh / 2 + hullPad };
+      p.block = { x0: p.ax - p.bw / 2, x1: p.ax + p.bw / 2, y0: p.ay - p.bh / 2, y1: p.ay + p.bh / 2 };
+      const pts = [];
+      for (const c of p.chips) {
+        const r = { key: c.key, group: p.group, x: p.ax + c.x, y: p.ay + c.y, w: c.w, h: c.h };
+        r.cx = r.x + r.w / 2; r.cy = r.y + r.h / 2;
+        chips[c.key] = r;
+        pts.push([r.x, r.y], [r.x + r.w, r.y], [r.x, r.y + r.h], [r.x + r.w, r.y + r.h]);
+      }
+      const outline = convexHull(pts);
+      p.hull = pointsOf(outline);
+      // The beam: from the news in the middle to this group, touching the cloud on both sides
+      const th = Math.atan2(p.y, p.x), beta = 0.28;
+      const seen = outline.map((q) => ({ q, d: angleDiff(Math.atan2(q[1] - cy, q[0] - cx), th) })).sort((a, b) => a.d - b.d);
+      const aside = (q, sign) => { const a = Math.atan2(q[1] - cy, q[0] - cx) + (sign * Math.PI) / 2; return [q[0] + Math.cos(a) * hullPad * 0.8, q[1] + Math.sin(a) * hullPad * 0.8]; };
+      p.beam = pointsOf([[cx + r0 * Math.cos(th - beta), cy + r0 * Math.sin(th - beta)], aside(seen[0].q, -1), aside(seen[seen.length - 1].q, 1), [cx + r0 * Math.cos(th + beta), cy + r0 * Math.sin(th + beta)]]);
+    }
+    const labels = [];
+    for (const it of top.items) labels.push({ p: it.p, lines: it.lines, cx: it.cx, y: top.h - it.lines.length * lineH, w: it.w, h: it.lines.length * lineH,
+      dot: [it.cx, top.h + 8], to: [clamp(it.cx, it.p.box.x0 + hullPad, it.p.box.x1 - hullPad), it.p.box.y0 + 2] });
+    for (const it of bottom.items) labels.push({ p: it.p, lines: it.lines, cx: it.cx, y: bottomY, w: it.w, h: it.lines.length * lineH,
+      dot: [it.cx, bottomY - 8], to: [clamp(it.cx, it.p.box.x0 + hullPad, it.p.box.x1 - hullPad), it.p.box.y1 - 2] });
+
+    // Outside the ring: what no outlet lights, and (with the voices) who speaks at no outlet
+    let y = bottomY + bottom.h + (bottom.h ? 30 : 14);
+    const rows = [];
+    function row(items, kind, first, caption) {
+      const m = 22, gap = 7, total = items.length * m + (items.length - 1) * gap + 10 + measure(caption, "400 12px " + SANS);
+      let x = cx - total / 2;
+      const marks = items.map((item, i) => { const mark = { item, kind, num: first + i, x: x + m / 2, y }; x += m + gap; return mark; });
+      rows.push({ marks, caption, tx: x + 3, ty: y });
+      y += 34;
+    }
+    row(CONTEXT, "gap", 1, "belicht niemand");
+    if (on.voices) row(GHOSTS, "ghost", CONTEXT.length + 1, "bij niemand aan het woord");
+    const H = y - 34 + 22;
+
+    // Contradictions: a sign between the two sides, with a line to every outlet
+    const clashes = [];
+    if (on.clashes) {
+      const br = narrow ? 9 : 11;
+      CLASHES.forEach((clash, i) => {
+        const mid = (keys) => { let sx = 0, sy = 0; for (const key of keys) { sx += chips[key].cx; sy += chips[key].cy; } return [sx / keys.length, sy / keys.length]; };
+        const A = mid(clash.a.keys), B = mid(clash.b.keys);
+        let x = (A[0] + B[0]) / 2, yy = (A[1] + B[1]) / 2;
+        const dx = B[0] - A[0], dy = B[1] - A[1], len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
+        const d = Math.hypot(x - cx, yy - cy), min = r0 + br + 6;
+        if (d < min) { const side = (x - cx) * nx + (yy - cy) * ny >= 0 ? 1 : -1; x += side * nx * (min - d + 2); yy += side * ny * (min - d + 2); }
+        clashes.push({ clash, x, y: yy, r: br });
+      });
+      for (let it = 0; it < 40; it++) for (let i = 0; i < clashes.length; i++) for (let j = i + 1; j < clashes.length; j++) {
+        const a = clashes[i], b = clashes[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, min = a.r + b.r + 8;
+        if (d < min) { a.x -= (dx / d) * (min - d) / 2; a.y -= (dy / d) * (min - d) / 2; b.x += (dx / d) * (min - d) / 2; b.y += (dy / d) * (min - d) / 2; }
+      }
+    }
+
+    // Voices: one outlet = in the lane next to it; more outlets = between the outlets that have them
+    let nodes = [];
+    if (on.voices) {
+      const base = narrow ? 6.5 : 9, step = narrow ? 0.55 : 0.85;
+      const dotR = (c) => base + step * (Math.min(c, 9) - 1);
+      const laneR = R - lane / 2;
+      nodes = VOICES.map((v, i) => {
+        const rad = dotR(v.c), own = v.c === 1;
+        let tx, ty;
+        let ring = laneR;
+        if (own) {
+          const c = chips[v.all[0]], mine = ownVoices(v.all[0]), at = mine.indexOf(v), box = pebbles.find((p) => p.group === c.group).box;
+          const a0 = Math.atan2(c.cy - cy, c.cx - cx), ux = Math.cos(a0), uy = Math.sin(a0);
+          const out = Math.min(ux > 0 ? (box.x1 - cx) / ux : ux < 0 ? (box.x0 - cx) / ux : Infinity, uy > 0 ? (box.y1 - cy) / uy : uy < 0 ? (box.y0 - cy) / uy : Infinity);
+          ring = Math.min(laneR, out + rad + 5);
+          const a = a0 + ((at - (mine.length - 1) / 2) * (2 * rad + 4)) / ring;
+          tx = cx + ring * Math.cos(a); ty = cy + ring * Math.sin(a);
+        } else {
+          let sx = 0, sy = 0, w = 0;
+          for (const key of v.s) { sx += 2 * chips[key].cx; sy += 2 * chips[key].cy; w += 2; }
+          for (const key of v.n) { sx += chips[key].cx; sy += chips[key].cy; w += 1; }
+          tx = sx / w; ty = sy / w;
+        }
+        return { v, i, rad, tx, ty, x: tx, y: ty, own, ring, stiff: own ? 0.5 : 0.07 };
+      });
+      /** Move a dot out of a box, by the way out that ends nearest to the middle of the ring. */
+      function leave(n, B, pad) {
+        const x0 = B.x0 - pad, x1 = B.x1 + pad, y0 = B.y0 - pad, y1 = B.y1 + pad;
+        if (n.x <= x0 || n.x >= x1 || n.y <= y0 || n.y >= y1) return;
+        const ways = [[x0, n.y, n.x - x0], [x1, n.y, x1 - n.x], [n.x, y0, n.y - y0], [n.x, y1, y1 - n.y]];
+        let pick = null;
+        for (const w of ways) { const score = w[2] + 0.3 * Math.hypot(w[0] - cx, w[1] - cy); if (!pick || score < pick.score) pick = { score, x: w[0], y: w[1] }; }
+        n.x = pick.x; n.y = pick.y;
+      }
+      const chipBoxes = Object.keys(chips).map((key) => { const c = chips[key]; return { x0: c.x, x1: c.x + c.w, y0: c.y, y1: c.y + c.h }; });
+      const away = (n, x, y, min) => { let dx = n.x - x, dy = n.y - y, d = Math.hypot(dx, dy); if (d >= min) return; if (d < 0.01) { dx = x - cx; dy = y - cy; d = Math.hypot(dx, dy) || 1; } n.x = x + (dx / d) * min; n.y = y + (dy / d) * min; };
+      const relax = (springs) => {
+        for (let a = 0; a < nodes.length; a++) for (let b = a + 1; b < nodes.length; b++) {
+          const A = nodes[a], B = nodes[b];
+          let dx = B.x - A.x, dy = B.y - A.y, d = Math.hypot(dx, dy);
+          const min = A.rad + B.rad + 4;
+          if (d >= min) continue;
+          if (d < 0.01) { const ang = (a * 2.399963) % TAU; dx = Math.cos(ang); dy = Math.sin(ang); d = 1; }
+          dx /= d; dy /= d;
+          const push = min - d, wa = B.stiff / (A.stiff + B.stiff), wb = 1 - wa;
+          A.x -= dx * push * wa; A.y -= dy * push * wa; B.x += dx * push * wb; B.y += dy * push * wb;
+        }
+        for (const n of nodes) {
+          if (springs) { n.x += (n.tx - n.x) * n.stiff * 0.4; n.y += (n.ty - n.y) * n.stiff * 0.4; }
+          let dx = n.x - cx, dy = n.y - cy, d = Math.hypot(dx, dy);
+          if (n.own) { if (d > 0.01) { n.x = cx + (dx / d) * n.ring; n.y = cy + (dy / d) * n.ring; } continue; }
+          const min = r0 + n.rad + 4, max = edge - n.rad - 1;
+          if (d < 0.01) { const ang = (n.i * 2.399963) % TAU; dx = Math.cos(ang); dy = Math.sin(ang); d = 1; n.x = cx + dx; n.y = cy + dy; }
+          if (d < min) { n.x = cx + (dx / d) * min; n.y = cy + (dy / d) * min; }
+          if (d > max) { n.x = cx + (dx / d) * max; n.y = cy + (dy / d) * max; }
+          // out of the outlets of a group that has this voice, out of the whole cloud of a group that does not
+          for (const p of pebbles) { const has = n.v.all.some((key) => outletOf[key].group === p.group); leave(n, has ? p.block : p.box, has ? n.rad + 3 : n.rad + 1); }
+          for (const c of clashes) away(n, c.x, c.y, n.rad + c.r + 4);
+        }
+      };
+      for (let it = 0; it < 500; it++) relax(true);
+      for (let it = 0; it < 40; it++) relax(false);
+
+      // Names next to the voices, where they fit
+      const vFont = "500 11.5px " + SANS;
+      const taken = chipBoxes.map((B) => ({ x: B.x0, y: B.y0, w: B.x1 - B.x0, h: B.y1 - B.y0 }));
+      taken.push({ x: cx - r0, y: cy - r0, w: 2 * r0, h: 2 * r0 });
+      for (const c of clashes) taken.push({ x: c.x - c.r, y: c.y - c.r, w: 2 * c.r, h: 2 * c.r });
+      const hitsDot = (rect, self) => nodes.some((m) => {
+        if (m === self) return false;
+        const qx = clamp(m.x, rect.x, rect.x + rect.w), qy = clamp(m.y, rect.y, rect.y + rect.h);
+        return Math.hypot(m.x - qx, m.y - qy) < m.rad + 2;
+      });
+      const inside = (rect) => [[rect.x, rect.y], [rect.x + rect.w, rect.y], [rect.x, rect.y + rect.h], [rect.x + rect.w, rect.y + rect.h]].every((c) => Math.hypot(c[0] - cx, c[1] - cy) < R - 5);
+      nodes.slice().sort((a, b) => b.v.c - a.v.c || b.v.s.length - a.v.s.length || a.i - b.i).forEach((n) => {
+        if (n.v.c < (narrow ? 5 : 2)) return;
+        const text = n.v.label || n.v.name, w = measure(text, vFont) + 2, h = 14;
+        const hx = n.x - cx, hy = n.y - cy, g = n.rad + 4;
+        const right = { x: n.x + g, y: n.y - h / 2, anchor: "start", tx: n.x + g, ty: n.y };
+        const left = { x: n.x - g - w, y: n.y - h / 2, anchor: "end", tx: n.x - g, ty: n.y };
+        const below = { x: n.x - w / 2, y: n.y + n.rad + 2, anchor: "middle", tx: n.x, ty: n.y + n.rad + 2 + h / 2 };
+        const above = { x: n.x - w / 2, y: n.y - n.rad - 2 - h, anchor: "middle", tx: n.x, ty: n.y - n.rad - 2 - h / 2 };
+        const horiz = hx > 0 ? [left, right] : [right, left], vert = hy > 0 ? [above, below] : [below, above];
+        for (const c of [horiz[0], vert[0], vert[1], horiz[1]]) {
+          const rect = { x: c.x, y: c.y, w, h };
+          if (!inside(rect) || hitsDot(rect, n)) continue;
+          if (taken.some((p) => p.x < rect.x + rect.w + 3 && rect.x < p.x + p.w + 3 && p.y < rect.y + rect.h + 1 && rect.y < p.y + p.h + 1)) continue;
+          taken.push(rect);
+          n.label = { text, anchor: c.anchor, tx: c.tx, ty: c.ty };
+          break;
+        }
+      });
+    }
+
+    return { W, H, R, cx, cy, r0, narrow, hullPad, chipH, chipSize, labelSize, lineH, pebbles, chips, labels, rows, clashes, nodes };
+  }
+
+  // ---- Draw once per width and per layer; paint on every change ---------------------------------
+  const svg = document.getElementById("ring");
+  const wrap = document.getElementById("ring-wrap");
+  const readout = document.getElementById("readout");
+  const keyBox = document.getElementById("key");
+  const matrix = document.getElementById("matrix");
+  const layers = { voices: false, clashes: false };
+  let L = null, refs = null, sel = null, hover = null, showAll = false;
+
+  const same = (a, b) => Boolean(a && b && a.type === b.type && a.id === b.id);
+  function choose(next) { sel = same(sel, next) ? null : next; hover = null; showAll = false; paint(); }
+  function wire(node, target, label) {
+    node.setAttribute("role", "button"); node.setAttribute("tabindex", "0"); node.setAttribute("aria-label", label);
+    node.addEventListener("click", (event) => { event.stopPropagation(); choose(target); });
+    node.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); choose(target); } });
+    node.addEventListener("pointerenter", (event) => { if (event.pointerType === "mouse") { hover = target; paint(); } });
+    node.addEventListener("pointerleave", (event) => { if (event.pointerType === "mouse" && same(hover, target)) { hover = null; paint(); } });
+  }
+  const voiceLabel = (v) => v.name + (v.s.length ? ", aan het woord bij " + v.s.length + " van de " + K + " outlets" : ", alleen genoemd") + (v.n.length ? ", genoemd bij " + v.n.length : "");
+  const namesOf = (keys) => RING.filter((key) => keys.includes(key)).map((key) => outletOf[key].name);
+
+  function build() {
+    const W = Math.max(300, Math.min(680, Math.floor(wrap.clientWidth)));
+    L = layout(W, layers);
+    refs = { clouds: {}, beams: {}, labels: {}, leaders: {}, chips: {}, voices: {}, spokes: [], marks: {}, clashes: {}, copies: [] };
+    svg.setAttribute("viewBox", "0 0 " + L.W + " " + L.H);
+    svg.setAttribute("width", L.W); svg.setAttribute("height", L.H);
+    svg.replaceChildren();
+    svg.onclick = () => { if (sel) { sel = null; paint(); } };
+
+    svgEl("circle", { class: "horizon", cx: L.cx, cy: L.cy, r: L.R }, svg);
+    for (const p of L.pebbles) refs.beams[p.group] = svgEl("polygon", { class: "beam", points: p.beam, style: "fill:" + groupOf[p.group].color }, svg);
+    for (const label of L.labels) {
+      const g = svgEl("g", {}, svg);
+      svgEl("line", { class: "leader", x1: label.dot[0].toFixed(1), y1: label.dot[1].toFixed(1), x2: label.to[0].toFixed(1), y2: label.to[1].toFixed(1) }, g);
+      svgEl("circle", { cx: label.dot[0].toFixed(1), cy: label.dot[1].toFixed(1), r: 4, style: "fill:" + groupOf[label.p.group].color }, g);
+      refs.leaders[label.p.group] = g;
+    }
+    for (const p of L.pebbles) {
+      const g = svgEl("g", { class: "cloud" }, svg), color = groupOf[p.group].color;
+      svgEl("polygon", { class: "cloud-back", points: p.hull, "stroke-width": 2 * L.hullPad }, g);
+      const tint = svgEl("g", { class: "cloud-tint" }, g);
+      svgEl("polygon", { points: p.hull, "stroke-width": 2 * L.hullPad, style: "fill:" + color + ";stroke:" + color }, tint);
+      wire(g, { type: "group", id: p.group }, groupOf[p.group].label + ": " + namesOf(membersOf(p.group)).join(", "));
+      refs.clouds[p.group] = g;
+    }
+    // The same text at two outlets of different groups: a dotted line, shown with either outlet
+    for (const copy of COPIES) {
+      const a = L.chips[copy.a], b = L.chips[copy.b];
+      if (a.group === b.group) continue;
+      const line = svgEl("line", { class: "copy-line", x1: a.cx.toFixed(1), y1: a.cy.toFixed(1), x2: b.cx.toFixed(1), y2: b.cy.toFixed(1) }, svg);
+      refs.copies.push({ line, copy });
+    }
+    const clashLayer = svgEl("g", {}, svg);
+    const spokeLayer = svgEl("g", {}, svg);
+    for (const n of L.nodes) for (const key of n.v.all) {
+      const c = L.chips[key];
+      const line = svgEl("line", { class: "spoke", x1: n.x.toFixed(1), y1: n.y.toFixed(1), x2: c.cx.toFixed(1), y2: c.cy.toFixed(1) }, spokeLayer);
+      refs.spokes.push({ line, voice: n.v, key });
+    }
+    for (const key of RING) {
+      const c = L.chips[key], o = outletOf[key];
+      const g = svgEl("g", { class: "chip" }, svg);
+      svgEl("rect", { class: "focus-ring", x: c.x - 3, y: c.y - 3, width: c.w + 6, height: c.h + 6, rx: c.h / 2 + 3 }, g);
+      svgEl("rect", { class: "body", x: c.x.toFixed(1), y: c.y.toFixed(1), width: c.w, height: c.h, rx: c.h / 2 }, g);
+      svgEl("text", { x: c.cx.toFixed(1), y: (c.cy + 0.5).toFixed(1), "font-size": L.chipSize }, g).textContent = o.short;
+      wire(g, { type: "outlet", id: key }, o.name);
+      refs.chips[key] = g;
+    }
+    for (const copy of COPIES) {
+      const a = L.chips[copy.a], b = L.chips[copy.b];
+      if (a.group !== b.group) continue;
+      const x = (a.cx + b.cx) / 2, y = (a.cy + b.cy) / 2;
+      const g = svgEl("g", {}, svg);
+      svgEl("title", {}, g).textContent = "Zelfde tekst (" + copy.from + ")";
+      svgEl("circle", { class: "same", cx: x.toFixed(1), cy: y.toFixed(1), r: 7.5 }, g);
+      svgEl("text", { class: "same-text", x: x.toFixed(1), y: y.toFixed(1) }, g).textContent = "=";
+    }
+    // The news in the middle
+    const core = svgEl("g", { class: "core" }, svg);
+    svgEl("circle", { class: "focus-ring", cx: L.cx, cy: L.cy, r: L.r0 + 4 }, core);
+    svgEl("circle", { class: "disc", cx: L.cx, cy: L.cy, r: L.r0 }, core);
+    const coreSize = L.narrow ? 9 : 10.5;
+    svgEl("text", { x: L.cx, y: L.cy - coreSize * 0.55, "font-size": coreSize }, core).textContent = "het";
+    svgEl("text", { x: L.cx, y: L.cy + coreSize * 0.6, "font-size": coreSize }, core).textContent = "nieuws";
+    wire(core, { type: "core", id: "core" }, "Het nieuws");
+    refs.core = core;
+
+    for (const n of L.nodes) {
+      const g = svgEl("g", { class: "voice" }, svg);
+      svgEl("circle", { class: "hit", cx: n.x.toFixed(1), cy: n.y.toFixed(1), r: Math.max(n.rad + 3, 12) }, g);
+      svgEl("circle", { class: "focus-ring", cx: n.x.toFixed(1), cy: n.y.toFixed(1), r: n.rad + 4 }, g);
+      svgEl("circle", { class: "disc", cx: n.x.toFixed(1), cy: n.y.toFixed(1), r: n.rad }, g);
+      if (n.rad >= 9) svgEl("text", { class: "ini", x: n.x.toFixed(1), y: n.y.toFixed(1), "font-size": Math.max(7.5, n.rad * 0.8).toFixed(1) }, g).textContent = n.v.ini;
+      let label = null;
+      if (n.label) { label = svgEl("text", { class: "v-label", x: n.label.tx.toFixed(1), y: n.label.ty.toFixed(1), "text-anchor": n.label.anchor }, svg); label.textContent = n.label.text; }
+      wire(g, { type: "voice", id: n.v.id }, voiceLabel(n.v));
+      refs.voices[n.v.id] = { g, label, n };
+    }
+    for (const c of L.clashes) {
+      const g = svgEl("g", { class: "clash" }, svg), lines = svgEl("g", {}, clashLayer);
+      for (const key of c.clash.a.keys.concat(c.clash.b.keys)) {
+        const chip = L.chips[key], dx = chip.cx - c.x, dy = chip.cy - c.y, len2 = dx * dx + dy * dy || 1;
+        const t = clamp(((L.cx - c.x) * dx + (L.cy - c.y) * dy) / len2, 0, 1), nx = c.x + t * dx, ny = c.y + t * dy;
+        let mx = (c.x + chip.cx) / 2, my = (c.y + chip.cy) / 2;
+        const near = Math.hypot(nx - L.cx, ny - L.cy), need = L.r0 + 12;
+        if (near < need) {
+          let ox = nx - L.cx, oy = ny - L.cy, od = Math.hypot(ox, oy);
+          if (od < 0.5) { ox = -dy; oy = dx; od = Math.hypot(ox, oy) || 1; }
+          mx += (ox / od) * (need - near) * 2.4; my += (oy / od) * (need - near) * 2.4;
+        }
+        svgEl("path", { d: "M" + c.x.toFixed(1) + " " + c.y.toFixed(1) + " Q" + mx.toFixed(1) + " " + my.toFixed(1) + " " + chip.cx.toFixed(1) + " " + chip.cy.toFixed(1) }, lines);
+      }
+      svgEl("circle", { class: "hit", cx: c.x.toFixed(1), cy: c.y.toFixed(1), r: 14 }, g);
+      svgEl("circle", { class: "focus-ring", cx: c.x.toFixed(1), cy: c.y.toFixed(1), r: c.r + 4 }, g);
+      svgEl("circle", { class: "badge", cx: c.x.toFixed(1), cy: c.y.toFixed(1), r: c.r }, g);
+      svgEl("text", { class: "sign", x: c.x.toFixed(1), y: (c.y + 0.5).toFixed(1), "font-size": c.r * 1.25 }, g).textContent = "≠";
+      wire(g, { type: "clash", id: c.clash.id }, "Tegenspraak: " + c.clash.topic);
+      refs.clashes[c.clash.id] = { g, lines };
+    }
+    for (const label of L.labels) {
+      const g = svgEl("g", { class: "a-label" }, svg);
+      svgEl("rect", { class: "hit", x: label.cx - label.w / 2 - 6, y: label.y - 4, width: label.w + 12, height: label.h + 8 }, g);
+      svgEl("rect", { class: "focus-ring", x: label.cx - label.w / 2 - 5, y: label.y - 3, width: label.w + 10, height: label.h + 6, rx: 6 }, g);
+      const text = svgEl("text", { "font-size": L.labelSize }, g);
+      label.lines.forEach((line, i) => { svgEl("tspan", { x: label.cx.toFixed(1), y: (label.y + (i + 0.5) * L.lineH).toFixed(1), "dominant-baseline": "central" }, text).textContent = line; });
+      wire(g, { type: "group", id: label.p.group }, groupOf[label.p.group].label);
+      refs.labels[label.p.group] = g;
+    }
+    for (const row of L.rows) {
+      for (const mark of row.marks) {
+        const g = svgEl("g", { class: "mark" }, svg);
+        svgEl("circle", { class: "hit", cx: mark.x, cy: mark.y, r: 15 }, g);
+        svgEl("circle", { class: "focus-ring", cx: mark.x, cy: mark.y, r: 15 }, g);
+        if (mark.kind === "gap") svgEl("rect", { class: "shape", x: mark.x - 11, y: mark.y - 11, width: 22, height: 22, rx: 7 }, g);
+        else svgEl("circle", { class: "shape", cx: mark.x, cy: mark.y, r: 11 }, g);
+        svgEl("text", { class: "num", x: mark.x, y: mark.y + 0.5 }, g).textContent = String(mark.num);
+        wire(g, { type: mark.kind, id: mark.item.id }, mark.item.text + (mark.kind === "gap" ? ", belicht niemand" : ", bij niemand aan het woord"));
+        refs.marks[mark.item.id] = g;
+      }
+      svgEl("text", { class: "mark-cap", x: row.tx, y: row.ty + 0.5 }, svg).textContent = row.caption;
+    }
+    refs.float = svgEl("g", { class: "float", visibility: "hidden" }, svg);
+    refs.floatRect = svgEl("rect", { rx: 8, height: 22 }, refs.float);
+    refs.floatText = svgEl("text", {}, refs.float);
+    paint();
+  }
+
+  /** What a voice is for the outlets in view: speaks there, only named there, or not there. */
+  function stateFor(v, keys) {
+    if (keys.some((k) => v.s.includes(k))) return "speaks";
+    if (keys.some((k) => v.n.includes(k))) return "named";
+    return "off";
+  }
+  function paint() {
+    const f = hover || sel;
+    const clash = f && f.type === "clash" ? CLASHES.find((c) => c.id === f.id) : null;
+    const keys = !f ? null : f.type === "outlet" ? [f.id] : f.type === "group" ? membersOf(f.id) : clash ? clash.a.keys.concat(clash.b.keys) : null;
+    const focusVoice = f && f.type === "voice" ? VOICES.find((v) => v.id === f.id) : null;
+    const lit = (key) => (keys ? keys.includes(key) : focusVoice ? focusVoice.all.includes(key) : true);
+
+    for (const p of L.pebbles) {
+      const on = p.members.some((o) => lit(o.key));
+      refs.clouds[p.group].setAttribute("class", "cloud" + (on ? "" : " is-faded") + (f && f.type === "group" && f.id === p.group ? " is-on" : ""));
+      refs.beams[p.group].setAttribute("class", "beam" + (on ? "" : " is-faded"));
+      refs.labels[p.group].setAttribute("class", "a-label" + (on ? "" : " is-faded"));
+      refs.leaders[p.group].setAttribute("opacity", on ? 1 : 0.3);
+    }
+    for (const o of OUTLETS) {
+      let cls = "chip";
+      if (f && f.type === "outlet" && f.id === o.key) cls += " is-sel";
+      else if (clash) cls += keys.includes(o.key) ? " is-on" : " is-muted";
+      else if (keys) cls += keys.includes(o.key) ? "" : " is-muted";
+      else if (focusVoice) cls += focusVoice.s.includes(o.key) ? " is-on" : focusVoice.n.includes(o.key) ? " is-named" : " is-muted";
+      refs.chips[o.key].setAttribute("class", cls);
+    }
+    for (const v of VOICES) {
+      const ref = refs.voices[v.id];
+      if (!ref) continue;
+      const st = keys ? stateFor(v, keys) : v.s.length ? "speaks" : "named";
+      const dim = (focusVoice && focusVoice !== v) || Boolean(f && (f.type === "gap" || f.type === "ghost" || f.type === "core"));
+      ref.g.setAttribute("class", "voice" + (st === "named" ? " is-open" : "") + (st === "off" ? " is-off" : "") + (dim ? " is-dim" : ""));
+      if (ref.label) ref.label.setAttribute("class", "v-label" + (st === "off" || dim ? " is-hidden" : ""));
+    }
+    for (const spoke of refs.spokes) {
+      let cls = "spoke", on = false;
+      if (focusVoice) { if (spoke.voice === focusVoice) { cls += " is-on is-strong"; on = true; } }
+      else if (f && f.type === "outlet" && spoke.key === f.id) { cls += " is-on"; on = true; }
+      spoke.line.setAttribute("class", cls + (on && !spoke.voice.s.includes(spoke.key) ? " is-named" : ""));
+    }
+    for (const c of CLASHES) {
+      const ref = refs.clashes[c.id];
+      if (!ref) continue;
+      const on = clash === c, faded = Boolean(f) && !on && !(keys && !clash && c.a.keys.concat(c.b.keys).some((key) => keys.includes(key)));
+      ref.g.setAttribute("class", "clash" + (on ? " is-on" : "") + (faded ? " is-faded" : ""));
+      ref.lines.setAttribute("class", "clash" + (on ? " is-on" : "") + (faded ? " is-faded" : ""));
+    }
+    for (const ref of refs.copies) ref.line.setAttribute("class", "copy-line" + (f && f.type === "outlet" && (f.id === ref.copy.a || f.id === ref.copy.b) ? " is-on" : ""));
+    for (const item of CONTEXT.concat(GHOSTS)) if (refs.marks[item.id]) refs.marks[item.id].setAttribute("class", "mark" + (f && (f.type === "gap" || f.type === "ghost") && f.id === item.id ? " is-on" : ""));
+    refs.core.setAttribute("class", "core" + (f && f.type === "core" ? " is-on" : ""));
+
+    // The name of the voice in view, at its dot
+    if (focusVoice && refs.voices[focusVoice.id]) {
+      const n = refs.voices[focusVoice.id].n, text = focusVoice.name;
+      const w = measure(text, "600 12px " + SANS) + 18;
+      const x = clamp(n.x - w / 2, 4, L.W - w - 4);
+      const covers = (yy) => {
+        let score = yy < 4 || yy + 22 > L.H - 4 ? 10 : 0;
+        const qx = clamp(L.cx, x, x + w), qy = clamp(L.cy, yy, yy + 22);
+        if (Math.hypot(L.cx - qx, L.cy - qy) < L.r0 + 2) score += 2;
+        for (const key of focusVoice.all) { const c = L.chips[key]; if (c.x < x + w && x < c.x + c.w && c.y < yy + 22 && yy < c.y + c.h) score += 1; }
+        return score;
+      };
+      const above = n.y - n.rad - 28, below = n.y + n.rad + 6;
+      const y = covers(below) < covers(above) ? below : above;
+      refs.floatRect.setAttribute("x", x.toFixed(1)); refs.floatRect.setAttribute("y", y.toFixed(1)); refs.floatRect.setAttribute("width", w.toFixed(1));
+      refs.floatText.setAttribute("x", (x + w / 2).toFixed(1)); refs.floatText.setAttribute("y", (y + 11).toFixed(1));
+      refs.floatText.textContent = text;
+      refs.float.setAttribute("visibility", "visible");
+    } else refs.float.setAttribute("visibility", "hidden");
+
+    renderReadout(f);
+    for (const node of matrix.querySelectorAll("[data-voice]")) node.classList.toggle("is-on", Boolean(f && f.type === "voice" && f.id === node.dataset.voice));
+    for (const node of matrix.querySelectorAll("[data-outlet]")) node.classList.toggle("is-on", Boolean(keys && keys.includes(node.dataset.outlet)));
+  }
+
+  // ---- What you tapped, in words ----------------------------------------------------------------
+  function swatchOf(group) { const s = el("i", { class: "swatch" }); s.style.background = groupOf[group].color; return s; }
+  function voiceChip(v, kind, extra) {
+    const chip = el("button", { class: "chip-btn", type: "button" }, el("i", { class: "dot" + (kind === "named" ? " open" : "") }), el("span", { text: v.name }), extra ? el("small", { text: extra }) : null);
+    chip.addEventListener("click", () => choose({ type: "voice", id: v.id }));
+    return chip;
+  }
+  function outletChip(o) {
+    const chip = el("button", { class: "chip-btn", type: "button" }, swatchOf(o.group), el("span", { text: o.name }));
+    chip.addEventListener("click", () => choose({ type: "outlet", id: o.key }));
+    return chip;
+  }
+  function block(label, glyph, chips) {
+    if (!chips.length) return null;
+    const row = el("div", { class: "chips" });
+    chips.forEach((chip) => row.append(chip));
+    return el("div", { class: "block" }, el("div", { class: "label" }, glyph ? el("i", { class: "dot" + (glyph === "open" ? " open" : "") }) : null, el("span", { text: label })), row);
+  }
+  function resetButton() {
+    const button = el("button", { class: "reset", type: "button", text: "Toon alles" });
+    button.addEventListener("click", () => { sel = null; hover = null; paint(); });
+    return button;
+  }
+  function missingList(label, items, kind, first) {
+    const list = el("div", { class: "missing" });
+    items.forEach((item, i) => {
+      const button = el("button", { type: "button" }, el("b", { text: String(first + i) }), el("span", { text: item.text }));
+      button.addEventListener("click", () => choose({ type: kind, id: item.id }));
+      list.append(button);
+    });
+    return el("div", { class: "block" }, el("div", { class: "label" }, el("span", { text: label })), list);
+  }
+  function clashRow(c) {
+    const row = el("button", { class: "clash-row", type: "button" }, el("b", { text: c.topic }), el("span", { text: namesOf(c.a.keys).join(", ") + " ≠ " + namesOf(c.b.keys).join(", ") }));
+    row.addEventListener("click", () => choose({ type: "clash", id: c.id }));
+    return row;
+  }
+  function clashBlock(label, list) {
+    if (!list.length) return null;
+    const box = el("div", { class: "missing" });
+    list.forEach((c) => box.append(clashRow(c)));
+    return el("div", { class: "block" }, el("div", { class: "label" }, el("span", { text: label })), box);
+  }
+  const inRing = (list) => RING.filter((key) => list.includes(key)).map((key) => outletOf[key]);
+
+  /** Add to the panel what is there (a block without content is nothing). */
+  function put() { for (let i = 0; i < arguments.length; i++) if (arguments[i]) readout.append(arguments[i]); }
+  function renderReadout(f) {
+    readout.replaceChildren();
+    if (!f) {
+      const list = el("div", { class: "angles" });
+      for (const p of L.pebbles) {
+        const g = groupOf[p.group];
+        const row = el("button", { class: "angle", type: "button" }, swatchOf(p.group), el("span", { class: "name", text: g.label }), el("span", { class: "with", text: namesOf(membersOf(p.group)).join(", ") }));
+        row.addEventListener("click", () => choose({ type: "group", id: p.group }));
+        list.append(row);
+      }
+      put(list, missingList("Belicht niemand", CONTEXT, "gap", 1));
+      if (layers.voices) {
+        put(missingList("Bij niemand aan het woord", GHOSTS, "ghost", CONTEXT.length + 1));
+        put(block("Genoemd, nergens aan het woord", null, VOICES.filter((v) => v.s.length === 0).map((v) => voiceChip(v, "named", v.n.length + " outlets"))));
+      }
+      if (layers.clashes) put(clashBlock("Spreken elkaar tegen", CLASHES));
+      put(el("p", { class: "hint", text: layers.voices ? "Tik op een invalshoek, een outlet of een stem." : "Tik op een invalshoek of een outlet." }));
+      return;
+    }
+    if (f.type === "group") {
+      const g = groupOf[f.id], keys = membersOf(f.id);
+      put(el("div", { class: "who" }, el("h3", { text: g.label }), el("p", { class: "sub" }, swatchOf(g.key), el("span", { text: g.summary }))));
+      const says = el("div", { class: "says" });
+      for (const o of inRing(keys)) {
+        const row = el("div", { class: "row" }, outletChip(o));
+        o.says.forEach((line) => row.append(el("p", { text: line })));
+        says.append(row);
+      }
+      put(says);
+      if (layers.voices) {
+        const here = SPEAKING.filter((v) => v.s.some((key) => keys.includes(key)));
+        put(
+          block("Alleen in deze invalshoek aan het woord", "filled", here.filter((v) => v.s.every((key) => keys.includes(key))).map((v) => voiceChip(v, "speaks"))),
+          block("Ook elders aan het woord", "filled", here.filter((v) => !v.s.every((key) => keys.includes(key))).map((v) => voiceChip(v, "speaks"))),
+        );
+      }
+      if (layers.clashes) put(clashBlock("Tegenspraak", CLASHES.filter((c) => c.a.keys.concat(c.b.keys).some((key) => keys.includes(key)))));
+    } else if (f.type === "outlet") {
+      const o = outletOf[f.id], g = groupOf[o.group];
+      const sub = el("button", { class: "chip-btn", type: "button" }, swatchOf(o.group), el("span", { text: g.label }));
+      sub.addEventListener("click", () => choose({ type: "group", id: o.group }));
+      put(el("div", { class: "who" }, el("h3", { text: o.name })));
+      const says = el("div", { class: "says" }), row = el("div", { class: "row" }, sub);
+      o.says.forEach((line) => row.append(el("p", { text: line })));
+      says.append(row);
+      put(says);
+      const copy = COPIES.find((c) => c.a === o.key || c.b === o.key);
+      if (copy) put(el("p", { class: "plain", text: "Zelfde tekst als " + outletOf[copy.a === o.key ? copy.b : copy.a].name + " (" + copy.from + ")." }));
+      if (layers.voices) {
+        const speaks = VOICES.filter((v) => v.s.includes(o.key)), named = VOICES.filter((v) => v.n.includes(o.key));
+        const elsewhere = SPEAKING.filter((v) => !v.all.includes(o.key));
+        put(el("p", { class: "count", text: speaks.length + " van de " + SPEAKING.length + " stemmen aan het woord" }));
+        put(block("Aan het woord", "filled", speaks.map((v) => voiceChip(v, "speaks"))), block("Alleen genoemd", "open", named.map((v) => voiceChip(v, "named"))));
+        const shown = showAll ? elsewhere : elsewhere.slice(0, 5);
+        const where = (v) => inRing(v.s).map((x) => x.short).join(", ");
+        const other = block("Niet hier, wel elders aan het woord", null, shown.map((v) => voiceChip(v, "speaks", where(v))));
+        if (other && elsewhere.length > shown.length) {
+          const more = el("button", { class: "more", type: "button", text: "Nog " + (elsewhere.length - shown.length) });
+          more.addEventListener("click", () => { showAll = true; renderReadout(hover || sel); });
+          other.append(more);
+        }
+        put(other);
+      }
+      if (layers.clashes) put(clashBlock("Tegenspraak", CLASHES.filter((c) => c.a.keys.concat(c.b.keys).includes(o.key))));
+    } else if (f.type === "voice") {
+      const v = VOICES.find((x) => x.id === f.id);
+      put(el("div", { class: "who" }, el("h3", { text: v.name }), v.role ? el("p", { class: "sub", text: v.role }) : null));
+      put(block("Aan het woord bij", "filled", inRing(v.s).map(outletChip)), block("Alleen genoemd bij", "open", inRing(v.n).map(outletChip)));
+      const rest = RING.filter((key) => !v.all.includes(key)).map((key) => outletOf[key].name);
+      if (rest.length) put(el("p", { class: "plain", text: "Niet bij " + rest.join(", ") + "." }));
+    } else if (f.type === "clash") {
+      const c = CLASHES.find((x) => x.id === f.id);
+      put(el("div", { class: "who" }, el("h3", { text: c.topic })));
+      const sides = el("div", { class: "sides" });
+      for (const side of [c.a, c.b]) {
+        const chips = el("div", { class: "chips" });
+        inRing(side.keys).forEach((o) => chips.append(outletChip(o)));
+        sides.append(el("div", { class: "side-row" }, chips, el("p", { text: side.text })));
+      }
+      put(sides);
+    } else if (f.type === "core") {
+      put(el("div", { class: "who" }, el("h3", { text: "Het nieuws" })), el("p", { class: "body", text: CORE }));
+    } else {
+      const item = CONTEXT.concat(GHOSTS).find((x) => x.id === f.id);
+      const sub = f.type === "gap" ? "Geen van de " + NUMBER[K] + " outlets werkt dit uit." : "Bij geen van de " + NUMBER[K] + " outlets aan het woord.";
+      put(el("div", { class: "who" }, el("h3", { text: item.text }), el("p", { class: "sub", text: sub })), el("p", { class: "body", text: item.why }));
+    }
+    if (sel) put(resetButton());
+  }
+
+  // ---- The key above the picture: only what the switched-on layers add ---------------------------
+  function buildKey() {
+    keyBox.replaceChildren();
+    if (layers.voices) {
+      keyBox.append(
+        el("span", null, el("i", { class: "dot" }), "aan het woord"),
+        el("span", null, el("i", { class: "dot open" }), "alleen genoemd"),
+        el("span", { text: "midden: bij veel outlets" }),
+        el("span", { text: "rand: bij één outlet" }),
+      );
+    }
+    if (layers.clashes) keyBox.append(el("span", null, el("i", { class: "glyph", text: "≠" }), "spreken elkaar tegen"));
+  }
+
+  // ---- The voices as a table ---------------------------------------------------------------------
+  function buildMatrix() {
+    matrix.replaceChildren();
+    const head = el("tr", null, el("td"));
+    for (const key of RING) {
+      const o = outletOf[key];
+      const th = el("th", { class: "col", scope: "col", "data-outlet": key, role: "button", tabindex: "0", title: o.name }, el("span", { class: "v" }, swatchOf(o.group), el("span", { text: o.short })));
+      th.addEventListener("click", () => choose({ type: "outlet", id: key }));
+      th.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); choose({ type: "outlet", id: key }); } });
+      head.append(th);
+    }
+    const body = el("tbody");
+    VOICES.slice().sort((a, b) => b.c - a.c || b.s.length - a.s.length || a.name.localeCompare(b.name, "nl")).forEach((v) => {
+      const th = el("th", { scope: "row", role: "button", tabindex: "0", text: v.name });
+      const tr = el("tr", { "data-voice": v.id }, th);
+      const pick = () => { if (!layers.voices) setLayer("voices", true); choose({ type: "voice", id: v.id }); };
+      th.addEventListener("click", pick);
+      th.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); pick(); } });
+      for (const key of RING) {
+        const speaks = v.s.includes(key), named = v.n.includes(key);
+        const td = el("td", { "data-outlet": key, "aria-label": speaks ? "aan het woord" : named ? "genoemd" : "niet" });
+        if (speaks || named) td.append(el("i", { class: "dot" + (speaks ? "" : " open") }));
+        tr.append(td);
+      }
+      body.append(tr);
+    });
+    GHOSTS.forEach((ghost, i) => {
+      const th = el("th", { scope: "row", colspan: String(K + 1), role: "button", tabindex: "0" }, el("div", { class: "none-row" }, el("span", { class: "num", text: String(CONTEXT.length + 1 + i) }), el("span", { text: ghost.text })));
+      const pick = () => { if (!layers.voices) setLayer("voices", true); choose({ type: "ghost", id: ghost.id }); };
+      th.addEventListener("click", pick);
+      th.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); pick(); } });
+      body.append(el("tr", { class: "none" }, th));
+    });
+    matrix.append(el("thead", null, head), body);
+  }
+
+  // ---- Layers -------------------------------------------------------------------------------------
+  function setLayer(name, value) {
+    layers[name] = value;
+    for (const pill of document.querySelectorAll(".pill[data-layer]")) pill.setAttribute("aria-pressed", String(layers[pill.dataset.layer]));
+    if (sel && ((sel.type === "voice" || sel.type === "ghost") && !layers.voices)) sel = null;
+    if (sel && sel.type === "clash" && !layers.clashes) sel = null;
+    hover = null;
+    build(); buildKey();
+  }
+  for (const pill of document.querySelectorAll(".pill[data-layer]")) pill.addEventListener("click", () => setLayer(pill.dataset.layer, !layers[pill.dataset.layer]));
+
+  function start() { buildMatrix(); build(); buildKey(); }
+  start();
+  let lastWidth = wrap.clientWidth;
+  new ResizeObserver(() => {
+    if (Math.abs(wrap.clientWidth - lastWidth) < 4) return;
+    lastWidth = wrap.clientWidth;
+    build();
+  }).observe(wrap);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => build());
+})();
+</script>
+
+</body>
+</html>

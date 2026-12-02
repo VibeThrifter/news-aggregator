@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from backend.app.core.logging import get_logger
 from backend.app.db.models import Article, Event, EventArticle
 from backend.app.db.session import get_sessionmaker
-from backend.app.nlp.embeddings import EmbeddingService
+from backend.app.nlp.embeddings import EmbeddingService, shared_embedding_service
 from backend.app.nlp.ner import NamedEntityExtractor
 from backend.app.nlp.preprocess import NormalizationResult, TextPreprocessor
 from backend.app.nlp.tfidf import TfidfVectorizerManager
@@ -49,7 +49,7 @@ class ArticleEnrichmentService:
     ) -> None:
         self.session_factory = session_factory or get_sessionmaker()
         self.preprocessor = preprocessor or TextPreprocessor()
-        self.embedder = embedder or EmbeddingService()
+        self.embedder = embedder or shared_embedding_service()
         self.tfidf_manager = tfidf_manager or TfidfVectorizerManager()
         self.entity_extractor = entity_extractor or NamedEntityExtractor()
         # Import here to avoid circular dependency. The provider comes from llm_config
@@ -102,6 +102,7 @@ class ArticleEnrichmentService:
         """
 
         from backend.app.nlp.classify import classify_event_type_llm
+        from backend.app.services.talkshow_flags import not_talkshow_clause
 
         published = func.coalesce(Article.published_at, Article.fetched_at)
         stmt = (
@@ -109,6 +110,8 @@ class ArticleEnrichmentService:
             .where(Article.enriched_at.is_not(None))
             .where(Article.event_type.is_(None))
             .where(Article.is_international.is_(False))
+            # A talk show piece takes the type of its news item (Story 14.46)
+            .where(not_talkshow_clause())
             .order_by(published.desc(), Article.fetched_at.desc())
             .limit(limit)
         )

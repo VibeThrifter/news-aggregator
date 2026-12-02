@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { SWRResponse } from "swr";
 
-import EventFeed from "@/components/EventFeed";
+import EventFeed, { listFeed } from "@/components/EventFeed";
 import type { EventFeedMeta, EventListItem } from "@/lib/api";
 
 jest.mock("swr", () => ({
@@ -113,6 +113,28 @@ describe("EventFeed", () => {
 
     fireEvent.click(refreshButton);
     expect(mutate).toHaveBeenCalledWith(undefined, { revalidate: true });
+  });
+
+  it("shows the newest news when the week it opened with is empty, whatever the other filters", async () => {
+    const week = { startDate: "2026-11-24", endDate: "2026-12-01" };
+    const newest = { data: [sampleEvent], meta: { has_more: false, next_offset: 1 } };
+    // Not the reader's period: the fallback keeps the category and the number of sources
+    listEvents.mockResolvedValueOnce({ data: [] }).mockResolvedValueOnce(newest);
+    const page = await listFeed({ ...week, category: "international", minSources: 3 }, true);
+    expect(page).toMatchObject({ undated: true, data: [sampleEvent] });
+    expect(listEvents).toHaveBeenLastCalledWith({ startDate: "", endDate: "", category: "international", minSources: 3 });
+
+    // The reader's own period, a search or a foreign outlet stays empty
+    for (const [filters, defaultPeriod] of [
+      [week, false],
+      [{ ...week, search: "kabinet" }, true],
+      [{ ...week, foreignOutlets: ["Al Jazeera"] }, true],
+    ] as const) {
+      listEvents.mockReset();
+      listEvents.mockResolvedValue({ data: [] });
+      expect((await listFeed({ ...filters, foreignOutlets: "foreignOutlets" in filters ? [...filters.foreignOutlets] : undefined }, defaultPeriod)).undated).toBeUndefined();
+      expect(listEvents).toHaveBeenCalledTimes(1);
+    }
   });
 
   it("loads the next page under the news with Meer nieuws", async () => {

@@ -25,7 +25,8 @@ export function DemoBanner() {
 
 /**
  * The event page (Epic 14 "Eén beeld"): the head, "Wie zegt wat?" as one picture with the findings
- * per question underneath, who is behind it, and the sources.
+ * per question underneath, what talk shows said about it (Story 14.46), who is behind it, and the
+ * sources.
  */
 export function ExploreScreen({ eventId }: { eventId: string }) {
   return (

@@ -21,6 +21,7 @@ import { StemmenTab } from "./StemmenTab";
 import { TijdlijnTab } from "./TijdlijnTab";
 import { VragenTab } from "./VragenTab";
 import { ScrollRow } from "../ui/ScrollRow";
+import { OwnVoiceCard, useHearingCount, useOwnVoiceCount } from "../sources/Standards";
 
 const NONE: never[] = [];
 
@@ -42,6 +43,9 @@ export function FindingsTabs() {
   const { groups: others } = useSharedGroups();
   // Coloured sentences on request (Story 10.7): the button, or that it runs, can be all there is
   const bias = useBiasRequest();
+  // Journalistieke maatstaven (Story 14.44): wederhoor under "Wie praat?", opinion under "Hoe gebracht?"
+  const hearings = useHearingCount();
+  const ownVoice = useOwnVoiceCount();
   const chosen = useExploreStore((state) => state.prefs.findingsTab);
   const setPref = useExploreStore((state) => state.setPref);
   // A popover asks for the form of a tab that may still be empty: that tab stays while it is chosen
@@ -63,14 +67,20 @@ export function FindingsTabs() {
       [
         "stemmen",
         new Set(speakers.speakers.map((speaker) => speaker.slug)).size +
-          (byTab.get("stemmen") ?? []).filter((f) => f.body.type === "copy" || (f.body.type === "own" && f.body.entry.kind === "source")).length,
+          (byTab.get("stemmen") ?? []).filter((f) => f.body.type === "copy" || (f.body.type === "own" && f.body.entry.kind === "source")).length +
+          hearings,
       ],
       ["ontbreekt", of("ontbreekt")],
       ["vragen", of("vragen")],
-      ["gebracht", (byTab.get("gebracht") ?? []).filter((finding) => finding.type !== "tone" || finding.outletKeys.length > 0).length],
+      ["gebracht", (byTab.get("gebracht") ?? []).filter((finding) => finding.type !== "tone" || finding.outletKeys.length > 0).length + ownVoice],
       [
         "tijdlijn",
-        thread.earlier.length + thread.alongside.length + thread.later.length + (byTab.get("tijdlijn") ?? []).filter((f) => f.type !== "first").length,
+        thread.earlier.length +
+          thread.alongside.length +
+          thread.later.length +
+          (byTab.get("tijdlijn") ?? []).filter((f) => f.type !== "first").length +
+          // Talk shows that discussed it (Story 14.46)
+          input.articles.filter((article) => article.talkshow).length,
       ],
     ]);
     // No speakers, but how an outlet sources the news
@@ -78,7 +88,7 @@ export function FindingsTabs() {
       map.set("stemmen", 1);
     }
     return map;
-  }, [byTab, input, speakers]);
+  }, [byTab, input, speakers, hearings, ownVoice]);
 
   const visible = TABS.filter(
     (tab) =>
@@ -171,6 +181,7 @@ export function FindingsTabs() {
               ))}
           </ul>
         )}
+        {current === "gebracht" ? <OwnVoiceCard /> : null}
         {current === "gebracht" && bias.show ? <BiasRequestPanel state={bias} /> : null}
         <OwnAdd key={current} kinds={OWN_KINDS_BY_TAB[current] ?? NONE} />
         <OthersSection key={`others-${current}`} tab={current} />

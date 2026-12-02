@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { Inter, Merriweather } from "next/font/google";
+import { BuyMeACoffee } from "@/components/BuyMeACoffee";
+import { FollowOnGoogle } from "@/components/FollowOnGoogle";
 import { TodayDate } from "@/components/TodayDate";
 import "@/styles/globals.css";
 
@@ -70,12 +72,14 @@ export default function RootLayout({ children }: { children: ReactNode }) {
 
           {/* Footer */}
           <footer>
-            <div className="mx-auto flex w-full max-w-7xl items-center justify-between border-t border-paper-200 px-4 py-6 text-xs text-ink-400 sm:px-6">
+            <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 border-t border-paper-200 px-4 py-6 text-xs text-ink-400 sm:px-6">
               <span>&copy; {new Date().getFullYear()} Pluriformiteit</span>
+              <FollowOnGoogle />
               <span className="hidden sm:inline">Eventdetectie · Bias-analyse · LLM-inzichten</span>
             </div>
           </footer>
         </div>
+        <BuyMeACoffee />
       </body>
     </html>
   );

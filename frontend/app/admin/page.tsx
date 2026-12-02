@@ -15,6 +15,8 @@ import { AccessCodeForm } from "@/components/admin/AccessCodeForm";
 import { AiUsage } from "@/components/admin/AiUsage";
 import { PauseSwitch } from "@/components/admin/PauseSwitch";
 import { ReportedShared } from "@/components/admin/ReportedShared";
+import { SourceSuggestions } from "@/components/admin/SourceSuggestions";
+import { TalkshowSwitches } from "@/components/admin/TalkshowSwitches";
 import { AdminHeader, BUTTON_SECONDARY, Notice, Toggle } from "@/components/admin/ui";
 import { Favicon } from "@/components/explore/ui/primitives";
 
@@ -217,7 +219,9 @@ export default function AdminPage() {
       />
 
       <PauseSwitch />
+      <TalkshowSwitches />
       <AccessCodeForm />
+      <SourceSuggestions />
       <ReportedShared />
       <AiUsage />
 

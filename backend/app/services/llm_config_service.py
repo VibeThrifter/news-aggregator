@@ -223,6 +223,44 @@ Respond with ONLY the category name in lowercase, nothing else.""",
             "±15 s; google-news = Google News en de pagina's zelf lezen, ±1 min"
         ),
     },
+    # Aan tafel (Story 14.46): talk shows on YouTube
+    {
+        "key": "provider_talkshow",
+        "value": "claude-code:haiku",
+        "config_type": "provider",
+        "description": (
+            "Talkshows: de ondertiteling van een video in onderwerpen delen en per onderwerp een "
+            "kort stuk schrijven (wie zei wat, met de tijd)"
+        ),
+    },
+    {
+        "key": "provider_talkshow_match",
+        "value": "claude-code:haiku",
+        "config_type": "provider",
+        "description": (
+            "Talkshows: bij welk nieuwsitem een onderwerp hoort (zonder deze sleutel: die van de "
+            "event-toewijzing)"
+        ),
+    },
+    {
+        "key": "talkshow_start_items",
+        # On for the test (owner 2026-11-30: "doe om te testen maar toggle aan")
+        "value": "true",
+        "config_type": "parameter",
+        "description": (
+            "Talkshows: een onderwerp zonder nieuwsitem dat zelf nieuws is, begint een eigen item "
+            "(true/false). Aan kost meer: elke nieuwe video krijgt een AI-aanroep"
+        ),
+    },
+    {
+        "key": "talkshow_reanalyse",
+        "value": "true",
+        "config_type": "parameter",
+        "description": (
+            "Talkshows: de analyse leest de talkshowstukken en een nieuw stuk start een nieuwe "
+            "analyse (true/false). Uit: het stuk staat alleen onder 'Aan tafel'"
+        ),
+    },
     {
         "key": "deepseek_use_reasoner",
         "value": "false",

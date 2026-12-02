@@ -20,6 +20,7 @@ from backend.app.db.session import get_sessionmaker
 from backend.app.services.background_sources import public_body
 from backend.app.services.copy_detection import NGRAM, TOKEN
 from backend.app.services.llm_config_service import get_llm_config_service
+from backend.app.services.talkshow_flags import not_talkshow_clause, reanalyse_on
 
 LOG = get_logger(__name__).bind(component="PromptBuilder")
 
@@ -74,6 +75,21 @@ LINK_NOTE = (
 # Stories 14.34/14.39: quotes (and text) of an article that stand word for word in a news release
 # of the Rijksoverheid, the OM, the Politie, … (job "Official Sources", event_documents source
 # "persbericht")
+TALKSHOW_NOTE = (
+    'Talkshow: een bron met "Type: talkshow" is geen artikel maar een verslag van een onderwerp uit '
+    "een talkshow, door AI geschreven uit de automatische ondertiteling van de video (Story 14.46). "
+    "Wat daar staat, is aan tafel gezegd: schrijf het toe aan wie het zei, in die talkshow. Een "
+    "spreker zonder naam is \"een gast\". Het is geen eigen verslaggeving van een medium: tel het "
+    "niet als bevestiging van een feit, en noem iets niet ontbrekend omdat de talkshow het niet zei."
+    " Wat aan tafel over de toedracht wordt verteld (wie belde of appte wie, wanneer, hoe vaak, "
+    "welk bedrag) hoort in de reconstructie, als wat in die talkshow werd verteld en met het voorbehoud "
+    "dat daar klonk (\"zou\"); een oordeel van een gast hoort bij de meningen. Namen: de "
+    "ondertiteling verstaat namen soms verkeerd. Een naam uit het verslag mag je noemen als hij in "
+    "de kop van het verslag staat, bij \"Sprekers aan tafel\", of in een artikel. Staat een naam "
+    "alleen in de tekst van het verslag, schrijf dan niet de naam maar wat die persoon is of deed "
+    "(\"een Kamerlid\", \"iemand van de VVD\")."
+)
+
 PRESS_NOTE = (
     "Uit het persbericht: bij een artikel staan de citaten die letterlijk in een persbericht staan "
     "(van een ministerie, het OM, de politie of een andere afzender). Zo'n citaat komt uit het "
@@ -138,6 +154,10 @@ class PromptGenerationResult:
     selected_article_ids: List[int]
     selected_count: int
     total_articles: int
+    # Story 14.44: articles of which the prompt had only the start, or only the sentences a copy
+    # adds (Zelfde tekst); a missing reaction there may stand in the part that was not read
+    clipped_article_ids: List[int] = field(default_factory=list)
+    reduced_article_ids: List[int] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -218,6 +238,9 @@ class ArticleCapsule:
     links: list[str] = field(default_factory=list)
     # What of the text stands word for word in a press release (Stories 14.34/14.39)
     press: list[str] = field(default_factory=list)
+    # Story 14.46: the named speakers of a talk show piece (checked against the video when the
+    # piece was written); another name in its text may be a caption error
+    speakers: list[str] = field(default_factory=list)
     # The prompt has only the start of the text (see CLIP_NOTE)
     clipped: bool = False
 
@@ -354,6 +377,9 @@ class PromptBuilder:
             .where(EventArticle.event_id == event_id)
             .order_by(Article.published_at.desc(), Article.fetched_at.desc())
         )
+        # Talk show pieces (Story 14.46) only when the switch in Beheer lets the analysis read them
+        if not await reanalyse_on():
+            stmt = stmt.where(not_talkshow_clause())
         result = await session.execute(stmt)
         articles = list(result.scalars().all())
         return articles
@@ -457,6 +483,7 @@ class PromptBuilder:
                     source_country=article.source_country,
                     copy=(copies or {}).get(article.id),
                     links=_article_links(article),
+                    speakers=_table_speakers(article.source_metadata),
                 )
             )
         if articles and not capsules:
@@ -581,6 +608,8 @@ class PromptBuilder:
             links = "; ".join(capsule.links)
             links_line = f"   Links in de tekst: {links}\n" if links else ""
             press_line = "".join(f"   Uit het persbericht: {line}\n" for line in capsule.press)
+            speakers = "; ".join(capsule.speakers)
+            speakers_line = f"   Sprekers aan tafel: {speakers}\n" if speakers else ""
             block = (
                 f"{idx}. {capsule.title}\n"
                 f"{source_line}\n"
@@ -590,6 +619,7 @@ class PromptBuilder:
                 f"{text_block}"
                 f"{links_line}"
                 f"{press_line}"
+                f"{speakers_line}"
                 f"   Entiteiten: {entity_block}\n"
                 f"   URL: {capsule.url}"
             )
@@ -601,6 +631,7 @@ class PromptBuilder:
                 (CLIP_NOTE, any(capsule.clipped for capsule in capsules)),
                 (LINK_NOTE, any(capsule.links for capsule in capsules)),
                 (PRESS_NOTE, any(capsule.press for capsule in capsules)),
+                (TALKSHOW_NOTE, any(capsule.source_type == "talkshow" for capsule in capsules)),
             )
             if present
         ]
@@ -737,6 +768,8 @@ class PromptBuilder:
             selected_article_ids=[c.article_id for c in selected],
             selected_count=len(selected),
             total_articles=len(capsules),
+            clipped_article_ids=[c.article_id for c in selected if c.clipped],
+            reduced_article_ids=[c.article_id for c in selected if c.reduced],
         )
 
     async def build_keyword_extraction_prompt(
@@ -801,6 +834,23 @@ def _coerce_spectrum(metadata: Mapping[str, object] | None) -> str:
     if not spectrum:
         return SPECTRUM_FALLBACK
     return str(spectrum).lower()
+
+
+def _table_speakers(metadata: Mapping[str, object] | None) -> list[str]:
+    """The named speakers of a talk show piece, each once with their role: "Naam (rol)"."""
+
+    piece = metadata.get("talkshow") if isinstance(metadata, Mapping) else None
+    quotes = piece.get("quotes") if isinstance(piece, Mapping) else None
+    speakers: dict[str, str] = {}
+    for quote in quotes if isinstance(quotes, list) else []:
+        if not isinstance(quote, Mapping):
+            continue
+        name = str(quote.get("speaker") or "").strip()
+        if not name or name in speakers:
+            continue
+        role = str(quote.get("role") or "").strip()
+        speakers[name] = f"{name} ({role})" if role else name
+    return list(speakers.values())
 
 
 def _coerce_source_type(metadata: Mapping[str, object] | None) -> str:

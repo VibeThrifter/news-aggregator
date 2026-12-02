@@ -109,8 +109,53 @@ export interface NewsDay<T> {
   events: T[];
 }
 
-/** The news per day, newest day first and newest news first within a day. */
-export function groupByDay<T extends Pick<EventListItem, "last_updated_at">>(events: T[], now: Date = new Date()): NewsDay<T>[] {
+/** How the reader wants the news of a day sorted: newest first, or most sources first. */
+export type FeedOrder = "tijd" | "bronnen";
+
+const ORDER_KEY = "newsagg.feed-order";
+
+/** The order this device chose ("tijd" when storage is blocked or empty). */
+export function readFeedOrder(): FeedOrder {
+  try {
+    return window.localStorage.getItem(ORDER_KEY) === "bronnen" ? "bronnen" : "tijd";
+  } catch {
+    return "tijd";
+  }
+}
+
+export function storeFeedOrder(order: FeedOrder): void {
+  try {
+    if (order === "tijd") window.localStorage.removeItem(ORDER_KEY);
+    else window.localStorage.setItem(ORDER_KEY, order);
+  } catch {
+    // Private window or blocked storage: the choice holds until the page is closed
+  }
+}
+
+/** In the order "bronnen" a Dutch outlet counts as this many foreign ones (owner 2026-12-01) */
+export const DUTCH_OUTLET_WEIGHT = 3;
+
+/**
+ * How much a news item weighs in the order "bronnen": its outlets, a Dutch one counting more than
+ * a foreign one (Google News adds up to twenty foreign outlets to one item).
+ */
+export function outletWeight(event: Partial<Pick<EventListItem, "source_breakdown">>): number {
+  const dutch = new Set<string>();
+  const foreign = new Set<string>();
+  for (const entry of event.source_breakdown ?? []) (entry.is_international ? foreign : dutch).add(entry.source);
+  return dutch.size * DUTCH_OUTLET_WEIGHT + foreign.size;
+}
+
+/**
+ * The news per day, newest day first. Within a day the newest news first, or with `order`
+ * "bronnen" the news with the most outlets first, a Dutch outlet counting more than a foreign one
+ * (the newest first among equals).
+ */
+export function groupByDay<T extends Pick<EventListItem, "last_updated_at"> & Partial<Pick<EventListItem, "source_breakdown">>>(
+  events: T[],
+  now: Date = new Date(),
+  order: FeedOrder = "tijd",
+): NewsDay<T>[] {
   const days: NewsDay<T>[] = [];
   for (const event of sortByNews(events)) {
     const date = parseIsoDate(event.last_updated_at);
@@ -121,6 +166,10 @@ export function groupByDay<T extends Pick<EventListItem, "last_updated_at">>(eve
       days.push(day);
     }
     day.events.push(event);
+  }
+  if (order === "bronnen") {
+    // Array.sort is stable: news with as many outlets stays newest first
+    for (const day of days) day.events.sort((a, b) => outletWeight(b) - outletWeight(a));
   }
   return days;
 }

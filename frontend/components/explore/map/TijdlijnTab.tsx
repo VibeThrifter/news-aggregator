@@ -16,6 +16,7 @@ import {
 } from "@/lib/explore/official";
 import type { EventDocument } from "@/lib/types";
 import { ownEntryOf } from "@/lib/explore/own";
+import { videoMoment } from "@/lib/explore/talkshow";
 import { formatLag } from "@/lib/explore/timeline";
 import { joinNames } from "@/lib/explore/why";
 import type { Finding } from "@/lib/explore/types";
@@ -243,6 +244,9 @@ function newsItem(row: ChronologyRow | Own, i: number): AxisItem {
   if (row.kind === "headline") {
     return { key: `h${row.change.articleId}-${row.t}`, part: "news", when, dot: "moment", dotY: 16, body: <HeadlineChange change={row.change} /> };
   }
+  if (row.kind === "talkshow") {
+    return { key: `ts${row.articleId}`, part: "news", when, dot: "moment", dotY: 16, body: <TalkshowMoment articleId={row.articleId} /> };
+  }
   // Another episode or a document between the first and the last article: as in the story around it
   // A document dated by day only (stored as midnight UTC) gets no clock
   if (row.kind === "document") return { ...storyItem(row, "news", i), when: dayOnly(row.t) ? null : when };
@@ -381,6 +385,32 @@ function HeadlineChange({ change }: { change: HeadlineChangeRow }) {
       <span className="block text-xs leading-4 text-ink-500">{outlet?.name ?? "Een bron"} verandert de kop</span>
       <span className="block text-ink-500 line-through decoration-ink-300">{change.from}</span>
       <span className="block text-ink-900">{change.to}</span>
+    </div>
+  );
+}
+
+/** A talk show discusses this news (Story 14.46): its headline opens the video where the part starts */
+function TalkshowMoment({ articleId }: { articleId: number }) {
+  const { exploration } = useExplore();
+  const article = exploration.index.article(articleId);
+  if (!article?.talkshow) return null;
+  const demo = Boolean(exploration.input.event.isDemo);
+  return (
+    <div className="py-2 text-sm leading-5">
+      <span className="block text-xs leading-4 text-ink-500">{article.talkshow.programme} bespreekt het</span>
+      {demo ? (
+        <span className="block text-ink-900">{article.title}</span>
+      ) : (
+        <a
+          href={videoMoment(article.talkshow.videoId, article.talkshow.start)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="group flex items-start gap-2"
+        >
+          <span className="min-w-0 flex-1 text-ink-900 group-hover:underline">{article.title}</span>
+          <ExternalLink size={14} className="mt-0.5 shrink-0 text-ink-400" aria-hidden="true" />
+        </a>
+      )}
     </div>
   );
 }

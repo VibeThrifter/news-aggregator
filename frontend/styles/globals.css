@@ -33,6 +33,11 @@ a:hover {
   text-decoration: underline;
 }
 
+/* A card that is one link (front page, kaart) shows hover with its title colour, shadow and photo, never underlines */
+a.group:hover {
+  text-decoration: none;
+}
+
 /* Epic 11: explore UI links are cards/chips, not inline text links */
 [data-explore] a:hover {
   text-decoration: none;

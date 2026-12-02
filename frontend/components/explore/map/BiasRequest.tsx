@@ -52,7 +52,7 @@ export function useBiasRequest(): BiasRequestState {
     const analyses = Object.values(input.bias);
     return {
       // Not: sources found for a missing voice or added by the reader (no text to read)
-      unread: input.articles.filter((article) => !article.isInternational && !article.foundVoice && !article.ownId && !input.bias[article.id]),
+      unread: input.articles.filter((article) => !article.isInternational && !article.foundVoice && !article.ownId && !article.talkshow && !input.bias[article.id]),
       analysed: analyses.length,
       coloured: analyses.filter((analysis) => analysis.journalist_biases.length > 0).length,
     };

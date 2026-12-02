@@ -70,6 +70,8 @@ export function firstReporters(input: ExploreInput, options: { includeInternatio
   const firsts = new Map<string, number>();
   for (const article of input.articles) {
     if (article.isInternational && !options.includeInternational) continue;
+    // A talk show discusses the news; it has its own row in the Tijdlijn (Story 14.46)
+    if (article.talkshow) continue;
     if (!article.publishedAt) continue;
     const t = Date.parse(article.publishedAt);
     if (Number.isNaN(t)) continue;

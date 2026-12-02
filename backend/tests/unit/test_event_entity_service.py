@@ -163,6 +163,57 @@ def test_multi_token_suffix_merges_into_longest_name() -> None:
     assert {"von-der-leyen", "leyen"} <= set(entity.aliases)
 
 
+def test_particle_surname_labelled_org_or_place_merges_into_the_person() -> None:
+    # "OM eist twee maanden cel tegen Maurice de Hond" (2026-11-21): "De Jong" and "De Hond" stood
+    # as organisations next to the persons, with the Wikipedia page of the surname
+    result = _by_key(
+        aggregate(
+            [
+                _article(
+                    "NOS",
+                    ("Maurice de Hond", "PERSON"),
+                    ("De Hond", "ORG"),
+                    ("Michael de Jong", "PERSON"),
+                    ("De Jong", "ORG"),
+                    ("Van der Laan", "GPE"),
+                    ("Eberhard van der Laan", "PERSON"),
+                ),
+                _article(
+                    "AD", ("De Hond", "ORG"), ("De Jong", "ORG"), ("De Nederlandsche Bank", "ORG")
+                ),
+            ]
+        )
+    )
+    assert set(result) == {
+        "person:maurice-de-hond",
+        "person:michael-de-jong",
+        "person:eberhard-van-der-laan",
+        "org:nederlandsche-bank",
+    }
+    assert result["person:maurice-de-hond"].mention_count == 3
+    assert result["person:michael-de-jong"].name == "Michael de Jong"
+    assert "jong" in result["person:michael-de-jong"].aliases
+
+
+def test_particle_surname_of_two_persons_or_without_particle_is_not_merged() -> None:
+    result = _by_key(
+        aggregate(
+            [
+                _article(
+                    "NOS",
+                    ("Hugo de Jong", "PERSON"),
+                    ("Michael de Jong", "PERSON"),
+                    ("De Jong", "ORG"),
+                    ("Frits Philips", "PERSON"),
+                    ("Philips", "ORG"),
+                ),
+                _article("AD", ("De Jong", "ORG"), ("Philips", "ORG")),
+            ]
+        )
+    )
+    assert {"org:jong", "org:philips"} <= set(result)
+
+
 def test_acronym_merges_into_spelled_out_org() -> None:
     result = _by_key(
         aggregate(

@@ -45,6 +45,8 @@ export interface Speaker {
   quote?: string | null;
   /** A missing voice that an AI search found in this outlet (approved): what was searched for */
   found?: { perspective: string; articleId: number; gapKey: string | null };
+  /** Speaks at a talk show's table (Story 14.46): the piece and the moment of the statement */
+  atTable?: { articleId: number; videoId: string; at: number };
 }
 
 export type ClaimAnchor = { kind: "speaker"; id: string } | { kind: "outlet"; key: string };
@@ -379,6 +381,40 @@ export function buildSpeakers(input: ExploreInput, findings: Finding[], index: A
     model.byId.set(id, speaker);
     model.speakers.push(speaker);
     model.byOutlet.set(article.outletKey, [...(model.byOutlet.get(article.outletKey) ?? []), speaker]);
+  }
+
+  // Who speaks at a talk show's table: the statements of its pieces, with a name (Story 14.46). No
+  // analysis needed; a speaker the analysis already gave for that talk show stays as the analysis has it
+  for (const article of input.articles) {
+    if (!article.talkshow) continue;
+    for (const quote of article.talkshow.quotes) {
+      const name = quote.speaker?.trim();
+      if (!name) continue;
+      const entity = matchEntity(name);
+      const slug = actorKeys(entity?.name ?? name, { person: true }).slug;
+      const id = `${article.outletKey}:${slug}`;
+      // The first statement of a speaker is the one in the picture; the piece has them all
+      if (!slug || model.byId.has(id)) continue;
+      const speaker: Speaker = {
+        id,
+        slug,
+        name: capitalize(entity?.name ?? name),
+        role: quote.role?.trim() || null,
+        org: null,
+        kind: "person",
+        outletKey: article.outletKey,
+        via: null,
+        claimIds: [],
+        authorityId: null,
+        interest: false,
+        entityKey: entity?.entity_key ?? null,
+        quote: quote.gist,
+        atTable: { articleId: article.id, videoId: article.talkshow.videoId, at: quote.t },
+      };
+      model.byId.set(id, speaker);
+      model.speakers.push(speaker);
+      model.byOutlet.set(article.outletKey, [...(model.byOutlet.get(article.outletKey) ?? []), speaker]);
+    }
   }
 
   // Speakers with claims first, then those with interests

@@ -11,6 +11,7 @@ import { slugify } from "@/lib/explore/normalize";
 
 import { useExplore } from "../ExploreContext";
 import { OutletInline } from "../entity/EntityText";
+import { HearingCard, useHearingCount } from "../sources/Standards";
 import { Chip, Favicon, SubHeading } from "../ui/primitives";
 import { CopyCard } from "./CopyCards";
 import { FindingDetail } from "./FindingDetail";
@@ -32,6 +33,8 @@ export function StemmenTab() {
   const { exploration } = useExplore();
   const { input, speakers, findings } = exploration;
   const copies = findings.filter((finding) => finding.body.type === "copy");
+  // Wederhoor (Story 14.44): accused parties and whether they answer, per article
+  const hearings = useHearingCount();
   const sources = findings.filter((finding) => ownEntryOf(finding)?.kind === "source");
   const sourcesOf = (key: string) => sources.filter((finding) => sourceOutletKey(ownEntryOf(finding)?.url) === key);
   const patternOf = (key: string) => {
@@ -42,12 +45,13 @@ export function StemmenTab() {
   const outlets = [...input.outlets, ...(exploration.ownOutlets ?? [])].filter(
     (outlet) => (speakers.byOutlet.get(outlet.key)?.length ?? 0) > 0 || Boolean(patternOf(outlet.key)) || sourcesOf(outlet.key).length > 0,
   );
-  if (outlets.length === 0 && copies.length === 0) return null;
+  if (outlets.length === 0 && copies.length === 0 && hearings === 0) return null;
   return (
     <div className="space-y-3">
       {copies.map((finding) => (
         <CopyCard key={finding.id} finding={finding} />
       ))}
+      <HearingCard />
       {outlets.length >= 2 ? <VoicesMatrix /> : null}
       {outlets.map((outlet) => {
         const pattern = patternOf(outlet.key);

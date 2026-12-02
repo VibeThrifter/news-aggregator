@@ -11,7 +11,7 @@ import { ClaimRow, Conversation, HookBox, OutletPills, StoryImage, StoryMeta } f
 
 const CARD =
   "group border border-paper-300 bg-paper-50 transition-shadow hover:shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-blue";
-const TITLE = "font-serif font-bold text-ink-900 decoration-1 underline-offset-4 group-hover:underline";
+const TITLE = "font-serif font-bold text-ink-900 transition-colors duration-150 group-hover:text-accent-blue";
 
 /**
  * The lead (see `pickTopStories`), and next to it the event page in small: "Wie zegt wat?" (what

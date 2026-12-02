@@ -17,6 +17,9 @@ import { MARKER_STYLE } from "../map/Markers";
 import { OutletChip } from "../outlet/OutletCard";
 import { Favicon, Tag } from "../ui/primitives";
 
+import { ArticleStandardsMarks } from "./Standards";
+import { SuggestSource } from "./SuggestSource";
+
 const timeFormatter = new Intl.DateTimeFormat("nl-NL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 function PublishedAt({ article }: { article: ExploreArticle }) {
@@ -129,7 +132,8 @@ export function SourcesRow() {
   const { input, index, findings } = exploration;
   const [open, setOpen] = useState(false);
   const bias = biasByOutlet(input);
-  // Dutch outlets first, then foreign ones; each in order of their first article
+  // Dutch outlets first (talk shows among them, Story 14.46), then foreign ones; each in order of
+  // their first article
   const outlets = [...input.outlets].sort((a, b) => Number(a.isInternational) - Number(b.isInternational));
   // Article → the text it shares with articles of other outlets (Story 14.27, under "Wie praat?")
   const copied = useMemo(() => {
@@ -157,7 +161,7 @@ export function SourcesRow() {
         <span className="flex-1">
           <span className="block text-sm font-semibold text-ink-900">Alle bronnen en artikelen</span>
           <span className="text-xs text-ink-500">
-            {input.outlets.length} {input.outlets.length === 1 ? "bron" : "bronnen"} · {input.articles.length}{" "}
+            {outlets.length} {outlets.length === 1 ? "bron" : "bronnen"} · {input.articles.length}{" "}
             {input.articles.length === 1 ? "artikel" : "artikelen"}
             {copied.size > 0 ? ` · ${copied.size} met dezelfde tekst` : ""}
             {shared.length > 0 ? ` · ${shared.length} ${shared.length === 1 ? "pagina" : "pagina's"} die meer bronnen linken` : ""}
@@ -206,10 +210,20 @@ export function SourcesRow() {
                         <PublishedAt article={article} />
                         <span className="min-w-0 flex-1">
                           <ArticleLink article={article} demo={demo} />
+                          {article.talkshow ? (
+                            <Tag className="ml-1.5 align-middle">talkshow</Tag>
+                          ) : null}
                           {copied.has(article.id) ? <SameText findingId={copied.get(article.id) as string} /> : null}
                           {article.digest ? <span className="mt-0.5 block text-xs text-ink-600">{article.digest.text}</span> : null}
+                          {article.talkshow?.topic ? <span className="mt-0.5 block text-xs text-ink-600">{article.talkshow.topic}</span> : null}
+                          {article.talkshow ? (
+                            <button type="button" onClick={() => panel.open(`artikel:${article.id}`)} className="block min-h-[36px] text-xs font-semibold text-accent-blue">
+                              Wat werd er gezegd?
+                            </button>
+                          ) : null}
                           {article.links?.length && !demo ? <ArticleLinks links={article.links} /> : null}
                           <ArticleTraces article={article} press={press.get(article.id) ?? []} questions={questions.get(article.id) ?? []} />
+                          <ArticleStandardsMarks articleId={article.id} />
                         </span>
                       </li>
                     );
@@ -226,6 +240,11 @@ export function SourcesRow() {
                   <SharedLinkRow key={link.url} link={link} />
                 ))}
               </ul>
+            </li>
+          ) : null}
+          {!demo ? (
+            <li className="py-3">
+              <SuggestSource />
             </li>
           ) : null}
         </ul>

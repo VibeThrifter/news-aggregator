@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import re
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field, HttpUrl, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator, model_validator
 
 SpectrumLabel = Literal["mainstream", "links", "rechts", "alternatief", "overheid", "sociale_media"]
 ClaimPresentation = Literal["feit", "advies", "mening", "voorspelling"]
@@ -217,6 +217,65 @@ class MediaAnalysis(BaseModel):
         return data
 
 
+def _blank_strings(data: object, fields: tuple[str, ...]) -> object:
+    """null -> "" and strip, for the string fields of a maatstaven item."""
+    if isinstance(data, dict):
+        for name in fields:
+            value = data.get(name)
+            data[name] = "" if value is None else str(value).strip()
+    return data
+
+
+class StandardsHearing(BaseModel):
+    """Wederhoor (Leidraad B.3, Story 14.44): an accusation against a named party and whether the
+    article lets that party answer. The sentences come first, the verdict last (reason before
+    verdict: with the verdict alone Haiku judged 24 of 50 same-news pairs right, reason first 49)."""
+
+    zin: str = Field(default="", description="De zin uit het artikel met de beschuldiging, letterlijk")
+    wie: str = Field(default="", description="Wie wordt beschuldigd")
+    door: str = Field(default="", description="Wie beschuldigt")
+    reactie_zin: str = Field(default="", description="De zin met de reactie, weigering of 'niet bereikbaar', letterlijk; leeg als die er niet is")
+    reactie: str = Field(default="", description="ja|weigert|niet_bereikbaar|nee")
+
+    @model_validator(mode="before")
+    @classmethod
+    def blank_nulls(cls, data: object) -> object:
+        return _blank_strings(data, ("zin", "wie", "door", "reactie_zin", "reactie"))
+
+
+class StandardsOpinion(BaseModel):
+    """Feit en mening (Leidraad C, Story 14.44): a judgement in the journalist's own voice."""
+
+    zin: str = Field(default="", description="De zin uit het artikel, letterlijk")
+    oordeel: str = Field(default="", description="Het oordelende woord of de oordelende woorden")
+
+    @model_validator(mode="before")
+    @classmethod
+    def blank_nulls(cls, data: object) -> object:
+        return _blank_strings(data, ("zin", "oordeel"))
+
+
+class ArticleStandards(BaseModel):
+    """Journalistieke maatstaven of one article (Story 14.44): what its text shows against the
+    Leidraad of the Raad voor de Journalistiek. Only articles with something to say; the backend
+    keeps only findings whose sentences stand in the article (``services/standards.py``)."""
+
+    article_url: str = Field(default="", description="Exacte URL van het artikel")
+    soort: str = Field(default="nieuws", description="nieuws|opinie|verslag")
+    wederhoor: list[StandardsHearing] = Field(default_factory=list)
+    mening_eigen_stem: list[StandardsOpinion] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def blank_nulls(cls, data: object) -> object:
+        if isinstance(data, dict):
+            data = _blank_strings(data, ("article_url", "soort"))
+            for name in ("wederhoor", "mening_eigen_stem"):
+                if not isinstance(data.get(name), list):
+                    data[name] = []
+        return data
+
+
 class ScientificPlurality(BaseModel):
     """Analyse van wetenschappelijke pluraliteit bij claims met wetenschappelijke onderbouwing."""
 
@@ -418,12 +477,25 @@ class CriticalPayload(BaseModel):
     statistical_issues: list[StatisticalIssue] = Field(default_factory=list, description="Misleidende statistieken")
     timing_analysis: TimingAnalysis | None = Field(default=None, description="Analyse van de timing van het nieuwsbericht")
     scientific_plurality: ScientificPlurality | None = Field(default=None, description="Analyse van wetenschappelijke pluraliteit")
+    maatstaven: list[ArticleStandards] = Field(default_factory=list, description="Journalistieke maatstaven per artikel (Story 14.44)")
 
-    @field_validator("statistical_issues", mode="before")
+    @field_validator("statistical_issues", "maatstaven", mode="before")
     @classmethod
     def coerce_statistical_issues(cls, v: list | None) -> list:
-        """Convert null to empty list for statistical_issues."""
+        """Convert null to empty list for statistical_issues and maatstaven."""
         return v if v is not None else []
+
+
+def _drop_standards(schema: dict[str, Any]) -> None:
+    schema.get("properties", {}).pop("maatstaven", None)
+
+
+class CriticalPayloadNoStandards(CriticalPayload):
+    """Phase 2 while the journalistic standards are off (STANDARDS_ENABLED, Story 14.44): the model
+    does not see the field maatstaven. Asked inside the critical analysis, the rest of the analysis
+    shrank by a third (2026-11-24)."""
+
+    model_config = ConfigDict(json_schema_extra=_drop_standards)
 
 
 class InsightsPayload(BaseModel):
@@ -453,6 +525,7 @@ class InsightsPayload(BaseModel):
     statistical_issues: list[StatisticalIssue] = Field(default_factory=list, description="Misleidende statistieken")
     timing_analysis: TimingAnalysis | None = Field(default=None, description="Analyse van de timing van het nieuwsbericht")
     scientific_plurality: ScientificPlurality | None = Field(default=None, description="Analyse van wetenschappelijke pluraliteit")
+    maatstaven: list[ArticleStandards] = Field(default_factory=list, description="Journalistieke maatstaven per artikel (Story 14.44)")
 
     @field_validator("summary", mode="before")
     @classmethod
@@ -480,11 +553,13 @@ class InsightsPayload(BaseModel):
             statistical_issues=critical.statistical_issues,
             timing_analysis=critical.timing_analysis,
             scientific_plurality=critical.scientific_plurality,
+            maatstaven=critical.maatstaven,
         )
 
 
 __all__ = [
     "ArticleDigestPayload",
+    "ArticleStandards",
     "AuthorityAnalysis",
     "BiasAnalysisPayload",
     "BiasAnalysisSummary",
@@ -492,6 +567,7 @@ __all__ = [
     "ClaimPresentation",
     "CoverageGap",
     "CriticalPayload",
+    "CriticalPayloadNoStandards",
     "FactualPayload",
     "FrameAttribution",
     "InsightCluster",
@@ -508,6 +584,8 @@ __all__ = [
     "ScientificPlurality",
     "SentenceBias",
     "SpectrumLabel",
+    "StandardsHearing",
+    "StandardsOpinion",
     "StatisticalIssue",
     "TimingAnalysis",
     "UnsubstantiatedClaim",

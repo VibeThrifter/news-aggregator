@@ -48,6 +48,38 @@ describe("day labels", () => {
     expect(days.map((day) => day.label)).toEqual(["Vandaag", "Maandag 5 oktober"]);
     expect(days[1].events.map((item) => item.id)).toEqual([3, 1]);
   });
+
+  it("puts the news with the most outlets first within a day when the reader asks", () => {
+    const days = groupByDay(
+      [
+        event(1, { last_updated_at: new Date(2026, 9, 5, 9).toISOString(), source_breakdown: outlets("NOS", "NU.nl", "AD") }),
+        event(2, { last_updated_at: new Date(2026, 9, 7, 8).toISOString(), source_breakdown: outlets("NOS") }),
+        event(3, { last_updated_at: new Date(2026, 9, 5, 18).toISOString(), source_breakdown: outlets("NOS") }),
+        event(4, { last_updated_at: new Date(2026, 9, 5, 12).toISOString(), source_breakdown: outlets("NOS") }),
+      ],
+      now,
+      "bronnen",
+    );
+    // The days stay newest first; equal counts stay newest first
+    expect(days.map((day) => day.label)).toEqual(["Vandaag", "Maandag 5 oktober"]);
+    expect(days[1].events.map((item) => item.id)).toEqual([1, 3, 4]);
+  });
+
+  it("counts a Dutch outlet for more than a foreign one in that order", () => {
+    const foreign = (...names: string[]) => names.map((source) => ({ source, article_count: 1, is_international: true }));
+    const at = new Date(2026, 9, 5, 9).toISOString();
+    const days = groupByDay(
+      [
+        event(1, { last_updated_at: at, source_breakdown: [...outlets("NOS"), ...foreign("BBC", "CNN", "DW", "Le Monde")] }),
+        event(2, { last_updated_at: at, source_breakdown: outlets("NOS", "NU.nl", "AD") }),
+        event(3, { last_updated_at: at, source_breakdown: [...outlets("NOS", "AD"), ...foreign("BBC")] }),
+      ],
+      now,
+      "bronnen",
+    );
+    // 3 Dutch (9) before 1 Dutch + 4 foreign (7) and 2 Dutch + 1 foreign (7, same weight: order kept)
+    expect(days[0].events.map((item) => item.id)).toEqual([2, 1, 3]);
+  });
 });
 
 describe("the start of the story", () => {

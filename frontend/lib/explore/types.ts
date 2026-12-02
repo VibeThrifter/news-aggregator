@@ -17,6 +17,7 @@ import type {
   MediaAnalysis,
   ScientificPlurality,
   StatisticalIssue,
+  TalkshowQuote,
   TimelineEvent,
   TimingAnalysis,
   UnsubstantiatedClaim,
@@ -102,6 +103,26 @@ export interface ExploreArticle {
   sponsored?: SponsoredStudy[];
   /** A source the reader added themselves: the id of that entry (own.ts) */
   ownId?: string;
+  /** A part of a talk show about this news (Story 14.46): an AI piece from the captions, no article text */
+  talkshow?: ExploreTalkshow | null;
+}
+
+/**
+ * A talk show part (Story 14.46 "Aan tafel"): one topic of a video, with the piece the AI wrote from
+ * the automatic captions (articles.summary) and the statements with the moment they are made.
+ */
+export interface ExploreTalkshow {
+  videoId: string;
+  /** Start of this topic in the video, in seconds */
+  start: number;
+  programme: string;
+  broadcaster: string | null;
+  videoTitle: string | null;
+  /** One sentence: what this part discusses */
+  topic: string | null;
+  /** The piece, paragraphs in order */
+  paragraphs: string[];
+  quotes: TalkshowQuote[];
 }
 
 /** An earlier headline of an article and when the next one was first seen (Story 14.32) */
@@ -184,6 +205,8 @@ export interface ExploreOutlet {
   foundVoice?: boolean;
   /** Added by the reader (a source of their own, own.ts): not part of the analysis */
   own?: boolean;
+  /** A talk show (Story 14.46): only an outlet of the picture when the analysis read its part */
+  talkshow?: boolean;
 }
 
 export interface ExploreEventMeta {

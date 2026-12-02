@@ -24,6 +24,7 @@ from backend.app.llm.claude_code import (
     _Slots,
     is_claude_code,
     provider_model,
+    repair_leaked_fields,
 )
 from backend.app.llm.client import LLMQuotaExhaustedError, LLMTimeoutError
 from backend.app.llm.providers import build_llm_client
@@ -60,6 +61,9 @@ envelope = {{"type": "result", "subtype": "success", "is_error": False, "duratio
 if mode == "structured":
     envelope["structured_output"] = {{"category": "politiek", "reason": "kabinet"}}
     envelope["result"] = "zie structured_output"
+elif mode == "leaked":
+    envelope["structured_output"] = {{"summary": "Titel\\n\\nHet verhaal.</summary>\\n<parameter name=\\"timeline\\">[{{\\"time\\": \\"2026\\", \\"headline\\": \\"Begin\\"}}]", "clusters": [{{"label": "Een invalshoek"}}]}}
+    envelope["result"] = "zie structured_output"
 else:
     envelope["result"] = "```json\\n{{\\"category\\": \\"economie\\", \\"reason\\": \\"gas\\"}}\\n```"
 print(json.dumps(envelope))
@@ -69,6 +73,12 @@ print(json.dumps(envelope))
 class Category(BaseModel):
     category: str
     reason: str
+
+
+class Summary(BaseModel):
+    summary: str
+    timeline: list[dict] = []
+    clusters: list[dict] = []
 
 
 @pytest.fixture
@@ -257,3 +267,57 @@ async def test_without_an_effort_the_cli_picks_its_own(fake_claude):
     settings, seen = fake_claude
     await ClaudeCodeClient(settings=settings.model_copy(update={"claude_code_effort": None})).generate_text("x")
     assert "--effort" not in seen()["args"]
+
+
+def test_a_field_leaked_into_the_summary_goes_back_to_its_own_place():
+    # As stored for event 12503 (2026-11-18): the timeline at the end of the summary, empty itself
+    data = {
+        "summary": 'Titel\n\nHet verhaal.</summary>\n<parameter name="timeline">'
+        '[{"time": "2024-12-08", "headline": "Man doodgestoken"}]',
+        "timeline": [],
+        "clusters": [{"label": "Een invalshoek"}],
+    }
+
+    assert repair_leaked_fields(data) == ["summary", "timeline"]
+    assert data["summary"] == "Titel\n\nHet verhaal."
+    assert data["timeline"] == [{"time": "2024-12-08", "headline": "Man doodgestoken"}]
+    assert data["clusters"] == [{"label": "Een invalshoek"}]
+
+
+def test_a_chain_of_leaked_fields_and_a_field_that_came_through_itself():
+    data = {
+        "summary": 'Het verhaal.</summary>\n<parameter name="timeline">[]</timeline>\n'
+        '<parameter name="zoektermen">["spreidingswet"]</parameter>',
+        "timeline": [{"time": "2026", "headline": "Al goed"}],
+    }
+
+    assert repair_leaked_fields(data) == ["summary", "zoektermen"]
+    assert data["summary"] == "Het verhaal."
+    assert data["timeline"] == [{"time": "2026", "headline": "Al goed"}]
+    assert data["zoektermen"] == ["spreidingswet"]
+
+
+def test_a_field_closed_as_json_leaks_too():
+    # Event 9566 (2026-10-15): the summary closed with '",' as if it were JSON
+    data = {"summary": 'Het verhaal.",\n<parameter name="timeline">[{"time": "2026"}]', "timeline": []}
+
+    assert repair_leaked_fields(data) == ["summary", "timeline"]
+    assert data["summary"] == "Het verhaal."
+    assert data["timeline"] == [{"time": "2026"}]
+
+
+def test_a_summary_without_a_leak_stays_as_it_is():
+    data = {"summary": "Een tekst met <b>een tag</b> en </summary> maar geen veld.", "timeline": []}
+
+    assert repair_leaked_fields(data) == []
+    assert data["summary"] == "Een tekst met <b>een tag</b> en </summary> maar geen veld."
+
+
+async def test_a_leaked_answer_is_repaired_before_it_is_read(fake_claude, monkeypatch):
+    settings, _ = fake_claude
+    monkeypatch.setenv("FAKE_CLAUDE_MODE", "leaked")
+    result = await ClaudeCodeClient(settings=settings, model="haiku").generate_json("Vat samen", Summary)
+
+    assert result.payload.summary == "Titel\n\nHet verhaal."
+    assert result.payload.timeline == [{"time": "2026", "headline": "Begin"}]
+    assert result.payload.clusters == [{"label": "Een invalshoek"}]

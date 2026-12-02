@@ -78,3 +78,16 @@ class EmbeddingService:
             return vectors.tolist()  # type: ignore[return-value]
 
         return await asyncio.to_thread(_encode_many)
+
+
+_shared: EmbeddingService | None = None
+
+
+def shared_embedding_service() -> EmbeddingService:
+    """The one embedding model of this process (about half a gigabyte in memory): the services
+    that embed share it instead of each loading a copy."""
+
+    global _shared
+    if _shared is None:
+        _shared = EmbeddingService()
+    return _shared

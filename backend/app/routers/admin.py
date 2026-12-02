@@ -24,6 +24,7 @@ from backend.app.services.international_enrichment import (
 )
 from backend.app.services.bias_service import BiasAnalysisOutcome, get_bias_detection_service
 from backend.app.services.bias_requests import get_bias_request_service
+from backend.app.services.source_suggestions import get_source_suggestion_service
 from backend.app.services.exploration_service import (
     EventNotFoundError,
     get_exploration_service,
@@ -743,6 +744,41 @@ async def trigger_article_digests(limit: int = 10, max_age_hours: int | None = N
     return ArticleDigestBatchResponse(**stats)
 
 
+# Buitenlandse outlets via hun feed (Story 9.8): backend/app/data/foreign_feeds.yaml
+@router.post("/trigger/foreign-feeds")
+async def trigger_foreign_feeds(dry_run: bool = False, max_asks: int = 30):
+    """Read the foreign outlets' feeds now and link what is the same news (the job does this
+    every 15 minutes when FOREIGN_FEEDS_ENABLED is on).
+
+    Args:
+        dry_run: ask the LLM but write nothing; the answer lists every headline and its verdict
+        max_asks: at most this many LLM verdicts (0-200, default 30)
+    """
+    if max_asks < 0 or max_asks > 200:
+        raise HTTPException(status_code=400, detail="max_asks must be between 0 and 200")
+    from backend.app.services.foreign_feeds import get_foreign_feed_service
+
+    return await get_foreign_feed_service().run_cycle(dry_run=dry_run, max_asks=max_asks)
+
+
+# Aan tafel (Story 14.46): talk shows on YouTube, backend/app/data/talkshows.yaml
+@router.post("/trigger/talkshows")
+async def trigger_talkshows(dry_run: bool = False, max_asks: int = 20, max_transcripts: int = 10):
+    """Read the talk shows' new videos now: captions, topics (LLM) and per topic its news item (the
+    job does this every 15 minutes when TALKSHOWS_ENABLED is on).
+
+    Args:
+        dry_run: ask the LLM but write nothing; returns per video its topics and verdicts.
+        max_asks: at most this many LLM calls (topic splits and verdicts together).
+        max_transcripts: at most this many captions (YouTube refuses an address that asks too many).
+    """
+    from backend.app.services.talkshows import get_talkshow_service
+
+    return await get_talkshow_service().run_cycle(
+        dry_run=dry_run, max_asks=max_asks, max_transcripts=max_transcripts
+    )
+
+
 # Stemmen zoeken (Epic 14, Story 14.10): AI searches for missing voices, queued in the app
 @router.post("/trigger/voice-search")
 async def trigger_voice_search(limit: int = 2):
@@ -767,6 +803,20 @@ async def trigger_bias_requests(limit: int = 1):
     if limit < 1 or limit > 5:
         raise HTTPException(status_code=400, detail="limit must be between 1 and 5")
     return await get_bias_request_service().run_pending(limit=limit)
+
+
+# Bron voorstellen (Story 14.42): what is there on the sites readers asked for
+@router.post("/trigger/source-suggestions")
+async def trigger_source_suggestions(limit: int = 5):
+    """Check the sites readers asked for that nobody checked yet (the job does this every few
+    minutes): does the site answer, a feed, the words of its newest article. No AI.
+
+    Args:
+        limit: Maximum number of sites (1-20, default 5)
+    """
+    if limit < 1 or limit > 20:
+        raise HTTPException(status_code=400, detail="limit must be between 1 and 20")
+    return await get_source_suggestion_service().run_pending(limit=limit)
 
 
 # Zelfde tekst (Epic 14, Story 14.27): articles of a news item that are the same text

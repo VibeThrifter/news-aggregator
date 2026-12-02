@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { ChevronDown } from "lucide-react";
 
 import { PILL } from "@/components/explore/ui/primitives";
-import { groupByDay, pickTopStories, type NewsDay } from "@/lib/front-page";
+import { groupByDay, pickTopStories, type FeedOrder, type NewsDay } from "@/lib/front-page";
 import type { EventListItem } from "@/lib/types";
 
 import { LeadStory, StoryCard, TopStory } from "./StoryCards";
@@ -15,13 +15,22 @@ const PER_DAY = 6;
 /**
  * The front page: the lead with "Wie zegt wat?", two more top stories, then the news per day.
  * `leadPool`: where the top stories come from (the first page, so loading more keeps the lead).
+ * `order`: the news of a day newest first, or most outlets first (the reader's choice).
  */
-export function FrontPage({ events, leadPool = events }: { events: EventListItem[]; leadPool?: EventListItem[] }) {
+export function FrontPage({
+  events,
+  leadPool = events,
+  order = "tijd",
+}: {
+  events: EventListItem[];
+  leadPool?: EventListItem[];
+  order?: FeedOrder;
+}) {
   const { top, days } = useMemo(() => {
     const top = pickTopStories(leadPool, leadPool.length >= 6 ? 3 : 1);
     const topIds = new Set(top.map((event) => event.id));
-    return { top, days: groupByDay(events.filter((event) => !topIds.has(event.id))) };
-  }, [events, leadPool]);
+    return { top, days: groupByDay(events.filter((event) => !topIds.has(event.id)), new Date(), order) };
+  }, [events, leadPool, order]);
   const [lead, ...next] = top;
 
   return (

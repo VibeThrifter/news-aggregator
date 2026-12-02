@@ -936,6 +936,75 @@ Test de volledige flow handmatig en itereer op basis van resultaten.
 
 ---
 
+## Story 9.8: Buitenlandse outlets via hun eigen feed (Al Jazeera als eerste)
+
+**Status**: ✅ Gebouwd, gate gehaald (2026-11-22); live na een backend-herstart en zolang "Nieuws ophalen" aan staat
+**Aanleiding**: eigenaar 2026-11-21: "kan je ook kiezen om al jazeera berichten als basis bron te nemen", en
+"is dit te standaardiseren voor andere outlets". Gekozen route (advies van 2026-11-18): een kort lijstje feeds;
+de Mac zoekt kandidaten, een kleine AI-vraag beslist, de lezer kiest op zijn apparaat. Geen nieuwe analyses.
+
+### Wat het doet
+- `backend/app/data/foreign_feeds.yaml`: één blok per outlet (`name`, `feed_url`, `country`, `language`,
+  `skip_urls`, `enabled`). Een outlet erbij = één blok; meet hem eerst (zie Gate).
+- Job **Foreign Feeds** (elke 15 min, in `PAUSED_JOB_IDS`; `FOREIGN_FEEDS_ENABLED`, `FOREIGN_FEEDS_*`;
+  `backend/app/services/foreign_feeds.py`, lezer `backend/app/feeds/foreign.py`): koppen van de laatste 24 uur
+  → embedding van kop + intro (meertalig model) → de huidige Nederlandse nieuwsitems in de gedeelde vectorindex
+  met similarity ≥ 0,50 en een Nederlands artikel van de laatste 48 uur (hoogstens 3) → één LLM-vraag (stap
+  `foreign_match`, provider `provider_foreign_match`, anders die van de eventtoewijzing; geen voorrang op het
+  Nederlandse nieuws). Zelfde nieuws = het artikel komt bij dat item zoals Epic 9 het doet (`is_international`,
+  geen embedding, geen tekst; `scoring_breakdown.source = foreign_feed`); Article Digest schrijft de Nederlandse
+  kern. Een buitenlands artikel begint nooit een item of een analyse en verschuift `last_updated_at` niet.
+- Een "nee" wordt onthouden met de items waarover het ging (`data/foreign_feeds_state.json`, 48 uur): dezelfde
+  kop wordt pas weer gevraagd als er een nieuw item bij komt (een Nederlandse outlet die het later brengt).
+  Hoogstens `FOREIGN_FEEDS_MAX_ASKS` (30) vragen per ronde.
+- Voorpagina: onder Filters per outlet de knop "Alleen met Al Jazeera" (`components/ForeignOutletFilter.tsx`,
+  `lib/foreign-outlets.ts`); de keuze blijft op het apparaat (localStorage). Aan = alleen het nieuws waar die
+  outlet ook over schrijft (een tweede join in Supabase, ook de artikelen die Google News van die outlet vond),
+  met een knop boven het nieuws om terug te gaan. De lijst komt uit de data (artikelen met `source_metadata.feed`).
+- Admin: `POST /admin/trigger/foreign-feeds?dry_run=true&max_asks=30`.
+
+### Gate (voor de schakelaar aan gaat)
+`scripts/measure_foreign_match.py`: koppen uit de sitemap van de outlet (kop, intro, tijd en tekst van de pagina,
+zoals de feed ze geeft) tegen de nieuwsitems die de job toen had gezien; daarna beoordelen blinde beoordelaars
+dezelfde gevallen zonder het oordeel of de scores. Eis: ≥ 90 % van de koppelingen klopt.
+
+### Acceptance Criteria
+- [x] Een outlet erbij is één blok in `foreign_feeds.yaml` (getest met een tweede outlet in de tests)
+- [x] Geen nieuw item en geen analyse door een buitenlands artikel; geen LLM-vraag zonder kandidaat
+- [x] Een "nee" kost geen tweede vraag zolang er geen nieuw item bij komt
+- [x] Pauze zet de job stil
+- [x] Gate: ≥ 90 % precisie op Al Jazeera (95–96 %, zie Wrap Up)
+- [x] Lezer kiest de outlet op de voorpagina; de keuze blijft op het apparaat
+
+### Story Wrap Up
+**Meting 2026-11-21** (`scripts/measure_foreign_match.py`, Haiku via Claude Code zoals live): 172 koppen van
+Al Jazeera van 17 t/m 19 november (sitemap; video's, programma's en podcasts eruit) tegen het nieuws van die
+dagen. 107 kregen een kandidaat (65 niet: geen vraag), de LLM koppelde er 56. Twee blinde beoordelaars (Opus en
+Sonnet) labelden dezelfde 107 gevallen zonder oordeel of scores; zij waren het over 100 van de 107 eens.
+- Koppeling naar een item met hetzelfde nieuws: 53/56 (94,6 %, Opus) en 54/56 (96,4 %, Sonnet). Zes van de
+  verschillen zijn gesplitste Nederlandse items (hetzelfde nieuws in twee items: Zuid-Korea, Rwanda twee keer,
+  Pew, Voyager, Epstein); de LLM koos de ene helft, de beoordelaar de andere. Voor de lezer is dat goed.
+- Streng (precies het item van de beoordelaar): 47/56 = 83,9 % (Opus), 51/56 = 91,1 % (Sonnet); op de 52
+  gevallen waar beide beoordelaars hetzelfde kozen 47 = 90,4 %.
+- Echt fout: COP31 (een ontwerptekst van de top ≠ de EU-toon op de top; beide beoordelaars NONE). Twijfel:
+  het $18 mld-stuk over de Board of Peace (beoordelaars oneens) en het Israëlische grondoffensief (gekoppeld aan
+  het item waar De Dagelijkse Standaard die operatie in had gezet, de beoordelaars kozen het item met alleen die
+  operatie).
+- Gemist: 70–72 % van de koppelingen van de beoordelaars werd gemaakt. Wat de LLM liet liggen zijn vooral
+  vooruitblikken en opiniestukken ("Could Trump, Putin and Xi end the nuclear age?"), die de beoordelaars wel als
+  hetzelfde nieuws telden. Voorzichtig is hier goed: een verkeerde koppeling zet een artikel in het verkeerde nieuws.
+- Kosten: één korte vraag per kop met een kandidaat (zoals een eventtoewijzing, ongeveer $0,0005); Al Jazeera
+  levert zo'n 70 koppen per dag (zonder video's), waarvan ongeveer 60 % een kandidaat heeft: ruim 40 vragen per dag.
+- De echte route (feed, gedeelde index, venster) is droog gedraaid op de feed van 2026-11-21: 15 koppen, geen
+  kandidaten omdat het Nederlandse nieuws door de pauze ouder was dan 48 uur.
+
+Tests: `backend/tests/unit/test_foreign_feeds.py` (18), `frontend/__tests__/foreign-outlets.test.ts` (3); de hele
+jest-suite groen, `next build` slaagt. Handmatig: backend herstarten (de job staat in `.env` aan:
+`FOREIGN_FEEDS_ENABLED=true`); hij draait alleen als "Nieuws ophalen" aan staat. De knop "Alleen met Al Jazeera"
+verschijnt zodra de eerste artikelen van de feed gekoppeld zijn.
+
+---
+
 ## Technische Overwegingen
 
 ### Rate Limiting Strategy

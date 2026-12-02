@@ -1,0 +1,56 @@
+# Talkshows op YouTube (Story 14.46, "Aan tafel").
+#
+# Een programma erbij = één blok hieronder. Elke ronde (Talkshows, elke 15 minuten) leest de backend
+# de kanaalfeed (de 15 nieuwste video's, met titel en beschrijving). Van een video van de laatste
+# 24 uur haalt hij de automatische Nederlandse ondertiteling; de AI deelt die op in onderwerpen en
+# schrijft per onderwerp een kort stuk (wie zei wat, met de tijd). Elk onderwerp komt bij het
+# nieuwsitem waar het over gaat (een tweede, korte AI-vraag), en begint alleen een eigen item als de
+# schakelaar "talkshow_start_items" in Beheer aan staat.
+#
+# Velden:
+#   name         zoals het programma heet; de naam van zijn stukken op de website
+#                (zijn logo: SOURCE_LOGOS in frontend/lib/format.ts, de afbeelding van het kanaal)
+#   channel_id   het YouTube-kanaal (UC...), te vinden als "externalId" in de bron van youtube.com/@naam
+#   broadcaster  de omroep (alleen ter informatie)
+#   skip_titles  reguliere expressies op de videotitel: geen nieuws (anekdotes, promo's, ...)
+#   programmes   andere programma's op hetzelfde kanaal: name + match (reguliere expressie op titel en
+#                beschrijving); zo'n video heet "<Naam> bij <dat programma>"
+#   enabled      false = niet lezen
+#
+# Meet een nieuw programma eerst: scripts/measure_talkshows.py --show <id>. Gemeten kanalen staan in
+# docs/stories/active/story-14-46-aan-tafel.md (Nieuwsuur en EenVandaag zijn reportages, BNR leest
+# nieuws voor: nog niet gemeten).
+shows:
+  pauwendewit:
+    name: Pauw & De Wit
+    channel_id: UCW1ZDlaCn-UlvZ5kQOzd1rA
+    broadcaster: BNNVARA
+    # Belleman & Van Dop en De Wit & De Wereld zijn podcasts op hetzelfde kanaal (lang, veel onderwerpen)
+    skip_titles: ['Belleman & Van Dop', 'De Wit & De Wereld']
+  buitenhof:
+    name: Buitenhof
+    channel_id: UCxNAO8eeqqFB-AECp4GHR0A
+    broadcaster: VPRO/HUMAN
+  nieuwsvandedag:
+    name: Nieuws van de Dag
+    channel_id: UCw9byyjU4tOjH5Pb0AkX7ww
+    broadcaster: SBS6
+    # Interviews in een eigen reeks, geen nieuws van de dag
+    skip_titles: ['Jasmine en de Kritische Stemmen']
+  vandaaginside:
+    name: Vandaag Inside
+    channel_id: UCxvQFgr1AcMbS1rheMrn4uw
+    broadcaster: Talpa
+    # Sport, anekdotes en grappen zijn geen nieuws (de AI zegt per onderwerp of het nieuws is)
+    skip_titles: ['anekdotes', 'hilarisch', '🤣', '😂']
+    # Hetzelfde kanaal zet ook De Oranjezondag online; de beschrijving noemt het programma. In de
+    # meting van 2026-12-01 heetten die stukken "… bij Vandaag Inside"
+    programmes:
+      - name: De Oranjezondag
+        match: 'De Oranjezondag|deoranjezondag'
+  nporadio1:
+    name: NPO Radio 1
+    channel_id: UClRJ0fR9SrsdDSp0_na5Wew
+    broadcaster: NPO
+    # Podcasts van een uur en geschiedenis (OVT) zijn geen fragment over het nieuws van de dag
+    skip_titles: ['Jortcast', 'De Stemming', '\| OVT \|', 'podcast']

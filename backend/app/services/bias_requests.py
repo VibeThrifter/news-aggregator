@@ -159,6 +159,8 @@ class BiasRequestService:
                     where ea.event_id = :event_id
                       and not coalesce(a.is_international, false)
                       and length(btrim(coalesce(a.content, ''))) > 0
+                      -- a talk show piece is written by AI (Story 14.46): no sentences of an outlet
+                      and coalesce(a.source_metadata->>'media_type', '') <> 'talkshow'
                       and not exists (
                           select 1 from article_bias_analyses b where b.article_id = a.id
                       )

@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, select, true
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from backend.app.core.config import Settings, get_settings
@@ -32,6 +32,7 @@ from backend.app.llm.prompt_builder import FOREIGN_RESERVE, PromptBuilder, Promp
 from backend.app.llm.providers import build_llm_client
 from backend.app.llm.schemas import (
     CriticalPayload,
+    CriticalPayloadNoStandards,
     FactualPayload,
     InsightCluster,
     InsightsPayload,
@@ -41,6 +42,8 @@ from backend.app.llm.title import extract_title_from_summary
 from backend.app.llm.usage import llm_step
 from backend.app.repositories import InsightRepository
 from backend.app.services.llm_config_service import get_llm_config_service
+from backend.app.services.standards import ArticleText, check_standards
+from backend.app.services.talkshow_flags import not_talkshow_clause, reanalyse_on
 
 logger = get_logger(__name__).bind(component="InsightService")
 
@@ -298,6 +301,63 @@ class InsightService:
             # Don't fail the whole insight generation if enrichment fails
             return 0
 
+    async def standards_for(
+        self,
+        package: PromptGenerationResult,
+        payload: CriticalPayload,
+        *,
+        event_id: int,
+        correlation_id: str | None = None,
+    ) -> tuple[list[dict[str, Any]], dict[str, int]]:
+        """Journalistieke maatstaven (Story 14.44): the model's findings per article, kept only where
+        the article's text carries them (``services/standards.py``). Never fails the analysis."""
+
+        try:
+            async with self.session_factory() as session:
+                rows = (
+                    await session.execute(
+                        select(
+                            Article.id,
+                            Article.url,
+                            Article.source_name,
+                            Article.content,
+                            Article.is_international,
+                        ).where(Article.id.in_(package.selected_article_ids))
+                    )
+                ).all()
+            clipped = set(package.clipped_article_ids)
+            reduced = set(package.reduced_article_ids)
+            articles = [
+                ArticleText(
+                    article_id=row.id,
+                    url=row.url or "",
+                    source_name=row.source_name or "",
+                    body=row.content or "",
+                    is_international=bool(row.is_international),
+                    clipped=row.id in clipped,
+                    reduced=row.id in reduced,
+                )
+                for row in rows
+            ]
+            kept, counts = check_standards(payload.maatstaven, articles)
+        except Exception as exc:  # noqa: BLE001 - the standards are extra, the analysis goes on
+            logger.warning(
+                "standards_check_failed",
+                event_id=event_id,
+                error=str(exc),
+                error_type=type(exc).__name__,
+                correlation_id=correlation_id,
+            )
+            return [], {}
+        logger.info(
+            "standards_checked",
+            event_id=event_id,
+            articles=len(kept),
+            correlation_id=correlation_id,
+            **counts,
+        )
+        return kept, counts
+
     async def generate_for_event(
         self,
         event_id: int,
@@ -377,14 +437,17 @@ class InsightService:
             provider=critical_client.provider,
             correlation_id=correlation_id,
         )
+        standards_on = self.settings.standards_enabled
         critical_result = await self._call_with_fallback(
             critical_client,
             critical_package.prompt,
-            CriticalPayload,
+            CriticalPayload if standards_on else CriticalPayloadNoStandards,
             phase="critical",
             correlation_id=correlation_id,
         )
         critical_payload: CriticalPayload = critical_result.payload
+        if not standards_on and critical_payload.maatstaven:
+            critical_payload = critical_payload.model_copy(update={"maatstaven": []})
 
         logger.info(
             "insight_generation_phase2_complete",
@@ -393,6 +456,14 @@ class InsightService:
             authority_count=len(critical_payload.authority_analysis),
             correlation_id=correlation_id,
         )
+
+        # Story 14.44: keep the findings of the journalistic standards that the texts carry
+        maatstaven: list[dict[str, Any]] | None = None
+        standards_counts: dict[str, int] = {}
+        if standards_on:
+            maatstaven, standards_counts = await self.standards_for(
+                critical_package, critical_payload, event_id=event_id, correlation_id=correlation_id
+            )
 
         # Merge both payloads
         merged_payload = InsightsPayload.from_phases(factual_payload, critical_payload)
@@ -406,6 +477,8 @@ class InsightService:
         prompt_metadata["model"] = critical_result.model  # backwards compat
         prompt_metadata["factual_prompt_length"] = factual_package.prompt_length
         prompt_metadata["critical_prompt_length"] = critical_package.prompt_length
+        if standards_counts:
+            prompt_metadata["maatstaven"] = standards_counts
         total_usage: dict[str, Any] = {}
         if factual_result.usage:
             for k, v in factual_result.usage.items():
@@ -461,6 +534,7 @@ class InsightService:
                 statistical_issues=payload_dict.get("statistical_issues", []),
                 timing_analysis=payload_dict.get("timing_analysis"),
                 scientific_plurality=payload_dict.get("scientific_plurality"),
+                maatstaven=maatstaven,
                 raw_response=llm_result.raw_content,
             )
 
@@ -565,6 +639,10 @@ class InsightService:
         newest article of every Dutch outlet first), so the new analysis always ends it.
         """
         now = datetime.now(timezone.utc)
+        # A talk show piece (Story 14.46) counts as an outlet only when the analysis may read it
+        dutch = Article.is_international.is_(False)
+        if not await reanalyse_on():
+            dutch = dutch & not_talkshow_clause()
         async with self.session_factory() as session:
             latest = (
                 select(LLMInsight.event_id, func.max(LLMInsight.generated_at).label("generated_at"))
@@ -579,7 +657,7 @@ class InsightService:
                     .join(Event, Event.id == latest.c.event_id)
                     .join(EventArticle, EventArticle.event_id == latest.c.event_id)
                     .join(Article, Article.id == EventArticle.article_id)
-                    .where(Event.archived_at.is_(None), Article.is_international.is_(False))
+                    .where(Event.archived_at.is_(None), dutch)
                     .group_by(latest.c.event_id, latest.c.generated_at)
                 )
             ).all()
@@ -621,7 +699,7 @@ class InsightService:
             for event_id, article_id, source_name in await session.execute(
                 select(EventArticle.event_id, Article.id, Article.source_name)
                 .join(Article, Article.id == EventArticle.article_id)
-                .where(EventArticle.event_id.in_(candidates), Article.is_international.is_(False))
+                .where(EventArticle.event_id.in_(candidates), dutch)
             ):
                 outlet = source_name or "onbekend"
                 outlets.setdefault(event_id, set()).add(outlet)
@@ -671,6 +749,17 @@ class InsightService:
         log = logger.bind(correlation_id=correlation_id, component="backfill")
 
         outdated = await self._events_missing_dutch_outlets(limit=limit)
+        # An item that only has a talk show piece waits for a newspaper, unless the switch in
+        # Beheer lets the analysis read talk shows (Story 14.46)
+        readable = (
+            true()
+            if await reanalyse_on()
+            else exists().where(
+                EventArticle.event_id == Event.id,
+                EventArticle.article_id == Article.id,
+                not_talkshow_clause(),
+            )
+        )
 
         # Find active events without insights, newest news first
         async with self.session_factory() as session:
@@ -684,6 +773,7 @@ class InsightService:
                 .where(
                     Event.archived_at.is_(None),  # Only active events
                     insight_subq.c.event_id.is_(None),  # No insight exists
+                    readable,
                 )
                 .order_by(Event.first_seen_at.desc())
                 .limit(limit - len(outdated))

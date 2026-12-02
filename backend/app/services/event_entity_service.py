@@ -61,6 +61,10 @@ _ACRONYM_SURFACE = re.compile(r"[A-Z]{2,6}")
 # Dutch demonym adjectives labelled NORP ("Amerikaanse", "Russische", "Europees").
 _DEMONYM_ADJECTIVE = re.compile(r"[a-z]+(se|sche|ees)")
 _SURFACE_STRIP = '"“”„«»()[]{},;:'
+# First word of a surname with a particle ("De Jong", "Van der Laan", "Ter Horst").
+_SURNAME_PARTICLES: frozenset[str] = frozenset(
+    {"de", "van", "den", "der", "ter", "ten", "te", "von"}
+)
 # Tie-break order when the same slug is labelled with different kinds.
 _KIND_PRIORITY: dict[str, int] = {"person": 0, "org": 1, "place": 2, "group": 3}
 # Leading titles stripped from PERSON mentions ("President Trump" -> "Trump").
@@ -329,6 +333,36 @@ def _merge_person_suffixes(forms: dict[tuple[str, str], _Form], uf: _UnionFind) 
                 break
 
 
+def _starts_with_particle(form: _Form) -> bool:
+    words = form.surfaces.most_common(1)[0][0].split() if form.surfaces else []
+    return len(words) >= 2 and words[0].lower() in _SURNAME_PARTICLES
+
+
+def _merge_particle_surnames(forms: dict[tuple[str, str], _Form], uf: _UnionFind) -> None:
+    """Merge a surname with a particle that spaCy took for an org or a place ("De Jong", "Van
+    Dijk") into the unique person of the event whose name ends with it ("Michael de Jong").
+
+    Such a name is a person's surname; as an org it showed "Organisatie" and the Wikipedia page
+    of the surname (2026-11-21, "OM eist twee maanden cel tegen Maurice de Hond").
+    """
+
+    persons = [f for f in forms.values() if f.kind == "person" and uf.find(f.key) == f.key]
+    others = [
+        f
+        for f in forms.values()
+        if f.kind in ("org", "place") and uf.find(f.key) == f.key and _starts_with_particle(f)
+    ]
+    for form in others:
+        size = len(form.tokens)
+        roots = {
+            uf.find(person.key)
+            for person in persons
+            if len(person.tokens) > size and person.tokens[-size:] == form.tokens
+        }
+        if len(roots) == 1:
+            uf.union(form.key, roots.pop())
+
+
 def _merge_acronyms(forms: dict[tuple[str, str], _Form], uf: _UnionFind) -> None:
     """Merge an ORG acronym ("RIVM") into the unique ORG whose initials match it."""
 
@@ -400,7 +434,8 @@ def aggregate(
     - PERSON -> person, ORG -> org, GPE/LOC -> place (-> country when it maps to an ISO code),
       NORP -> group (demonym adjectives dropped); all other labels are dropped.
     - Media outlets (stoplist + the event's own source names) are dropped.
-    - "Trump" merges into "Donald Trump"; "RIVM" merges into its unique spelled-out ORG.
+    - "Trump" merges into "Donald Trump"; "RIVM" merges into its unique spelled-out ORG; a
+      surname with a particle labelled ORG or GPE ("De Jong") into the unique person ending with it.
     - Noise gate: keep when mentioned twice, in two articles, or when the event has <= 2
       articles. Salience = mentions / total kept mentions. Sorted by salience, capped.
     - ``article_ids``: ids of the articles mentioning the entity (``ArticleEntities.article_id``),
@@ -415,6 +450,7 @@ def aggregate(
     uf = _UnionFind()
     _unify_kinds(forms, uf)
     _merge_person_suffixes(forms, uf)
+    _merge_particle_surnames(forms, uf)
     _merge_acronyms(forms, uf)
 
     groups: dict[tuple[str, str], list[_Form]] = {}

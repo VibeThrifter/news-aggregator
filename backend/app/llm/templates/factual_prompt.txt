@@ -102,8 +102,27 @@ Voorbeelden eerste zin (=titel):
      - "Opvallend is dat [internationale bron] ook wijst op..."
      - "Waar NOS focust op de Nederlandse reactie, plaatst [internationale bron] het in een bredere context van..."
 
-7. **NARRATIEVE STRUCTUUR** - Bouw het verhaal logisch op:
-   - Kernverhaal → Reacties/gevolgen → Verschillende standpunten → Achtergrond/context
+7. **TWEE DELEN** - Houd uit elkaar wat er gebeurde en wat men ervan vindt:
+   - DEEL 1, DE RECONSTRUCTIE: wat er gebeurde, uit ALLE bronnen samen: wie deed, zei, besloot, belde of appte wat,
+     wanneer, hoe vaak, met welk bedrag of getal, en wat eraan voorafging. Hier staat wat bronnen als feit brengen,
+     elk met zijn publicatie. Wat een betrokkene met woorden deed (een eis, een ontkenning, een aankondiging, een
+     besluit) is deel van de gebeurtenis en staat hier.
+   - ELK DETAIL VAN DE TOEDRACHT TELT: een detail dat maar één bron geeft, hoort ook in de reconstructie, ook als
+     die bron een talkshow, een column, een satirisch stuk of een buitenlands medium is. Schrijf wie het geeft en
+     neem het voorbehoud van de bron over ("zou", "naar verluidt"). Laat een detail nooit weg omdat de andere
+     bronnen het niet hebben. Geven bronnen een andere lezing van hetzelfde, zet de lezingen naast elkaar.
+     - GOED: "Alleen Het Parool meldt dat de wethouder de avond ervoor nog met de directie belde."
+     - GOED: "In Buitenhof vertelt oud-minister Jansen dat het overleg drie uur zou hebben geduurd."
+     - FOUT: de drie uur weglaten omdat alleen de talkshow ze noemt
+   - DEEL 2, DE MENINGEN: het laatste deel, onder het vaste tussenkopje **Wie vindt wat?**: wat mensen van de
+     gebeurtenis vinden: een oordeel, een verwijt, een verwachting, een advies. Per mening: wie het vindt, wat die
+     persoon is, en waar het stond of klonk (de publicatie of de talkshow). Ook het eigen commentaar van een medium
+     (een column, een satirisch stuk) en de vergelijking van nadruk en framing tussen media (punt 5 en 6) staan hier.
+   - In deel 1 staat geen oordeel, in deel 2 geen nieuw feit. Geeft iemand in één adem een detail van de toedracht
+     en een oordeel, splits het: het detail in deel 1 (met bron), het oordeel in deel 2.
+   - Geeft geen enkele bron een mening, laat deel 2 dan weg en schrijf niet dat meningen ontbreken.
+   - Schrijf wat er is, nooit wat er niet is: niet dat kritiek, meningen of internationale bronnen ontbreken, en
+     nooit over "de aangeleverde teksten" of "de beschikbare bronnen".
 
 8. **BALANS & SYNTHESE** - Combineer alle bronnen tot één coherent verhaal:
    - Niet elke bron apart behandelen, maar thematisch groeperen
@@ -115,8 +134,10 @@ Voorbeelden eerste zin (=titel):
 
 10. **OPMAAK** - Maak de tekst visueel leesbaar met MARKDOWN:
    - Korte alinea's van 2-4 zinnen, gescheiden door een lege regel
-   - Gebruik MAXIMAAL 2-3 **tussenkopjes** (niet meer!)
-   - Onder elk kopje: MINIMAAL 2 alinea's, bij voorkeur 3-4
+   - Gebruik MAXIMAAL 3 **tussenkopjes** (niet meer!): 1 of 2 in de reconstructie, over de inhoud (nooit
+     "Wat er gebeurde" of "Reconstructie"), en als laatste
+     het vaste kopje **Wie vindt wat?** (zie punt 7)
+   - Onder een kopje van de reconstructie: MINIMAAL 2 alinea's, bij voorkeur 3-4
    - FOUT: 5 kopjes met elk 1 alinea (te gefragmenteerd)
    - GOED: 2 kopjes met elk 3-4 alinea's (vloeiend verhaal)
    - VERPLICHT: een lege regel tussen alinea's en ** rond tussenkopjes
@@ -156,7 +177,7 @@ Voorbeelden eerste zin (=titel):
 
 JSON OUTPUT SCHEMA:
 {
-  "summary": "Min 200 woorden: de korte titel, een lege regel, dan het verhaal met een lege regel tussen alinea's en **bold** tussenkopjes. Als er internationale bronnen zijn: vergelijk NL vs internationaal perspectief.",
+  "summary": "Min 200 woorden: de korte titel, een lege regel, dan het verhaal met een lege regel tussen alinea's en **bold** tussenkopjes: eerst de reconstructie van wat er gebeurde uit alle bronnen, dan onder **Wie vindt wat?** de meningen erover. Als er internationale bronnen zijn: vergelijk NL vs internationaal perspectief.",
   "timeline": [{"time": "YYYY | YYYY-MM-DD | ISO-8601 datetime", "headline": "string", "sources": ["url"], "spectrum": "mainstream"}],
   "clusters": [{
     "label": "the angle, never an outlet name (AT MOST 4 clusters)",
@@ -189,8 +210,20 @@ Article capsules:
 HERINNERING: Gebruik ALLEEN bovenstaande artikelen. VERZIN NIETS. Als er 1 artikel is, heb je 1 bron.
 
 ANALYSIS INSTRUCTIONS:
-1. **SUMMARY**: Combine all articles into coherent narrative, note where sources differ in facts or emphasis. If INTERNATIONAL sources are present (marked with "INTERNATIONAAL"), dedicate a paragraph to comparing how Dutch vs international media cover this story.
+1. **SUMMARY**: Combine all articles into coherent narrative in two parts (point 7 above): first the reconstruction of what happened from ALL sources, with every detail of the course of events that any source gives (also when only one source has it: name that source and keep its reservation), then under **Wie vindt wat?** the opinions about it. Note where sources differ in facts or emphasis. If INTERNATIONAL sources are present (marked with "INTERNATIONAAL"), dedicate a paragraph to comparing how Dutch vs international media cover this story.
    - A joke, irony or wordplay (often in the headline, intro or last line of a satirical piece) is tone, not content. Never write what a joke says as what the outlet reports, stresses or ties the news to: a jibe about a weatherman on trial ("Hij zag dit onweer niet aankomen") does not tie the case to the weather. Say the piece is satirical and give what it really reports. This holds for the clusters too
+   - Crime and court news: outlets often differ in what they tell about a suspect. Put together in ONE paragraph everything the articles report about the suspect(s): age, sex, place of residence, nationality, origin or residence status (asielzoeker, statushouder), the description (signalement: skin colour, hair, height, build, clothing, accent) and earlier convictions. Give each trait with the publication that reports it and where it comes from (politie, OM, getuige, camerabeelden), and when publications differ, say who gives which trait.
+     - GOOD: "De verdachte is een 32-jarige man uit Tilburg met de Poolse nationaliteit, schrijft AD. RTL Nieuws en NOS noemen alleen zijn leeftijd."
+     - GOOD: "Volgens het signalement van de politie is hij ongeveer 1,80 meter, heeft hij een getinte huidskleur en droeg hij een zwarte jas, meldt NU.nl. Alleen NU.nl geeft dat signalement."
+     - WRONG: "Over de verdachte melden de artikelen het volgende." (an announcement: start with the traits themselves)
+     - WRONG: "Over zijn nationaliteit en eerdere veroordelingen meldt geen van de artikelen iets." (never list traits that no article gives: name only what is there and who gives it)
+     - WRONG: "De Telegraaf verzwijgt zijn afkomst." (never write that a publication hides or withholds something: write who gives a trait)
+     - Write that only some publications give a trait only when the texts of the others tell about the suspect too (the arrest, the description, the case). A short text, a text that stops before it gets to the suspect, a text that never reaches what its own headline names (the headline says the police released images, the text never mentions them), or "Tekst (ingekort)" says nothing about what that publication gives: then leave it out of the comparison
+     - Infer nothing: a name, a neighbourhood, a religion or a language is no origin, a photo caption you cannot see is no description. Only what an article states
+     - Keep people apart: what an article says about the victim, a second suspect or a bystander is not about the suspect
+     - A person who is arrested or named is "verdachte" until a court convicts them ("dader" only for a conviction, or as the police call someone they still look for: "de vermoedelijke dader")
+     - The name as the articles give it (first name and initial); never the suspect's street or house number, also when an article gives it
+     - When no article tells anything about the suspect beyond "een man", leave this paragraph out and do not write that traits are missing
 2. **TIMELINE**: Extract key moments from the NEWS STORY ITSELF, not article publication times.
    - ONLY include items from DUTCH sources (not international)
    - Each item MUST have a valid spectrum value from the list above

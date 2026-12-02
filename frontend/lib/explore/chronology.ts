@@ -114,6 +114,7 @@ export type ChronologyRow =
   | { kind: "moment"; t: number; headline: string; timelineIndex: number }
   | { kind: "together"; t: number; outletKeys: string[] }
   | { kind: "headline"; t: number; change: HeadlineChangeRow }
+  | { kind: "talkshow"; t: number; articleId: number }
   | { kind: "episode"; t: number; episode: Episode }
   | { kind: "document"; t: number; document: EventDocument; linkedBy: string[] };
 
@@ -128,7 +129,7 @@ export type StoryRow =
   | { kind: "headline"; t: number; change: HeadlineChangeRow };
 
 /** Rows at the same minute: a moment, then the outlets together, their articles, a new headline */
-const ROW_ORDER: Record<ChronologyRow["kind"], number> = { moment: 0, document: 1, together: 2, publication: 3, episode: 4, headline: 5 };
+const ROW_ORDER: Record<ChronologyRow["kind"], number> = { moment: 0, document: 1, together: 2, publication: 3, talkshow: 4, episode: 5, headline: 6 };
 
 /** What kind of document it is, by Bron's collection */
 const DOCUMENT_KIND: Record<string, string> = {
@@ -223,6 +224,11 @@ export function chronology(input: ExploreInput): Chronology {
   // Outlets that published within two minutes (Story 14.35)
   for (const cluster of togetherClusters(input)) {
     result.rows.push({ kind: "together", t: cluster.t, outletKeys: cluster.outletKeys });
+  }
+  // A talk show discusses this news (Story 14.46): when its video was published
+  for (const article of input.articles) {
+    const t = article.talkshow ? time(article.publishedAt) : NaN;
+    if (!Number.isNaN(t)) result.rows.push({ kind: "talkshow", t, articleId: article.id });
   }
   // A new headline above an article (Story 14.32): in this news, or after it
   for (const change of headlineChanges(input.articles)) {

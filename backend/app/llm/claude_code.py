@@ -26,6 +26,7 @@ import heapq
 import itertools
 import json
 import os
+import re
 import tempfile
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -75,6 +76,15 @@ LIMIT_WORDS = (
 # into their 300 s limit
 NEWS_PIPELINE_PRIORITY = 0
 DEFAULT_PRIORITY = 1
+
+# Haiku now and then closes a field of its structured answer with its own tag ("</summary>") or
+# as JSON ('",') instead of with the tool's tag; the CLI then reads the next field into this one.
+# 80 analyses from 2026-10-14 to 11-19 (21 of 996 in the last 30 days) had
+# '</summary>\n<parameter name="timeline">[…]' at the end of the summary on the page, and an empty
+# timeline (2: clusters) in the analysis.
+LEAKED_FIELD = re.compile(
+    r'(?:</\w+>|",?)\s*<parameter name="(?P<name>\w+)">(?P<value>.*)\Z', re.S
+)
 
 
 class _Slots:
@@ -136,6 +146,43 @@ def is_claude_code(provider: str | None) -> bool:
     return name in ("claude", "claude-code", "claude_code") or name.startswith(
         ("claude-code:", "claude_code:")
     )
+
+
+def repair_leaked_fields(data: dict[str, Any]) -> list[str]:
+    """Put fields that ended up inside a text field (``LEAKED_FIELD``) back in their own place.
+
+    The text field is cut where the leak starts. A leaked field goes in its place only when that
+    field did not come through itself. Returns the names of the fields changed (empty: nothing to
+    repair).
+    """
+
+    changed: list[str] = []
+    for key, value in list(data.items()):
+        if not isinstance(value, str):
+            continue
+        match = LEAKED_FIELD.search(value)
+        if match is None:
+            continue
+        data[key] = value[: match.start()].rstrip()
+        changed.append(key)
+        name, rest = match.group("name"), match.group("value")
+        while True:
+            # A leaked field may itself be closed with its own tag and hold the next one
+            inner = LEAKED_FIELD.search(rest)
+            raw = (rest[: inner.start()] if inner else rest).strip()
+            raw = re.sub(r"</parameter>\s*\Z", "", raw).strip()
+            if data.get(name) in (None, "", [], {}):
+                try:
+                    data[name] = json.loads(raw)
+                    changed.append(name)
+                except ValueError:
+                    if raw and raw[0] not in "[{":
+                        data[name] = raw
+                        changed.append(name)
+            if inner is None:
+                break
+            name, rest = inner.group("name"), inner.group("value")
+    return changed
 
 
 def _slots(size: int) -> _Slots:
@@ -328,6 +375,14 @@ class ClaudeCodeClient(BaseLLMClient):
                 schema = None
                 continue
             structured = envelope.get("structured_output")
+            if isinstance(structured, dict):
+                repaired = repair_leaked_fields(structured)
+                if repaired:
+                    logger.warning(
+                        "claude_code_leaked_fields_repaired",
+                        fields=repaired,
+                        correlation_id=correlation_id,
+                    )
             raw = (
                 json.dumps(structured, ensure_ascii=False)
                 if structured is not None
@@ -412,4 +467,5 @@ __all__ = [
     "ClaudeCodeClient",
     "is_claude_code",
     "provider_model",
+    "repair_leaked_fields",
 ]

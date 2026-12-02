@@ -81,7 +81,7 @@ export const DEMO_EVENT: RawExploration = {
     id: -1,
     slug: "demo",
     event_type: "politics",
-    article_count: 13,
+    article_count: 14,
     first_seen_at: "2026-09-28T06:12:00Z",
     last_updated_at: "2026-09-29T19:40:00Z",
     archived_at: null,
@@ -98,6 +98,29 @@ export const DEMO_EVENT: RawExploration = {
     art(-109, "NOS", U.nos2, "Onderzoek naar laagfrequent geluid nog niet klaar", "2026-09-29T07:45:00Z", 4),
     art(-110, "NU.nl", U.nu2, "Omwonenden Dijkerhoven stappen naar de rechter", "2026-09-29T10:10:00Z", 6),
     art(-111, "De Telegraaf", U.tel2, "Wethouder Verbeek kiest voor de toekomst", "2026-09-29T13:30:00Z", 7),
+    // A talk show part (Story 14.46 "Aan tafel"): the piece the AI wrote from the captions, in summary
+    {
+      ...art(-114, "Pauw & De Wit", "https://www.youtube.com/watch?v=demoDijker1&t=95s", "Verbeek bij Pauw & De Wit: \"Wie nu nee zegt, zegt ook nee tegen geld voor het dorp\"", "2026-09-29T17:30:00Z", null),
+      summary:
+        "Wethouder Anouk Verbeek verdedigde aan tafel bij Pauw & De Wit het windpark bij Dijkerhoven. Volgens haar gaat het omgevingsfonds het dorp jaarlijks miljoenen opleveren en kan Dijkerhoven niet achterblijven bij de energietransitie.\n\nEen gast aan tafel vroeg waarom het dorp niet op het geluidsonderzoek wacht. Verbeek zei dat de uitkomst het besluit niet meer verandert, maar dat de turbines worden stilgezet als de normen worden overschreden.",
+      talkshow: {
+        video_id: "demoDijker1",
+        start: 95,
+        end: 520,
+        duration: 1310,
+        programme: "Pauw & De Wit",
+        broadcaster: "BNNVARA",
+        video_title: "Wethouder Verbeek over het windpark in Dijkerhoven | Pauw & De Wit",
+        topic: "Het windpark bij Dijkerhoven en het geluidsonderzoek dat nog loopt.",
+        quotes: [
+          { speaker: "Anouk Verbeek", role: "wethouder", gist: "Het omgevingsfonds levert het dorp jaarlijks miljoenen op.", quote: "Wie nu nee zegt, zegt ook nee tegen geld voor het dorp", t: 132 },
+          { speaker: null, role: null, gist: "Vraagt waarom het dorp niet op het geluidsonderzoek wacht.", quote: null, t: 301 },
+          { speaker: "Anouk Verbeek", role: "wethouder", gist: "De turbines gaan stil als de geluidsnormen worden overschreden.", quote: null, t: 344 },
+        ],
+        ai: true,
+        model: "demo",
+      },
+    },
     // Foreign articles: the Dutch gist the backend job "Article Digest" stores in source_metadata.digest
     {
       ...art(-112, "DW", U.dw1, "German wind developer NordVind expands in the Netherlands", "2026-09-29T16:05:00Z", null, true, "DE"),
@@ -315,6 +338,76 @@ Terwijl Nederlandse media zich richten op de lokale strijd, plaatst de Duitse om
     involved_countries: [
       { iso_code: "DE", name: "Germany", relevance: "De ontwikkelaar NordVind is een Duits bedrijf." },
       { iso_code: "BE", name: "Belgium", relevance: "NordVind stuit met een vergelijkbaar park in Vlaanderen op verzet." },
+    ],
+    // Journalistieke maatstaven (Story 14.44), fictional like the rest of the demo
+    maatstaven: [
+      {
+        article_id: -105,
+        article_url: U.gs1,
+        source: "GeenStijl",
+        soort: "nieuws",
+        wederhoor: [
+          { zin: "Wethouder Verbeek heeft het dorp voor een zak subsidiegeld verkocht aan de windlobby", wie: "Anouk Verbeek", door: "GeenStijl", reactie: "nee" },
+        ],
+        mening_eigen_stem: [{ zin: "Een schandalige vertoning in de raadszaal", oordeel: "schandalig" }],
+      },
+      {
+        article_id: -104,
+        article_url: U.ad1,
+        source: "AD",
+        soort: "nieuws",
+        wederhoor: [
+          {
+            zin: "Volgens Stichting Stille Polder heeft de gemeente de bewoners bewust buiten de plannen gehouden",
+            wie: "de gemeente Dijkerhoven",
+            door: "Stichting Stille Polder",
+            reactie: "ja",
+            reactie_zin: "Een woordvoerder van de gemeente noemt dat verwijt onterecht: er waren drie inloopavonden",
+          },
+        ],
+        mening_eigen_stem: [],
+      },
+      {
+        article_id: -111,
+        article_url: U.tel2,
+        source: "De Telegraaf",
+        soort: "nieuws",
+        wederhoor: [
+          {
+            zin: "Omwonenden verwijten Verbeek dat ze het geluidsonderzoek niet afwachtte",
+            wie: "Verbeek",
+            door: "omwonenden",
+            reactie: "ja",
+            reactie_zin: "Verbeek zegt dat het onderzoek „het besluit niet meer kan veranderen”",
+          },
+        ],
+        mening_eigen_stem: [],
+      },
+      {
+        article_id: -110,
+        article_url: U.nu2,
+        source: "NU.nl",
+        soort: "nieuws",
+        wederhoor: [
+          {
+            zin: "De stichting stelt dat NordVind de geluidsnormen heeft laten oprekken",
+            wie: "NordVind",
+            door: "Stichting Stille Polder",
+            reactie: "niet_bereikbaar",
+            reactie_zin: "NordVind was maandag niet bereikbaar voor commentaar",
+          },
+        ],
+        mening_eigen_stem: [],
+      },
+      {
+        article_id: -107,
+        article_url: U.vk1,
+        source: "de Volkskrant",
+        soort: "nieuws",
+        wederhoor: [],
+        mening_eigen_stem: [],
+        rectificatie: "In een eerdere versie van dit artikel stond dat het park 24 turbines krijgt; het zijn er 18.",
+      },
     ],
   },
   entities: [

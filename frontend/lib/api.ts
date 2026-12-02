@@ -29,8 +29,10 @@ import type { RawExploration, RawExploreArticle } from "@/lib/explore/input";
 import { stripMarkdown } from "@/lib/explore/summary";
 import { createLocalPm, extendSlice, type PmSlice } from "@/lib/explore/pm-local";
 import {
+  parseWikidataSitelink,
   parseWikiSearch,
   parseWikiSummary,
+  wikidataSitelinksUrl,
   wikiSearchUrl,
   wikiSummaryUrl,
   type WikiCandidate,
@@ -76,6 +78,8 @@ export interface EventListFilters {
   /** Paging of the feed: where this page starts and how many items it holds (FEED_PAGE_SIZE) */
   offset?: number;
   limit?: number;
+  /** Buitenlandse blik (Story 9.8): only news one of these outlets writes about too */
+  foreignOutlets?: string[];
 }
 
 /** Maximum events returned when searching all periods */
@@ -169,6 +173,7 @@ export async function listEvents(
   options?: ApiFetchOptions
 ): Promise<ApiResponse<EventListItem[]>> {
   const { startDate, endDate, category, minSources = 1, search, searchAllPeriods = false, includeWithoutInsights = false } = filters ?? {};
+  const foreignOutlets = filters?.foreignOutlets ?? [];
 
   // Main sources: a news item is only shown with at least one article of an enabled main source.
   // - No sources configured at all (fresh system): show every news item.
@@ -210,13 +215,15 @@ export async function listEvents(
         claim1_question:unsubstantiated_claims->1->critical_questions->>0
       ),
       ${hasAnySourcesConfigured ? 'main:event_articles!inner ( articles!inner ( source_name ) ),' : ''}
+      ${foreignOutlets.length ? 'picked:event_articles!inner ( articles!inner ( source_name ) ),' : ''}
       event_articles (
         articles (
           source_name,
           spectrum:source_metadata->spectrum,
           image_url,
           published_at,
-          is_international
+          is_international,
+          feed:source_metadata->>feed
         )
       )
     `)
@@ -231,6 +238,10 @@ export async function listEvents(
   // 1000 news items (3 MB) to show fewer than 100, and the query ran into the statement timeout.
   if (hasAnySourcesConfigured) {
     query = query.in('main.articles.source_name', mainSourceNames);
+  }
+  // Buitenlandse blik (Story 9.8): the same way, a second join on the outlets the reader picked
+  if (foreignOutlets.length) {
+    query = query.in('picked.articles.source_name', foreignOutlets);
   }
 
   // Apply date range filter unless searching all periods
@@ -296,7 +307,7 @@ export async function listEvents(
     });
 
     // Build source_breakdown from event_articles and find first image + latest article date
-    const sourceBreakdownMap = new Map<string, { source: string; article_count: number; spectrum: string | number | null; is_international: boolean }>();
+    const sourceBreakdownMap = new Map<string, { source: string; article_count: number; spectrum: string | number | null; is_international: boolean; from_feed?: boolean }>();
     let featured_image_url: string | null = null;
     let latestArticleDate: Date | null = null;
     // When Dutch media last wrote about it: Google News finds foreign articles days later
@@ -312,8 +323,9 @@ export async function listEvents(
       const existing = sourceBreakdownMap.get(key);
       if (existing) {
         existing.article_count++;
+        if (article.feed) existing.from_feed = true;
       } else {
-        sourceBreakdownMap.set(key, { source, article_count: 1, spectrum, is_international: isInternational });
+        sourceBreakdownMap.set(key, { source, article_count: 1, spectrum, is_international: isInternational, ...(article.feed ? { from_feed: true } : {}) });
       }
       // Get first available image URL
       if (!featured_image_url && article.image_url) {
@@ -390,6 +402,8 @@ const INSIGHT_COLUMNS = [
   'statistical_issues',
   'timing_analysis',
   'scientific_plurality',
+  // Story 14.44 (migration 028)
+  'maatstaven',
 ].join(', ');
 
 /** Map an llm_insights row to the frontend insight shape. */
@@ -415,6 +429,7 @@ function mapInsightRow(insights: any): AggregationResponse {
     timing_analysis: insights.timing_analysis || null,
     scientific_plurality: insights.scientific_plurality || null,
     involved_countries: insights.involved_countries || [],
+    maatstaven: insights.maatstaven || [],
   };
 }
 
@@ -809,6 +824,21 @@ async function loadDemo(identifier: string | number): Promise<RawExploration | n
 }
 
 /**
+ * The pieces of talk show parts (Story 14.46, articles.summary): only for those articles, so the
+ * summaries of the other articles of the news are never sent.
+ */
+async function getTalkshowPieces(ids: number[]): Promise<Map<number, string>> {
+  if (ids.length === 0) return new Map();
+  const { data, error } = await getSupabase().from('articles').select('id, summary').in('id', ids);
+  if (error || !data) return new Map();
+  return new Map(
+    (data as { id: number; summary: string | null }[])
+      .filter((row) => typeof row.summary === 'string' && row.summary.trim())
+      .map((row) => [row.id, row.summary as string]),
+  );
+}
+
+/**
  * Everything the Onderzoeksmodus needs for one event:
  * 1 round trip for event + articles + latest insight, then entities, relations and bias in parallel.
  */
@@ -827,7 +857,7 @@ export async function getExploration(identifier: string | number): Promise<RawEx
         articles ( id, title, url, source_name, published_at, is_international, source_country,
                    spectrum:source_metadata->spectrum, digest:source_metadata->digest,
                    links:source_metadata->links, title_history:source_metadata->title_history,
-                   sponsored:source_metadata->sponsored )
+                   sponsored:source_metadata->sponsored, talkshow:source_metadata->talkshow )
       ),
       llm_insights ( ${INSIGHT_COLUMNS} )
     `)
@@ -861,6 +891,8 @@ export async function getExploration(identifier: string | number): Promise<RawEx
       // Earlier headlines of the article (Story 14.32) and who paid for a study it reports (14.36)
       title_history: article.title_history ?? null,
       sponsored: article.sponsored ?? null,
+      // A talk show part (Story 14.46); its piece (articles.summary) is loaded below, only for these
+      talkshow: article.talkshow ?? null,
       // Added for a missing voice (Story 14.10): what was found, on the link of this event
       found: found ?? null,
       // The same text as other articles of this event (Story 14.27)
@@ -868,7 +900,7 @@ export async function getExploration(identifier: string | number): Promise<RawEx
     }));
   const insightRow = Array.isArray(row.llm_insights) ? row.llm_insights[0] : row.llm_insights;
 
-  const [entities, relations, documents, bias] = await Promise.all([
+  const [entities, relations, documents, bias, pieces] = await Promise.all([
     getEventEntities(row.id),
     getSupabase()
       .from('event_relations')
@@ -885,7 +917,11 @@ export async function getExploration(identifier: string | number): Promise<RawEx
       .eq('event_id', row.id)
       .limit(30),
     getArticleBiasesForEvent(articles.filter((article) => !article.is_international).map((article) => article.id)),
+    getTalkshowPieces(articles.filter((article) => article.talkshow).map((article) => article.id)),
   ]);
+  for (const article of articles) {
+    if (pieces.has(article.id)) article.summary = pieces.get(article.id);
+  }
 
   return {
     event: {
@@ -1080,6 +1116,15 @@ export async function getWikipediaSummary(title: string, lang = 'nl'): Promise<W
     throw new ApiClientError('Wikipedia niet bereikbaar', response.status);
   }
   return parseWikiSummary(await response.json(), lang);
+}
+
+/** The Wikipedia title of a Wikidata item (nl, else en), or null. */
+export async function getWikidataSitelink(qid: string): Promise<{ lang: string; title: string } | null> {
+  const response = await fetch(wikidataSitelinksUrl(qid));
+  if (!response.ok) {
+    throw new ApiClientError('Wikidata niet bereikbaar', response.status);
+  }
+  return parseWikidataSitelink(await response.json(), qid);
 }
 
 export async function searchWikipedia(query: string, lang = 'nl'): Promise<WikiCandidate[]> {

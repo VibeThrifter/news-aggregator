@@ -13,6 +13,7 @@ import { exploreAuxSwrOptions } from "@/lib/swr-config";
 
 import { useExplore } from "../ExploreContext";
 import { ArticleSearch, EntityCoverage } from "../entity/ArticleMentions";
+import { useNewsText } from "../entity/useNewsText";
 import { WikipediaBlock } from "../entity/Wikipedia";
 import { SubHeading, Tag } from "../ui/primitives";
 import { Sheet } from "../ui/Sheet";
@@ -32,6 +33,7 @@ export function PmDetailsSheet({ kind, id }: { kind: "entity" | "relation"; id: 
   const demo = exploration.input.event.isDemo;
   const { data, error, isLoading } = useSWR(["pm-details", kind, id, demo], () => pmDetails(kind, id, { demo }), exploreAuxSwrOptions);
   const certainty = data?.certainty_label ? CERTAINTY_LABELS[data.certainty_label] : null;
+  const context = useNewsText(data?.description, data?.type, ...(data?.sources ?? []).map((source) => source.title));
   // A relation can belong to several filters; entities show their primary filter
   const filters = (data?.filters?.length ? data.filters : data?.filter ? [data.filter] : [])
     .map((id) => FILTERS.find((item) => item.id === id))
@@ -89,7 +91,7 @@ export function PmDetailsSheet({ kind, id }: { kind: "entity" | "relation"; id: 
           {kind === "entity" ? (
             <div className="space-y-2">
               <SubHeading>Achtergrond</SubHeading>
-              <WikipediaBlock key={data.title} name={data.title} />
+              <WikipediaBlock key={data.title} name={data.title} context={context} wikidata={data.wikidata} person={data.type === "persoon"} />
             </div>
           ) : null}
           {kind === "entity" ? (

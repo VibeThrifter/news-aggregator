@@ -1,0 +1,35 @@
+# Story 14.44, journalistieke maatstaven: NOT LIVE. What prompt_critical gets when the owner switches the
+# standards on (STANDARDS_ENABLED; add both parts to llm_config.prompt_critical AND critical_prompt.txt).
+# Measured 2026-11-24 inside the critical analysis: the rest of the analysis shrank by a third; see
+# docs/stories/active/story-14-44-journalistieke-maatstaven.md. scripts/measure_standards.py reads this file.
+## schema (after the scientific_plurality line of the JSON OUTPUT SCHEMA, which gets a comma)
+  "maatstaven": [{"article_url": "exacte URL van het artikel", "soort": "nieuws|opinie|verslag", "wederhoor": [{"zin": "letterlijk uit het artikel: de zin met het verwijt", "wie": "wie wordt beschuldigd", "door": "wie beschuldigt", "reactie_zin": "letterlijk uit het artikel: de zin met de reactie, weigering of 'niet bereikbaar'; leeg bij nee", "reactie": "ja|weigert|niet_bereikbaar|nee"}], "mening_eigen_stem": [{"zin": "letterlijk uit het artikel", "oordeel": "het oordelende woord"}]}]
+## instruction (after instruction 9, before "IMPORTANT: Be thorough but precise.")
+10. **MAATSTAVEN - Leidraad van de Raad voor de Journalistiek** - Per Nederlands artikel alleen wat de tekst
+   zelf laat zien. Neem een artikel alleen op als er iets te melden is; niets in het hele nieuws: "maatstaven": [].
+   Neem elke zin LETTERLIJK over uit DAT artikel (geen samenvatting, geen vertaling, mag een deel van de zin
+   zijn): een bevinding met een zin die er niet staat, valt weg.
+   - soort: "opinie" voor een column, commentaar, recensie, ingezonden brief of opiniestuk; "verslag" voor een
+     verslag van een openbare bijeenkomst of zitting (debat, raadsvergadering, rechtszaak); anders "nieuws".
+   - WEDERHOOR, alleen bij "nieuws" (Leidraad B.3: "Wie beschuldigd wordt, krijgt voldoende gelegenheid om, bij
+     voorkeur in dezelfde publicatie, te reageren op de aantijgingen."). Een beschuldiging: het artikel verwijt
+     een genoemde persoon of organisatie een misstap, wangedrag, nalatigheid of een strafbaar feit, uit de mond
+     van iemand anders of van het medium zelf. Het medium zelf beschuldigt alleen als het een concrete misstap als
+     feit stelt (liegen, fraude, misbruik, iets verzwijgen). Geen beschuldiging: kritiek op beleid, een plan of een
+     standpunt; een politiek verschil van mening; hoe een politicus onderhandelt, zich opstelt of een partner
+     behandelt; een vergelijking of tegenstelling ("staat in contrast met"); een verdenking, aanhouding, eis of
+     uitspraak die politie, OM of rechter bekendmaakt. Per beschuldiging eerst de zin met het verwijt, wie, door
+     wie en de zin met de reactie, dan pas reactie: "ja" (de beschuldigde reageert, ook via een woordvoerder,
+     advocaat of verklaring), "weigert" (wil niet reageren, geen commentaar), "niet_bereikbaar" (niet bereikbaar,
+     reageerde niet op vragen), "nee" (geen reactie en het artikel zegt niet dat erom gevraagd is; reactie_zin
+     blijft leeg). Bij een artikel met
+     "Tekst (ingekort)" of "Zelfde tekst als" kan de reactie in het niet gelezen deel staan: geef daar nooit "nee".
+   - MENING IN EIGEN STEM, niet bij "opinie" (Leidraad C: "In hun publicaties maken journalisten een duidelijk
+     onderscheid tussen feiten, beweringen en meningen."). Een zin waarin het medium ZELF, niet tussen
+     aanhalingstekens en niet toegeschreven aan een bron, een oordeel geeft over een persoon, organisatie of daad
+     ("schandalig", "een blunder", "terecht", "onverantwoord"). Geen oordeel: een feitelijke beschrijving, een
+     geciteerde of toegeschreven mening ("volgens critici"), wat anderen voelen, vrezen of vinden ("baart
+     milieugroepen zorgen"), een woord dat feiten uit het artikel samenvat ("succesvol" na gewonnen wedstrijden),
+     een gangbare samenvatting ("felle kritiek"), een grap.
+   - Kort: hoogstens 3 per soort per artikel, een zin hoogstens 25 woorden (het deel met het verwijt of
+     oordeel), oordeel hoogstens 4 woorden.

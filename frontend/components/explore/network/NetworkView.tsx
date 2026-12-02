@@ -56,6 +56,7 @@ import { Chip, SubHeading, Tag } from "../ui/primitives";
 import { useToast } from "../ui/Toast";
 import type { CanvasEdge, CanvasNode } from "./NetworkCanvas";
 import { CoverageTeaser } from "../entity/ArticleMentions";
+import { useNewsText } from "../entity/useNewsText";
 import { WikiDescription } from "../entity/Wikipedia";
 import { AutoApprovedTag } from "./MiniEgoNetwork";
 import { PartySearch } from "./PartySearch";
@@ -492,6 +493,7 @@ function mentionText(news: NewsEntity): string {
  */
 function NewsNodeTip({ news }: { news: NewsEntity }) {
   const { panel } = useExplore();
+  const context = useNewsText();
   const research = news.research ? researchCopy({ ...news.research, name: news.research.name || news.name }) : null;
   return (
     <div className="space-y-2">
@@ -500,7 +502,7 @@ function NewsNodeTip({ news }: { news: NewsEntity }) {
         <p className="text-xs text-ink-500">
           {news.kind === "person" ? "Persoon" : "Organisatie"} · niet in het propagandamodel{research ? ` · ${research.title.toLowerCase()}` : ""}
         </p>
-        <WikiDescription name={news.name} />
+        <WikiDescription name={news.name} context={context} person={news.kind === "person"} privatePerson={news.research?.role_category === "prive"} />
       </div>
       <p className="text-sm text-ink-700">
         Komt voor in dit nieuws{mentionText(news)}.
@@ -646,6 +648,7 @@ function PmNodeTip({
   const [message, setMessage] = useState<string | null>(null);
   const entity = pmx.merged.entities.get(pmId) as PmEntity;
   const { peek } = pmx;
+  const context = useNewsText(entity.role, entity.type);
 
   // Counts per filter for the questions (one cheap call, cached)
   useEffect(() => {
@@ -717,7 +720,7 @@ function PmNodeTip({
             {pmTypeLabel(entity.type)} · {entity.degree} verbanden in het model
             {entity.auto_approved ? <AutoApprovedTag className="ml-1.5 align-middle" /> : null}
           </p>
-          <WikiDescription name={entity.name} />
+          <WikiDescription name={entity.name} context={context} wikidata={entity.wikidata} person={entity.type === "persoon"} />
         </div>
         <button
           type="button"

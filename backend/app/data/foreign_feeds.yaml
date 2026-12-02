@@ -1,0 +1,26 @@
+# Buitenlandse outlets via hun eigen feed (Story 9.8).
+#
+# Een outlet erbij = één blok hieronder. Elke ronde (Foreign Feeds, elke 15 minuten) leest de backend
+# deze feeds. Een kop van de laatste 24 uur die lijkt op een nieuwsitem van het Nederlandse nieuws
+# krijgt één korte AI-vraag ("hetzelfde nieuws?"); bij ja komt het artikel bij dat item, met een
+# Nederlandse kern ("Wat schreef …?"). Een buitenlands artikel begint nooit een eigen item of analyse.
+#
+# Velden:
+#   name       zoals de outlet heet; de naam van zijn artikelen (Google News gebruikt dezelfde) en
+#              de naam waarmee een lezer hem op de voorpagina kiest
+#   feed_url   de RSS- of Atom-feed met het algemene nieuws
+#   country    ISO-landcode van de outlet (twee letters)
+#   language   taal van de feed (alleen ter informatie; het embeddingmodel is meertalig)
+#   skip_urls  reguliere expressies: items die geen nieuwsartikel zijn (video's zonder tekst, ...)
+#   enabled    false = niet lezen
+#
+# Meet een nieuwe outlet eerst: scripts/measure_foreign_match.py --feed <id> (het AI-oordeel moet in
+# minstens 90 % van de gekoppelde artikelen kloppen).
+feeds:
+  aljazeera:
+    name: Al Jazeera
+    feed_url: https://www.aljazeera.com/xml/rss/all.xml
+    country: QA
+    language: en
+    # Video's (een kop en een clip, geen tekst om samen te vatten), programma's en podcasts
+    skip_urls: ['/video/', '/program/', '/podcasts?/']

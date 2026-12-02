@@ -2522,3 +2522,187 @@ Op een telefoon was het beeld bijna drie schermen hoog en stonden de nummers ove
 - Bij gelijk aantal artikelen kiest het beeld de eerste invalshoek; de lengte of soort van het artikel telt niet mee.
 - Verwante groepen die apart blijven (hoogstens vier) staan naast elkaar, maar zien er niet verwant uit (eigen kleur).
 
+
+## Story 14.42: Bron voorstellen
+
+Eigenaar 2026-11-20: lezers moeten kunnen aangeven welke krant of website ze missen ("als ze bepaalde kranten of
+websites ook erin willen hebben"). Een lezer geeft het webadres, anderen die dezelfde bron missen tellen mee met één
+tik, en de eigenaar ziet in Beheer wat het meest gevraagd wordt en of de bron te lezen is. Geen AI, geen account.
+
+### Gebouwd
+- **Formulier** (`frontend/components/explore/sources/SuggestSource.tsx`, onderaan "Alle bronnen en artikelen"):
+  "Mis je een krant of website?" met één veld voor het webadres en "Stel voor". Daaronder "Al voorgesteld": per
+  domein hoe vaak het gevraagd is; een tik doet mee, een tweede tik neemt het terug. Een bron die is toegevoegd
+  staat er 90 dagen met "toegevoegd". Niet in de demo.
+- **Database** (migratie 027, alleen Supabase): `source_suggestions` (één rij per domein: aantal, status, wat de
+  backend vond) en `source_suggestion_votes` (per apparaat, met een optionele reden). RLS aan zonder policies; de app
+  gebruikt alleen de functies `suggest_source`, `unsuggest_source`, `source_suggestions_list`,
+  `source_suggestions_admin` en `moderate_source_suggestion`. Het apparaat is de token van "Van anderen"
+  (`shared_device_hash`, migratie 012).
+- **Regels in de database**: alleen een webadres telt ("https://www.FTM.nl/artikelen" wordt "ftm.nl"); een bron die
+  al in `news_sources` staat geeft "Die bron lezen we al"; tien voorstellen per apparaat per dag, 300 nieuwe
+  domeinen per dag in totaal.
+- **Wat anderen zien**: alleen het domein en het aantal, nooit een reden. Een domein van een ander verschijnt pas als
+  de backend de site bereikt heeft, dus er hoeft niets beoordeeld te worden voordat het zichtbaar is. Wat is
+  afgewezen ziet alleen wie het voorstelde.
+- **Controle** (`backend/app/services/source_suggestions.py`, job "Source Suggestions", elke 5 minuten): antwoordt de
+  site, heeft ze een feed (de feeds die de voorpagina noemt, daarna de gebruikelijke plekken) en hoeveel woorden
+  geeft de tekst van het nieuwste artikel. Het adres komt van een vreemde en wordt vanaf deze machine opgehaald:
+  elk adres moet openbaar zijn, ook na een doorverwijzing (`is_public_host`), alleen poort 80/443, hoogstens 3 MB.
+  De job gaat door tijdens de pauze (geen AI, geen nieuws).
+- **Beheer** (`frontend/components/admin/SourceSuggestions.tsx`): "Voorgestelde bronnen", de meest gevraagde eerst,
+  met per bron wat de backend vond ("Feed met 13 artikelen; tekst leesbaar (2.496 woorden)", "weinig tekst (44
+  woorden): betaalmuur of alleen een inleiding", "geen feed gevonden: vraagt een eigen lezer") en de knoppen
+  Toegevoegd, Wijs af, Weer open, Controleer opnieuw en Verwijder. Een bron toevoegen blijft een regel in
+  `source_profiles.yaml` en de feedinstellingen; "Toegevoegd" laat het de lezers zien.
+- Tests: `backend/tests/unit/test_source_suggestions.py`, `frontend/__tests__/source-suggestions.test.ts`. De SQL is
+  met de hand gecontroleerd in een wegwerpdatabase en via de publieke sleutel op Supabase (ftm.nl: feed, 2.496
+  woorden; fd.nl: feed, 44 woorden).
+
+### Open
+- Het formulier vraagt geen reden; de database kan er een bewaren en Beheer toont die.
+- Alleen een webadres, geen naam ("Follow the Money"): een naam is niet te tellen of te controleren.
+- Het formulier staat alleen op de eventpagina, nog niet bij het toevoegen van een ontbrekende stem.
+- Een naam die tussen de controle en het ophalen naar een ander adres gaat wijzen (DNS-rebinding) wordt niet
+  tegengehouden.
+
+## Story 14.43: De juiste Wikipedia-pagina, of geen
+
+**Aanleiding (eigenaar, 2026-11-20, event 13103):** onder "Achtergrond" van Philip Young (50, Brits oud-raadslid,
+veroordeeld voor het drogeren van zijn ex-vrouw) stond de Wikipedia-pagina van Philip Young, Amerikaans econoom en
+ambassadeur in Nederland (1910-1987). "Hoe zorgen we dat we de juiste doen of in elk geval niet een foute."
+
+De browser zoekt nu zelf op de exacte naam (`loadWikipedia` in `frontend/components/explore/entity/Wikipedia.tsx`)
+en kent het artikel niet. Regel van deze story: een pagina bij een persoon staat er alleen met een tweede bewijs
+naast de naam. Zonder bewijs staat er niets, alleen "Zelf zoeken".
+
+### Meting (2026-11-20, alleen lezen)
+150 willekeurige namen die de laatste 7 dagen als persoon in het nieuws stonden, de pagina van de huidige regel
+naast de zinnen uit de artikelen gelegd (één beoordelaar, geen tweede blinde).
+- De huidige regel toont bij 62 van de 150 een pagina. 48 kloppen, 14 niet (23 %).
+- Alle 14 fouten zijn een losse voornaam of een woord dat geen naam is: "Benjamin" (Bijbelse figuur), "Juan"
+  (maateenheid), "Irem" (spelletjesbedrijf), "Martien" en "Charles" (lijst van naamdragers), "Michaël", "Sophie",
+  "Filip", "Haakon" (pagina over de voornaam), "china cabinet", "spacejunk", "Martian", "John Dory" (een vis).
+- Bij een volledige naam met een pagina over een mens was de pagina 41 van de 41 keer de juiste. Een naamgenoot
+  zoals Philip Young is dus zeldzaam, maar weegt zwaar (een verkrachtingszaak naast een ambassadeur).
+- "Overleden vóór het nieuws" is geen grond om af te wijzen: Niels Bohr, Betico Croes en Roger Moore waren de
+  juiste pagina.
+- Het propagandamodel helpt hier nauwelijks: 242 van de 3.240 personen hebben een Wikidata-nummer, 0 van de 150
+  namen in de steekproef.
+- De regel hieronder op dezelfde namen: 0 foute pagina's, 36 van de 41 goede personen blijven. Philip Young valt af
+  op twee gronden: de leeftijd (50 in 2026 tegen geboren in 1910) en zeven naamgenoten zonder gedeeld woord.
+- Wat de regel ten onrechte weghaalt: John Thune ("In de Senaat" tegen "politicus", één naamgenoot), Laurent Nuñez
+  (Franse pagina-gegevens), Roger Moore (negen naamgenoten, de zin zegt niet dat hij acteur is), Betico Croes (de
+  triage noemt hem privé: "mijn broer Henny en Betico Croes") en Alice Weidel (Wikidata gaf geen antwoord).
+  Daarnaast vallen zes pagina's weg van namen die geen persoon zijn maar wel zo zijn herkend (Rabobank, Goldman
+  Sachs, Wageningen Marine Research, Johan Cruijff Arena, Zwarte Piet, Kabinetscrisis).
+
+### Regel (personen; organisaties houden de huidige regel)
+In deze volgorde, de eerste die past beslist:
+1. De naam is gekoppeld aan het propagandamodel en dat heeft een Wikidata-nummer: die pagina.
+2. De triage noemt de persoon privé: geen pagina.
+3. De naam is één woord: geen pagina.
+4. De gevonden pagina is in Wikidata geen mens (P31 = Q5), of Wikidata antwoordt niet: geen pagina (later opnieuw
+   proberen bij geen antwoord).
+5. Het artikel geeft een leeftijd ("Philip Young (50)") die meer dan twee jaar afwijkt van het geboortejaar: geen
+   pagina. Een leeftijd die klopt telt als bewijs.
+6. Er zijn naamgenoten (andere mensen in Wikidata met deze naam als label of alias) en geen bewijs: geen pagina.
+7. Anders: de pagina, met de reden erbij.
+
+Bewijs = een woord uit de zinnen rond de naam of uit de rol van de triage dat ook in de Wikidata-gegevens van de
+pagina staat: beschrijving, beroep, functie, partij, land, werkgever, club (Nederlandse labels; de naam zelf telt
+niet mee).
+
+### Te bouwen
+- **Backend**: het oordeel in de triage van "Wie is dit?" (`backend/app/services/entity_research/`), naast de
+  bestaande Wikidata-client (`wikidata.py`, zelfde rem op verzoeken). Alleen namen uit nieuws van de laatste 7
+  dagen, nieuwste eerst, een vast aantal per cyclus. Geen AI, dus het loopt door tijdens de pauze.
+- **Opslag**: kolom `wikipedia` (jsonb) op `entity_research`: taal, titel, adres, Wikidata-nummer, reden
+  ("zelfde functie: Europarlementariër", "enige met deze naam") of de reden dat er geen is. Migratie op beide
+  databases; de kolom wordt gepubliceerd.
+- **Website**: bij een persoon toont `WikipediaBlock` alleen wat in `entity_research.wikipedia` staat; geen rij of
+  geen oordeel = "Zelf zoeken". De regel onder het blok noemt de reden in plaats van "automatisch gevonden op
+  naam". Organisaties en media blijven in de browser zoeken, behalve dat een pagina die geen organisatie is
+  wegvalt.
+- **Meten**: `scripts/measure_wikipedia_match.py` (steekproef, huidige en nieuwe regel naast elkaar, zinnen erbij
+  voor twee blinde beoordelaars). Opnieuw meten vóór de regel verandert.
+- **Tests**: de regel per stap (Philip Young, een losse voornaam, een pagina die geen mens is, een leeftijd die
+  klopt, naamgenoten met en zonder bewijs, privé).
+
+### Open
+- De vijf goede pagina's die wegvallen. Mogelijk: de functies uit Wikidata (P39) ook in het Engels en Nederlands
+  naast de zin leggen ("Senaat" tegen "senator"), en bij naamgenoten de verreweg bekendste drager toch tonen
+  (aantal taalversies van de pagina). Eerst meten: dat laatste is precies de aanname waar Philip Young op misging.
+- Namen die als persoon zijn herkend maar een organisatie zijn, verliezen hun pagina. Dat hoort bij de herkenning
+  opgelost, niet hier.
+- De steekproef is door één beoordelaar bekeken en bevat geen enkel geval zoals Philip Young. Hoe vaak een
+  naamgenoot met volledige naam voorkomt is dus niet gemeten, alleen dat het minder dan ongeveer 1 op 40 is.
+
+### Tussenstap gebouwd (2026-11-21, in de browser)
+**Aanleiding (eigenaar, event 12805 "OM eist twee maanden cel tegen Maurice de Hond"):** onder "Achtergrond" van
+klusjesman Michael de Jong stond de pagina van een bluesgitarist (1945-2018), en "De Jong" stond als organisatie in
+de namenlijst met de pagina over de achternaam. "Voorkom foute tags."
+
+In deze volgorde (`loadWikipedia` en `WikipediaBlock` in `frontend/components/explore/entity/Wikipedia.tsx`, de
+regel in `frontend/lib/explore/wikipedia.ts`):
+1. Een entiteit van het propagandamodel met een Wikidata-nummer krijgt de pagina van die sitelink, zonder gok
+   ("gekoppeld via Wikidata").
+2. Geen pagina bij een persoon die de triage privé noemt (`entity_research.role_category = 'prive'`) of bij een
+   persoonsnaam van één woord (eigenaar, via sessie news-aggregator-51).
+3. Een pagina over de naam zelf (achternaam, voornaam, doorverwijspagina, "name list") is nooit de persoon: dan
+   "Bedoel je…?".
+4. Een pagina die op naam is gevonden staat er alleen met bewijs: een woord van de pagina in de zinnen die de naam
+   noemen (titel, koppen, analyse; voor een persoon ook de achternaam als heel woord) of in wat het propagandamodel
+   over de naam zegt, óf drie woorden elders in het nieuws die niet in een vijfde van al het nieuws staan (509
+   stammen, geteld op 1.517 nieuwsitems). Nationaliteiten, maanden en de naam zelf tellen niet. Zonder bewijs:
+   "Wikipedia heeft een pagina over …, maar niets wijst erop dat het dezelfde is" met "Toch tonen" en "Zelf zoeken".
+
+**Meting** (240 namen, personen en organisaties, zes dagen nieuws; 116 met een pagina op naam, waarvan 20 fout:
+naamgenoten, voornaampagina's, gewone woorden; één beoordelaar): de oude regel toont 96 goede en 20 foute
+pagina's, de nieuwe 74 goede en 2 foute (Iep en Spreekbuis: sites met de naam van een gewoon woord), geen foute
+persoon. Michael de Jong en Philip Young (event 13103) vallen weg, Maurice de Hond en de Deventer moordzaak blijven.
+Wat ten onrechte "Toch tonen" krijgt: beroemdheden die het nieuws niet beschrijft (Adolf Hitler in een column, Peter
+R. de Vries) en bekende Nederlanders zonder rol in de tekst (Peter Pannekoek, Marijn Kuipers, Bas Haan).
+
+**Herkenning** (`backend/app/services/event_entity_service.py`, `_merge_particle_surnames`): een achternaam met
+tussenvoegsel die spaCy als organisatie of plaats ziet ("De Jong", "De Hond", "Van Dam") gaat op in de enige persoon
+van dat nieuws met die achternaam. Op 1.804 nieuwsitems van tien dagen: 17 samenvoegingen, alle 17 goed. De 12
+getroffen nieuwsitems met een titel zijn opnieuw berekend; de backend moet herstarten, anders zet de dagelijkse
+verversing de oude namen terug.
+
+Wat van deze story nog open staat: het oordeel in de backend met Wikidata (mens of niet, naamgenoten, leeftijd in
+het artikel tegen het geboortejaar) en de kolom `entity_research.wikipedia`. De tussenstap leest geen Wikidata en
+geen leeftijd.
+
+## Story 14.45: Wat de kranten over de verdachte melden
+
+**Aanleiding (eigenaar, 2026-11-25):** bij misdaadnieuws geven kranten niet allemaal dezelfde kenmerken van een
+verdachte; de ene noemt herkomst of een signalement, de andere niet. "Zoek dan alle kenmerken bij elkaar en vertel
+die in de samenvatting."
+
+**Regel** (`prompt_factual`, database en `backend/app/llm/templates/factual_prompt.txt`, onder ANALYSIS
+INSTRUCTIONS 1): bij misdaad- en rechtbanknieuws één alinea met alles wat de artikelen over de verdachte melden
+(leeftijd, geslacht, woonplaats, nationaliteit, herkomst of verblijfsstatus, signalement, eerdere veroordelingen),
+per kenmerk de krant en de herkomst (politie, OM, getuige, camerabeelden), en bij verschil wie wat geeft ("Alleen
+NU.nl geeft dat signalement"). Geen aankondigende zin, geen opsomming van wat geen enkel artikel noemt, nooit
+"verzwijgt". Een vergelijking alleen als de tekst van de andere krant ook over de verdachte gaat (een korte of
+ingekorte tekst, of een tekst die niet toekomt aan wat zijn eigen kop noemt, telt niet). Niets afleiden uit een
+naam, wijk, geloof of taal; slachtoffer en anderen apart; "verdachte" tot een vonnis; naam zoals de kranten hem
+geven, nooit straat of huisnummer. Geen alinea als niemand meer zegt dan "een man".
+
+**Meting (2026-11-25, tien misdaaditems van de laatste maand, oude en nieuwe prompt op Haiku, niets opgeslagen):**
+53 misdaad- en rechtbankitems met minstens twee Nederlandse bronnen in 30 dagen; in 11 noemt minstens één bron
+herkomst, verblijfsstatus of een signalement (woordzoektocht). Met de nieuwe regel staan de kenmerken per krant in
+de samenvatting (12673: RTL Nieuws, ANP en NieuwRechts "Syrische asielzoeker", AD alleen 19 jaar en asieltraject;
+12282: Het Parool en De Dagelijkse Standaard "21-jarige Syriër", statushouder). Alle kenmerken nagekeken tegen de
+artikelen: geen fout, geen afgeleide herkomst, geen persoon verwisseld (12391: de "Poolse man" is een tweede man).
+Imamoglu (12957) en Maurice de Hond (12805) krijgen geen alinea. De eerste versie somde op wat geen artikel noemt,
+begon met een aankondiging en schreef "De Telegraaf geeft geen signalement" (uit een voorbeeld in de regel); de
+tweede versie niet meer.
+
+**Open:**
+- Een tekst die bij ons halverwege stopt (betaalmuur, een ingesloten Instagram-bericht) is niet te herkennen.
+  Bij 11890 hebben we 969 tekens van De Telegraaf; de samenvatting schrijft "alleen NieuwRechts geeft
+  informatie over het uiterlijk", wat waar is voor wat wij lazen, maar niet zeker voor het hele artikel.
+- Na een paar weken per krant tellen wie herkomst en signalement noemt (de samenvattingen of rechtstreeks de
+  artikelen), in plaats van het aan te nemen.

@@ -3,10 +3,12 @@
 import { ExternalLink } from "lucide-react";
 
 import { OWNERSHIP_TYPE_LABELS } from "@/lib/explore/media-landscape";
+import { TALKSHOW_AI_NOTE } from "@/lib/explore/talkshow";
 import { getCountryFlag, parseIsoDate } from "@/lib/format";
 
 import { useExplore } from "../ExploreContext";
 import { SubHeading, Favicon } from "../ui/primitives";
+import { Statements } from "../talkshow/Statements";
 import { Sheet } from "../ui/Sheet";
 
 const dateFormatter = new Intl.DateTimeFormat("nl-NL", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -54,7 +56,19 @@ export function ArticleSheet({ articleId }: { articleId: number }) {
       icon={<Favicon name={outlet.name} domain={outlet.domain} size={24} />}
     >
       <div className="space-y-5">
-        {article.digest ? (
+        {article.talkshow ? (
+          // A talk show part (Story 14.46): no article text, the piece the AI wrote from the captions
+          <section className="space-y-1.5">
+            <SubHeading>Wat werd er gezegd?</SubHeading>
+            {(article.talkshow.paragraphs.length ? article.talkshow.paragraphs : [article.talkshow.topic ?? ""]).filter(Boolean).map((paragraph, i) => (
+              <p key={i} className="text-base leading-relaxed text-ink-900">
+                {paragraph}
+              </p>
+            ))}
+            <Statements quotes={article.talkshow.quotes} videoId={article.talkshow.videoId} demo={Boolean(input.event.isDemo)} />
+            <p className="text-xs text-ink-500">{TALKSHOW_AI_NOTE}</p>
+          </section>
+        ) : article.digest ? (
           <section className="space-y-1.5">
             <SubHeading>Wat staat erin?</SubHeading>
             <p className="text-base leading-relaxed text-ink-900">{article.digest.text}</p>

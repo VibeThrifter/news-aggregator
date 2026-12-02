@@ -192,6 +192,24 @@ class Settings(BaseSettings):
         le=3600,
         description="While the backend listens to Supabase, it looks at the queue only this often"
     )
+    # Bron voorstellen (Story 14.42): readers give the web address of a newspaper or website they
+    # miss (table source_suggestions, migration 027); the backend notes what is there. No AI
+    source_suggestions_enabled: bool = Field(
+        default=True,
+        description="Scheduled job that checks the sites readers asked for (reachable, feed, text)"
+    )
+    source_suggestions_interval_minutes: int = Field(
+        default=5,
+        ge=1,
+        le=1440,
+        description="How often the job looks in Supabase for sites it has not checked yet"
+    )
+    source_suggestions_batch_size: int = Field(
+        default=5,
+        ge=1,
+        le=20,
+        description="Sites checked per run"
+    )
     bias_request_article_cap: int = Field(
         default=16,
         ge=1,
@@ -232,6 +250,69 @@ class Settings(BaseSettings):
         ge=500,
         le=20000,
         description="Characters of article text sent to the LLM"
+    )
+
+    # Buitenlandse outlets via hun feed (Story 9.8): backend/app/data/foreign_feeds.yaml
+    foreign_feeds_enabled: bool = Field(
+        default=False,
+        description="Scheduled job that reads the foreign outlets' feeds and links an article to the "
+        "Dutch news item with the same news (embedding candidates, one LLM verdict)"
+    )
+    foreign_feeds_interval_minutes: int = Field(
+        default=15,
+        ge=5,
+        le=1440,
+        description="Interval in minutes for the foreign feeds job"
+    )
+    foreign_feeds_max_asks: int = Field(
+        default=30,
+        ge=0,
+        le=500,
+        description="At most this many LLM verdicts per run (all outlets together); the rest waits "
+        "for the next run"
+    )
+
+    # Aan tafel (Story 14.46): talk shows on YouTube, backend/app/data/talkshows.yaml. Whether a
+    # topic may start its own news item and whether the analysis reads it are switches in Beheer
+    # (llm_config talkshow_start_items, talkshow_reanalyse), read every run
+    talkshows_enabled: bool = Field(
+        default=False,
+        description="Scheduled job that reads the talk shows' YouTube captions, splits them into "
+        "topics with a piece each (LLM) and links each topic to the news item it is about"
+    )
+    talkshows_interval_minutes: int = Field(
+        default=15, ge=5, le=1440, description="Interval in minutes for the talk show job"
+    )
+    talkshows_max_transcripts: int = Field(
+        default=10,
+        ge=0,
+        le=100,
+        description="At most this many captions fetched per run (YouTube refuses an address that "
+        "asks too many); the rest waits for the next run"
+    )
+    talkshows_max_asks: int = Field(
+        default=20,
+        ge=0,
+        le=500,
+        description="At most this many LLM calls per run (topic splits and verdicts together)"
+    )
+    talkshows_min_seconds: int = Field(
+        default=90, ge=0, le=3600, description="Shorter videos are left out (a teaser, a clip)"
+    )
+    talkshows_max_minutes: int = Field(
+        default=30,
+        ge=1,
+        le=240,
+        description="Longer videos are left out (a whole episode or podcast: many topics, many tokens)"
+    )
+
+    # Journalistieke maatstaven (Story 14.44): the critical analysis also gives per article the
+    # accusations with their reaction (Leidraad B.3) and opinions in the own voice (C). Off: measured
+    # 2026-11-24, the rest of the analysis shrank by a third; the owner decides. On also needs the
+    # block of backend/app/llm/templates/standards_block.txt in llm_config.prompt_critical
+    standards_enabled: bool = Field(
+        default=False,
+        description="Ask the journalistic standards in the critical analysis (Story 14.44)"
     )
 
     # Zelfde tekst (Epic 14, Story 14.27): articles of one news item that are the same text

@@ -2,12 +2,13 @@
 
 import { useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 
-import { getSourceFaviconUrl } from "@/lib/format";
+import { getSourceFaviconUrl, getSourceLogo } from "@/lib/format";
 
 /** Outlet or domain favicon with a letter fallback. */
 export function Favicon({ name, domain, size = 20, className = "" }: { name: string; domain?: string | null; size?: number; className?: string }) {
   const [failed, setFailed] = useState(false);
-  const src = domain ? `https://www.google.com/s2/favicons?domain=${domain}&sz=64` : getSourceFaviconUrl(name);
+  // A talk show's own logo goes before its domain (youtube.com)
+  const src = getSourceLogo(name) ?? (domain ? `https://www.google.com/s2/favicons?domain=${domain}&sz=64` : getSourceFaviconUrl(name));
   if (failed) {
     return (
       <span

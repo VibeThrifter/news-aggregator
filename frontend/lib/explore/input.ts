@@ -3,7 +3,7 @@
  * a lookup that maps the (LLM) URLs in insights back to articles and outlets.
  */
 
-import type { AggregationResponse, ArticleBiasAnalysis, EventDocument, EventEntity, EventRelation } from "@/lib/types";
+import type { AggregationResponse, ArticleBiasAnalysis, EventDocument, EventEntity, EventRelation, TalkshowQuote } from "@/lib/types";
 
 import { findOutletByName, findOutletByUrl } from "./media-landscape";
 import { normalizeUrl, slugify, urlFingerprint, urlHost } from "./normalize";
@@ -15,6 +15,7 @@ import type {
   ExploreAvailability,
   ExploreInput,
   ExploreOutlet,
+  ExploreTalkshow,
   FoundVoice,
   HeadlineChange,
   OutletProfile,
@@ -39,6 +40,10 @@ export interface RawExploreArticle {
   title_history?: unknown;
   /** source_metadata.sponsored: studies whose sponsor the text names (Story 14.36) */
   sponsored?: unknown;
+  /** articles.summary: only loaded for talk show parts, whose piece it is (Story 14.46) */
+  summary?: string | null;
+  /** source_metadata.talkshow: a talk show part about this news (Story 14.46), see TalkshowPart */
+  talkshow?: unknown;
   /** event_articles.scoring_breakdown.found_voice: added for a missing voice (AI search, approved) */
   found?: { perspective?: unknown; who?: unknown; gist?: unknown; gap_key?: unknown } | null;
   /** event_articles.scoring_breakdown.copy: the same text as other articles (Story 14.27) */
@@ -155,6 +160,40 @@ function parseCopy(value: RawExploreArticle["copy"]): ArticleCopy | null {
   };
 }
 
+function seconds(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+}
+
+/** A talk show part (Story 14.46): its metadata and the piece (articles.summary), or null. */
+export function parseTalkshow(value: unknown, summary: string | null | undefined): ExploreTalkshow | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, unknown>;
+  const videoId = text(raw.video_id, 20);
+  const programme = text(raw.programme, 120);
+  if (!videoId || !/^[\w-]+$/.test(videoId) || !programme) return null;
+  const quotes: TalkshowQuote[] = (Array.isArray(raw.quotes) ? raw.quotes : []).flatMap((entry) => {
+    if (!entry || typeof entry !== "object") return [];
+    const quote = entry as Record<string, unknown>;
+    const gist = text(quote.gist, 600);
+    return gist
+      ? [{ speaker: text(quote.speaker, 120), role: text(quote.role, 120), gist, quote: text(quote.quote, 300), t: seconds(quote.t) }]
+      : [];
+  });
+  return {
+    videoId,
+    start: seconds(raw.start),
+    programme,
+    broadcaster: text(raw.broadcaster, 120),
+    videoTitle: text(raw.video_title, 300),
+    topic: text(raw.topic, 400),
+    paragraphs: (summary ?? "")
+      .split(/\n\s*\n/)
+      .map((part) => part.trim())
+      .filter(Boolean),
+    quotes,
+  };
+}
+
 function resolveProfile(article: RawExploreArticle): OutletProfile | null {
   if (article.is_international) {
     return findOutletByUrl(article.url) ?? findOutletByName(article.source_name);
@@ -173,9 +212,11 @@ export function buildExploreInput(raw: RawExploration): ExploreInput {
   });
 
   for (const rawArticle of sortedArticles) {
-    const profile = resolveProfile(rawArticle);
-    const name = profile?.name ?? rawArticle.source_name ?? (urlHost(rawArticle.url) || "Onbekende bron");
-    const key = profile?.key ?? (slugify(name) || `bron-${rawArticle.id}`);
+    // A talk show (Story 14.46) is a programme, never a newspaper of the media landscape
+    const talkshow = parseTalkshow(rawArticle.talkshow, rawArticle.summary);
+    const profile = talkshow ? null : resolveProfile(rawArticle);
+    const name = talkshow?.programme ?? profile?.name ?? rawArticle.source_name ?? (urlHost(rawArticle.url) || "Onbekende bron");
+    const key = talkshow ? `talkshow-${slugify(name) || rawArticle.id}` : (profile?.key ?? (slugify(name) || `bron-${rawArticle.id}`));
     const isInternational = Boolean(rawArticle.is_international);
     const spectrum = parseSpectrum(rawArticle.spectrum) ?? profile?.spectrum ?? null;
 
@@ -194,6 +235,7 @@ export function buildExploreInput(raw: RawExploration): ExploreInput {
         articleIds: [],
         firstPublishedAt: rawArticle.published_at ?? null,
         profile,
+        ...(talkshow ? { talkshow: true } : {}),
       };
       outlets.set(key, outlet);
     }
@@ -218,6 +260,7 @@ export function buildExploreInput(raw: RawExploration): ExploreInput {
       links: parseLinks(rawArticle.links),
       titleHistory: parseTitleHistory(rawArticle.title_history),
       sponsored: parseSponsored(rawArticle.sponsored),
+      ...(talkshow ? { talkshow } : {}),
     });
   }
 
@@ -245,6 +288,8 @@ export function buildExploreInput(raw: RawExploration): ExploreInput {
     },
     summary,
     articles,
+    // A talk show is a source like the others (owner 2026-12-01): one the analysis has not read yet
+    // stands where a newspaper that joined later stands
     outlets: Array.from(outlets.values()),
     insight: raw.insight,
     entities: raw.entities,
@@ -253,6 +298,12 @@ export function buildExploreInput(raw: RawExploration): ExploreInput {
     bias,
     availability: raw.availability,
   };
+}
+
+/** The video id of a YouTube link (watch?v=, youtu.be/), or null. */
+export function youtubeId(url: string): string | null {
+  const match = url.match(/(?:youtube\.com\/watch\?(?:[^#]*&)?v=|youtu\.be\/)([\w-]{6,20})/);
+  return match ? match[1] : null;
 }
 
 export interface ResolvedUrl {
@@ -268,16 +319,24 @@ export class ArticleIndex {
   private outletByKey = new Map<string, ExploreOutlet>();
   private outletByDomain = new Map<string, string>();
   private outletByName = new Map<string, string>();
+  /** Talk show parts by video id: the first part, for a link to the video without its start */
+  private byVideo = new Map<string, ExploreArticle>();
 
   constructor(input: ExploreInput) {
     for (const article of input.articles) {
       this.byKey.set(article.urlKey, article);
       this.byId.set(article.id, article);
-      const list = this.byFingerprint.get(article.fingerprint) ?? [];
-      list.push(article);
-      this.byFingerprint.set(article.fingerprint, list);
+      if (article.talkshow) {
+        // Every YouTube link has the same fingerprint ("youtube.com#watch"): by its video instead
+        if (!this.byVideo.has(article.talkshow.videoId)) this.byVideo.set(article.talkshow.videoId, article);
+      } else {
+        const list = this.byFingerprint.get(article.fingerprint) ?? [];
+        list.push(article);
+        this.byFingerprint.set(article.fingerprint, list);
+      }
       const host = urlHost(article.url);
-      if (host && !this.outletByDomain.has(host)) {
+      // Every talk show is on YouTube: its host says nothing about the outlet
+      if (host && !article.talkshow && !this.outletByDomain.has(host)) {
         this.outletByDomain.set(host, article.outletKey);
       }
     }
@@ -306,6 +365,8 @@ export class ArticleIndex {
     if (!url) return { article: null, outletKey: null };
     const exact = this.byKey.get(normalizeUrl(url));
     if (exact) return { article: exact, outletKey: exact.outletKey };
+    const video = this.byVideo.size ? this.byVideo.get(youtubeId(url) ?? "") : undefined;
+    if (video) return { article: video, outletKey: video.outletKey };
     const candidates = this.byFingerprint.get(urlFingerprint(url));
     if (candidates && candidates.length === 1) {
       return { article: candidates[0], outletKey: candidates[0].outletKey };

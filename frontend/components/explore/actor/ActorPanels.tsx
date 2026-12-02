@@ -31,6 +31,11 @@ export function ActorPmDetailsSheet({ kind, id, demo }: { kind: "entity" | "rela
   const panel = useUrlPanel();
   const { data, error, isLoading } = useSWR(["pm-details", kind, id, demo], () => pmDetails(kind, id, { demo }), exploreAuxSwrOptions);
   const certainty = data?.certainty_label ? CERTAINTY_LABELS[data.certainty_label] : null;
+  // What the propaganda model says about it: the context a Wikipedia page found by name must fit
+  const context = {
+    about: [data?.description, data?.type].filter(Boolean).join("\n"),
+    news: (data?.sources ?? []).map((source) => source.title).filter(Boolean).join("\n"),
+  };
   const filters = (data?.filters?.length ? data.filters : data?.filter ? [data.filter] : [])
     .map((filterId) => FILTERS.find((item) => item.id === filterId))
     .filter((item): item is (typeof FILTERS)[number] => Boolean(item));
@@ -87,7 +92,7 @@ export function ActorPmDetailsSheet({ kind, id, demo }: { kind: "entity" | "rela
               </Link>
               <div className="space-y-2">
                 <SubHeading>Achtergrond</SubHeading>
-                <WikipediaBlock key={data.title} name={data.title} />
+                <WikipediaBlock key={data.title} name={data.title} context={context} wikidata={data.wikidata} person={data.type === "persoon"} />
               </div>
             </>
           ) : null}

@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, FileText, MicOff, Pin, Plus, Sparkles, UserSearch } from "lucide-react";
+import { ChevronRight, FileText, MicOff, Pin, Play, Plus, Sparkles, UserSearch } from "lucide-react";
 
 import { useFocusStore } from "@/lib/explore/focus";
 import { findingLabel, findingTitle } from "@/lib/explore/findings";
@@ -8,6 +8,7 @@ import { OWN_KIND_LABELS } from "@/lib/explore/labels";
 import { anchorOutletKey, OWN_KINDS, ownEntryOf, resolveOwnAgainst, resolveOwnAnchor } from "@/lib/explore/own";
 import { initials, type Speaker } from "@/lib/explore/speakers";
 import { truncate } from "@/lib/explore/summary";
+import { clockLabel, TALKSHOW_AI_NOTE, videoMoment } from "@/lib/explore/talkshow";
 
 import { dossierIds, useExplore } from "../ExploreContext";
 import { EntityText, INLINE_TARGET, OutletInline } from "../entity/EntityText";
@@ -200,6 +201,19 @@ export function SpeakerCard({ speakerId, onNavigate, inSheet = false }: { speake
       ) : null}
 
       {speaker.quote ? <p className="text-sm italic leading-relaxed text-ink-800">{speaker.quote}</p> : null}
+      {speaker.atTable ? (
+        <div className="space-y-1.5 text-sm">
+          <a
+            href={videoMoment(speaker.atTable.videoId, speaker.atTable.at)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-[36px] items-center gap-1.5 font-semibold text-accent-blue"
+          >
+            <Play size={14} aria-hidden="true" /> Bekijk het moment ({clockLabel(speaker.atTable.at)})
+          </a>
+          <p className="text-xs text-ink-500">{TALKSHOW_AI_NOTE}</p>
+        </div>
+      ) : null}
       {speaker.found ? (
         <div className="space-y-1.5 rounded-xl bg-teal-50 p-2.5 text-sm text-teal-900">
           <p className="flex flex-wrap items-center gap-1.5">

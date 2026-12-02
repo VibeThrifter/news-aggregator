@@ -21,11 +21,14 @@ from ..db.supabase import SupabaseListener, dispose_supabase_engine
 from ..events.maintenance import get_event_maintenance_service
 from ..repositories.event_repo import EventRepository
 from ..services.article_digest import get_article_digest_service
+from ..services.foreign_feeds import get_foreign_feed_service
+from ..services.talkshows import get_talkshow_service
 from ..services.background_documents import get_background_documents_service
 from ..services.copy_detection import get_copy_detection_service
 from ..services.official_sources import get_official_sources_service
 from ..services.voice_search import get_voice_search_service
 from ..services.bias_requests import get_bias_request_service
+from ..services.source_suggestions import get_source_suggestion_service
 from ..services.bias_service import BiasDetectionService, get_bias_detection_service
 from ..services.exploration_service import get_exploration_service
 from ..services.ingest_service import IngestService
@@ -63,10 +66,16 @@ INTERNATIONAL_ENRICHMENT_TIMEOUT_SECONDS = 900
 BIAS_ANALYSIS_TIMEOUT_SECONDS = 1800
 # Maximum time allowed for one article digest batch (page fetches + one LLM call per article)
 ARTICLE_DIGEST_TIMEOUT_SECONDS = 900
+# Foreign feeds (Story 9.8): a few feeds, a page fetch and a short LLM verdict per new headline
+FOREIGN_FEEDS_TIMEOUT_SECONDS = 600
+# Talk shows (Story 14.46): up to 10 captions with a pause, an LLM split per video and a verdict per topic
+TALKSHOWS_TIMEOUT_SECONDS = 900
 # One AI search for a missing voice takes 15 s to a minute; the service times out each one itself
 VOICE_SEARCH_TIMEOUT_SECONDS = 900
 # One bias request: up to BIAS_REQUEST_ARTICLE_CAP LLM calls, behind the news pipeline
 BIAS_REQUEST_TIMEOUT_SECONDS = 1800
+# Story 14.42: a few sites, each a handful of pages with a 12 s timeout
+SOURCE_SUGGESTIONS_TIMEOUT_SECONDS = 240
 # Maximum time allowed for the propaganda-model sync (Story 11.17)
 PROPAGANDA_SYNC_TIMEOUT_SECONDS = 600
 # Maximum time allowed for one entity research cycle (Epic 12)
@@ -97,6 +106,8 @@ PAUSED_JOB_IDS = (
     "international_enrichment",
     "bias_analysis",
     "article_digest",
+    "foreign_feeds",
+    "talkshows",
     "background_documents",
     "official_sources",
 )
@@ -155,6 +166,10 @@ class NewsAggregatorScheduler:
         self._evidence_research_last_run: dict | None = None
         # "Wat schreef …?": outcome of the last foreign article digest batch
         self._article_digest_last_run: dict | None = None
+        # Story 9.8: the last run of the foreign feeds that judged or linked something
+        self._foreign_feeds_last_run: dict | None = None
+        # Story 14.46: the last talk show run that read, linked or failed something
+        self._talkshows_last_run: dict | None = None
         self._voice_search_last_run: dict | None = None
         # Story 14.27: the last comparison that changed something (the job runs every minute)
         self._copy_detection_last_run: dict | None = None
@@ -170,6 +185,8 @@ class NewsAggregatorScheduler:
         )
         # Story 10.7: bias analyses requested in the app (same way as the voice search)
         self._bias_request_last_run: dict | None = None
+        # Story 14.42: the last check of sites readers asked for that checked something
+        self._source_suggestions_last_run: dict | None = None
         self._bias_listener: SupabaseListener | None = (
             SupabaseListener("bias_request", self.settings.bias_request_fallback_seconds)
             if self.settings.supabase_database_url
@@ -314,6 +331,45 @@ class NewsAggregatorScheduler:
         else:
             logger.info("Article digest job disabled (set ARTICLE_DIGEST_ENABLED=true to enable)")
 
+        # Foreign outlets through their feed (Story 9.8): linked to the Dutch news items
+        if self.settings.foreign_feeds_enabled:
+            self.scheduler.add_job(
+                func=self._foreign_feeds_job,
+                trigger=IntervalTrigger(minutes=self.settings.foreign_feeds_interval_minutes),
+                id="foreign_feeds",
+                name="Foreign Feeds",
+                replace_existing=True,
+                max_instances=1,
+                coalesce=True,
+            )
+            logger.info(
+                "Foreign feeds job enabled",
+                interval_minutes=self.settings.foreign_feeds_interval_minutes,
+                max_asks=self.settings.foreign_feeds_max_asks,
+            )
+        else:
+            logger.info("Foreign feeds job disabled (set FOREIGN_FEEDS_ENABLED=true to enable)")
+
+        # Aan tafel (Story 14.46): talk shows on YouTube, per topic with the news item it is about
+        if self.settings.talkshows_enabled:
+            self.scheduler.add_job(
+                func=self._talkshows_job,
+                trigger=IntervalTrigger(minutes=self.settings.talkshows_interval_minutes),
+                id="talkshows",
+                name="Talkshows",
+                replace_existing=True,
+                max_instances=1,
+                coalesce=True,
+            )
+            logger.info(
+                "Talk show job enabled",
+                interval_minutes=self.settings.talkshows_interval_minutes,
+                max_transcripts=self.settings.talkshows_max_transcripts,
+                max_asks=self.settings.talkshows_max_asks,
+            )
+        else:
+            logger.info("Talk show job disabled (set TALKSHOWS_ENABLED=true to enable)")
+
         # Zelfde tekst (Story 14.27) - articles of a news item that are the same text
         if self.settings.copy_detection_enabled:
             self.scheduler.add_job(
@@ -410,6 +466,28 @@ class NewsAggregatorScheduler:
             )
         else:
             logger.info("Bias request job disabled (set BIAS_REQUEST_ENABLED=true to enable)")
+
+        # Bron voorstellen (Story 14.42) - what is there on the sites readers asked for. No AI and
+        # no news: it goes on while the news is paused
+        if self.settings.source_suggestions_enabled:
+            self.scheduler.add_job(
+                func=self._source_suggestions_job,
+                trigger=IntervalTrigger(minutes=self.settings.source_suggestions_interval_minutes),
+                id="source_suggestions",
+                name="Source Suggestions",
+                replace_existing=True,
+                max_instances=1,
+                coalesce=True,
+            )
+            logger.info(
+                "Source suggestions job enabled",
+                interval_minutes=self.settings.source_suggestions_interval_minutes,
+                batch_size=self.settings.source_suggestions_batch_size,
+            )
+        else:
+            logger.info(
+                "Source suggestions job disabled (set SOURCE_SUGGESTIONS_ENABLED=true to enable)"
+            )
 
         # Story INFRA-2: a daily backup of the local working database (it holds what Supabase does not)
         if self.settings.supabase_database_url and self.settings.local_backup_enabled:
@@ -784,6 +862,65 @@ class NewsAggregatorScheduler:
         run["finished_at"] = datetime.now(timezone.utc).isoformat()
         self._article_digest_last_run = run
 
+    async def _foreign_feeds_job(self) -> None:
+        """Read the foreign outlets' feeds and link what is the same news (Story 9.8). Never raises."""
+
+        correlation_id = str(uuid.uuid4())
+        run: dict = {"started_at": datetime.now(timezone.utc).isoformat(), "success": False}
+        try:
+            stats = await asyncio.wait_for(
+                get_foreign_feed_service().run_cycle(correlation_id=correlation_id),
+                timeout=FOREIGN_FEEDS_TIMEOUT_SECONDS,
+            )
+            run.update(success=True, result=stats)
+        except asyncio.TimeoutError:
+            run["error"] = f"timed out after {FOREIGN_FEEDS_TIMEOUT_SECONDS} seconds"
+            logger.error("Foreign feeds job timed out", timeout_seconds=FOREIGN_FEEDS_TIMEOUT_SECONDS)
+        except Exception as exc:
+            run["error"] = str(exc)[:500] or type(exc).__name__
+            logger.error("Foreign feeds job failed", error=run["error"])
+        run["finished_at"] = datetime.now(timezone.utc).isoformat()
+        result = run.get("result") or {}
+        # Keep the last run that asked, linked or failed (most runs find nothing new)
+        if (
+            run.get("error")
+            or result.get("errors")
+            or result.get("same_news")
+            or result.get("other_news")
+            or self._foreign_feeds_last_run is None
+        ):
+            self._foreign_feeds_last_run = run
+
+    async def _talkshows_job(self) -> None:
+        """Read the talk shows' new videos and put each topic with its news item (Story 14.46).
+        Never raises."""
+
+        correlation_id = str(uuid.uuid4())
+        run: dict = {"started_at": datetime.now(timezone.utc).isoformat(), "success": False}
+        try:
+            stats = await asyncio.wait_for(
+                get_talkshow_service().run_cycle(correlation_id=correlation_id),
+                timeout=TALKSHOWS_TIMEOUT_SECONDS,
+            )
+            run.update(success=True, result=stats)
+        except asyncio.TimeoutError:
+            run["error"] = f"timed out after {TALKSHOWS_TIMEOUT_SECONDS} seconds"
+            logger.error("Talk show job timed out", timeout_seconds=TALKSHOWS_TIMEOUT_SECONDS)
+        except Exception as exc:
+            run["error"] = str(exc)[:500] or type(exc).__name__
+            logger.error("Talk show job failed", error=run["error"])
+        run["finished_at"] = datetime.now(timezone.utc).isoformat()
+        result = run.get("result") or {}
+        # Keep the last run that read a video, was blocked or failed (most runs find nothing new)
+        if (
+            run.get("error")
+            or result.get("errors")
+            or result.get("split")
+            or result.get("blocked")
+            or self._talkshows_last_run is None
+        ):
+            self._talkshows_last_run = run
+
     async def _copy_detection_job(self) -> None:
         """Group the articles of the news items that changed that are the same text (Story 14.27).
         Never raises."""
@@ -939,6 +1076,36 @@ class NewsAggregatorScheduler:
             or self._bias_request_last_run is None
         ):
             self._bias_request_last_run = run
+
+    async def _source_suggestions_job(self) -> None:
+        """Check the sites readers asked for (Story 14.42). Never raises."""
+
+        job_logger = logger.bind(correlation_id=str(uuid.uuid4()), job="source_suggestions")
+        run: dict = {"started_at": datetime.now(timezone.utc).isoformat(), "success": False}
+        try:
+            stats = await asyncio.wait_for(
+                get_source_suggestion_service().run_pending(
+                    limit=self.settings.source_suggestions_batch_size
+                ),
+                timeout=SOURCE_SUGGESTIONS_TIMEOUT_SECONDS,
+            )
+            run.update(success=True, result=stats)
+            if stats.get("checked"):
+                job_logger.info("Source suggestions job completed", **stats)
+        except asyncio.TimeoutError:
+            run["error"] = f"timed out after {SOURCE_SUGGESTIONS_TIMEOUT_SECONDS} seconds"
+            job_logger.error("Source suggestions job timed out")
+        except Exception as exc:
+            run["error"] = str(exc) or type(exc).__name__
+            job_logger.error("Source suggestions job failed", error=run["error"])
+        run["finished_at"] = datetime.now(timezone.utc).isoformat()
+        # Keep the last run that did something (most runs find nothing to check)
+        if (
+            run.get("error")
+            or (run.get("result") or {}).get("checked")
+            or self._source_suggestions_last_run is None
+        ):
+            self._source_suggestions_last_run = run
 
     async def _publish_job(self) -> None:
         """Send what changed in the local database to Supabase (Story INFRA-2). Never raises."""
@@ -1287,8 +1454,11 @@ class NewsAggregatorScheduler:
                 "entity_research_last_run": self._entity_research_last_run,
                 "evidence_research_last_run": self._evidence_research_last_run,
                 "article_digest_last_run": self._article_digest_last_run,
+                "foreign_feeds_last_run": self._foreign_feeds_last_run,
+                "talkshows_last_run": self._talkshows_last_run,
                 "voice_search_last_run": self._voice_search_last_run,
                 "bias_request_last_run": self._bias_request_last_run,
+                "source_suggestions_last_run": self._source_suggestions_last_run,
                 "copy_detection_last_run": self._copy_detection_last_run,
                 "background_documents_last_run": self._background_documents_last_run,
             "official_sources_last_run": self._official_sources_last_run,
@@ -1317,8 +1487,11 @@ class NewsAggregatorScheduler:
             "entity_research_last_run": self._entity_research_last_run,
             "evidence_research_last_run": self._evidence_research_last_run,
             "article_digest_last_run": self._article_digest_last_run,
+            "foreign_feeds_last_run": self._foreign_feeds_last_run,
+            "talkshows_last_run": self._talkshows_last_run,
             "voice_search_last_run": self._voice_search_last_run,
             "bias_request_last_run": self._bias_request_last_run,
+            "source_suggestions_last_run": self._source_suggestions_last_run,
             "copy_detection_last_run": self._copy_detection_last_run,
             "background_documents_last_run": self._background_documents_last_run,
             "official_sources_last_run": self._official_sources_last_run,

@@ -116,7 +116,7 @@ export function OutletCard({ outletKey, onNavigate }: { outletKey: string; onNav
               <Tag tone={ownership === "state" ? "red" : ownership === "public" ? "blue" : "neutral"}>{OWNERSHIP_TYPE_LABELS[ownership]}</Tag>
             ) : null}
             <Tag>
-              {outlet.articleIds.length} {outlet.articleIds.length === 1 ? "artikel" : "artikelen"}
+              {outlet.articleIds.length} {outlet.talkshow ? (outlet.articleIds.length === 1 ? "fragment" : "fragmenten") : outlet.articleIds.length === 1 ? "artikel" : "artikelen"}
             </Tag>
           </div>
         </div>
@@ -130,12 +130,12 @@ export function OutletCard({ outletKey, onNavigate }: { outletKey: string; onNav
           className="flex min-h-[44px] items-center gap-2 rounded-xl bg-ink-900 px-3.5 text-sm font-semibold text-white hover:bg-ink-800"
         >
           <ExternalLink size={16} aria-hidden="true" />
-          {articles.length > 1 ? "Naar het eerste artikel" : "Naar het artikel"}
+          {outlet.talkshow ? "Naar de video" : articles.length > 1 ? "Naar het eerste artikel" : "Naar het artikel"}
           <span className="ml-auto truncate font-normal text-white/70">{original.host}</span>
         </a>
       ) : null}
 
-      {!outlet.isInternational ? <OutletPosition outlet={outlet} /> : null}
+      {!outlet.isInternational && !outlet.talkshow ? <OutletPosition outlet={outlet} /> : null}
 
       {perspective && perspective.body.type === "perspective" ? (
         <p className="text-sm text-ink-600">
@@ -149,7 +149,8 @@ export function OutletCard({ outletKey, onNavigate }: { outletKey: string; onNav
 
       {sentences.length || articles.length ? (
         <div className="space-y-1">
-          <SubHeading>Wat schreef {outlet.name}?</SubHeading>
+          {/* A talk show writes nothing: what was said at its table */}
+          <SubHeading>{outlet.talkshow ? `Wat werd gezegd bij ${outlet.name}?` : `Wat schreef ${outlet.name}?`}</SubHeading>
           {sentences.length ? (
             <ul className="space-y-1.5 pb-1 text-sm text-ink-800">
               {(allSentences ? sentences : sentences.slice(0, 1)).map((parts, i) => (
@@ -174,7 +175,25 @@ export function OutletCard({ outletKey, onNavigate }: { outletKey: string; onNav
           ) : null}
           <ul className="divide-y divide-paper-200">
             {(allArticles ? articles : articles.slice(0, 3)).map((article) =>
-              article.digest ? (
+              article.talkshow ? (
+                // A talk show part: tap for the piece and its statements, each with its moment in the video
+                <li key={article.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onNavigate?.();
+                      panel.open(`artikel:${article.id}`);
+                    }}
+                    className="flex min-h-[44px] w-full items-start gap-2 py-2 text-left"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-medium text-ink-900">{article.title}</span>
+                      <span className="mt-0.5 block text-xs text-ink-500">{articleDate(article.publishedAt)}</span>
+                    </span>
+                    <ChevronRight size={16} className="mt-0.5 shrink-0 text-ink-400" aria-hidden="true" />
+                  </button>
+                </li>
+              ) : article.digest ? (
                 // A foreign article: what it reports in Dutch; tap for the article panel (headline, link)
                 <li key={article.id}>
                   <button
@@ -204,7 +223,7 @@ export function OutletCard({ outletKey, onNavigate }: { outletKey: string; onNav
           </ul>
           {articles.length > 3 && !allArticles ? (
             <button type="button" onClick={() => setAllArticles(true)} className="min-h-[40px] text-sm font-semibold text-accent-blue">
-              Alle {articles.length} artikelen
+              Alle {articles.length} {outlet.talkshow ? "fragmenten" : "artikelen"}
             </button>
           ) : null}
         </div>
