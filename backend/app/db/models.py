@@ -414,6 +414,43 @@ class EventPlace(Base):
     )
 
 
+class EventCoverage(Base):
+    """What the article texts of a news item show, without AI (Story 14.49, migration 030).
+
+    One row per news item (``services/event_coverage.py``): who speaks at which outlet, the
+    numbers per outlet, the form of every article and the main sources that do not bring it.
+    No article text. Published.
+    """
+
+    __tablename__ = "event_coverage"
+
+    event_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("events.id", ondelete="CASCADE", name="fk_event_coverage_event"),
+        primary_key=True,
+    )
+    voices: Mapped[list[Dict[str, Any]]] = mapped_column(JSONBType, nullable=False, default=list)
+    details: Mapped[list[Dict[str, Any]]] = mapped_column(JSONBType, nullable=False, default=list)
+    articles: Mapped[Dict[str, Any]] = mapped_column(JSONBType, nullable=False, default=dict)
+    silent: Mapped[Dict[str, Any] | None] = mapped_column(JSONBType, nullable=True)
+    computed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+
+
+class OutletPattern(Base):
+    """What the news items of the last ``days`` days add up to per outlet (Story 14.49). Published."""
+
+    __tablename__ = "outlet_patterns"
+
+    outlet: Mapped[str] = mapped_column(String(255), primary_key=True)
+    days: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
+    data: Mapped[Dict[str, Any]] = mapped_column(JSONBType, nullable=False, default=dict)
+    computed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+
+
 class EventRelation(Base):
     """Precomputed related events with reasons (Epic 11, Story 11.8).
 

@@ -8,6 +8,7 @@ import { ownEntryOf, sourceOutletKey } from "@/lib/explore/own";
 import type { Speaker } from "@/lib/explore/speakers";
 import { truncate } from "@/lib/explore/summary";
 import { slugify } from "@/lib/explore/normalize";
+import { verbWord, voiceRows } from "@/lib/explore/texts";
 
 import { useExplore } from "../ExploreContext";
 import { OutletInline } from "../entity/EntityText";
@@ -182,24 +183,58 @@ function Dot({ speaking }: { speaking: boolean }) {
   );
 }
 
-/** Speakers × outlets: ● gets the word, ○ only mentioned (by name, in the articles). */
-function VoicesMatrix() {
+interface MatrixRow {
+  key: string;
+  name: string;
+  kind: Speaker["kind"];
+  /** outlet key -> true: speaks, false: only named */
+  cells: Map<string, boolean>;
+  /** outlet key -> "eist", "zegt" (the word the outlet brings the statement with) */
+  verbs: Map<string, string>;
+}
+
+/**
+ * Speakers × outlets: ● gets the word, ○ only named. Read from the article texts without AI when
+ * the backend has done so (Story 14.49: every article, the same voice under one name); else from
+ * the speakers of the analysis and the name counts.
+ */
+function useMatrixRows(): MatrixRow[] {
   const { exploration } = useExplore();
   const { input, speakers } = exploration;
-  const outlets = input.outlets.filter((outlet) => !outlet.isInternational);
-  const rows = new Map<string, { name: string; kind: Speaker["kind"]; speaking: Set<string>; entityKey: string | null }>();
+  const read = voiceRows(input);
+  if (read.length) {
+    return read.map((row) => ({
+      key: row.key,
+      name: row.name,
+      kind: row.kind,
+      cells: new Map(Array.from(row.cells, ([key, cell]) => [key, cell.speaks])),
+      verbs: new Map(Array.from(row.cells).flatMap(([key, cell]) => (cell.speaks && cell.verb ? [[key, verbWord(cell.verb)] as [string, string]] : []))),
+    }));
+  }
+  const rows = new Map<string, MatrixRow & { entityKey: string | null }>();
   for (const speaker of speakers.speakers) {
-    const row = rows.get(speaker.slug) ?? { name: speaker.name, kind: speaker.kind, speaking: new Set<string>(), entityKey: speaker.entityKey };
-    row.speaking.add(speaker.outletKey);
+    const row = rows.get(speaker.slug) ?? { key: speaker.slug, name: speaker.name, kind: speaker.kind, cells: new Map(), verbs: new Map(), entityKey: speaker.entityKey };
+    row.cells.set(speaker.outletKey, true);
     rows.set(speaker.slug, row);
   }
-  const mentions = (entityKey: string | null, outletName: string) => {
-    if (!entityKey) return false;
-    const entity = input.entities.find((item) => item.entity_key === entityKey);
-    if (!entity) return false;
-    return Object.entries(entity.outlet_counts ?? {}).some(([name, count]) => count > 0 && slugify(name) === slugify(outletName));
-  };
-  const sorted = Array.from(rows.values()).sort((a, b) => b.speaking.size - a.speaking.size || a.name.localeCompare(b.name, "nl"));
+  for (const row of rows.values()) {
+    const entity = row.entityKey ? input.entities.find((item) => item.entity_key === row.entityKey) : undefined;
+    if (!entity) continue;
+    for (const outlet of input.outlets) {
+      if (row.cells.has(outlet.key)) continue;
+      const named = Object.entries(entity.outlet_counts ?? {}).some(([name, count]) => count > 0 && slugify(name) === slugify(outlet.name));
+      if (named) row.cells.set(outlet.key, false);
+    }
+  }
+  const speaking = (row: MatrixRow) => Array.from(row.cells.values()).filter(Boolean).length;
+  return Array.from(rows.values()).sort((a, b) => speaking(b) - speaking(a) || a.name.localeCompare(b.name, "nl"));
+}
+
+function VoicesMatrix() {
+  const { exploration } = useExplore();
+  const [all, setAll] = useState(false);
+  const outlets = exploration.input.outlets.filter((outlet) => !outlet.isInternational);
+  const sorted = useMatrixRows();
   if (sorted.length === 0) return null;
   return (
     <section className={`${CARD} pb-1 pt-3`} aria-labelledby="voices-matrix-title">
@@ -232,8 +267,8 @@ function VoicesMatrix() {
             </tr>
           </thead>
           <tbody>
-            {sorted.slice(0, 14).map((row) => (
-              <tr key={row.name} className="border-t border-paper-200">
+            {(all ? sorted : sorted.slice(0, 14)).map((row) => (
+              <tr key={row.key} className="border-t border-paper-200">
                 <th scope="row" className="py-2 pr-2 text-left font-normal">
                   <span className="flex items-center gap-2">
                     <Avatar speaker={row} size={22} />
@@ -241,11 +276,16 @@ function VoicesMatrix() {
                   </span>
                 </th>
                 {outlets.map((outlet) => {
-                  const speaking = row.speaking.has(outlet.key);
-                  const mentioned = !speaking && mentions(row.entityKey, outlet.name);
+                  const cell = row.cells.get(outlet.key);
+                  const verb = row.verbs.get(outlet.key);
                   return (
-                    <td key={outlet.key} className="px-0.5 text-center" aria-label={speaking ? "aan het woord" : mentioned ? "genoemd" : "niet"}>
-                      {speaking || mentioned ? <Dot speaking={speaking} /> : null}
+                    <td
+                      key={outlet.key}
+                      className="px-0.5 text-center"
+                      title={cell ? `${outlet.name}: ${verb ?? "aan het woord"}` : cell === false ? `${outlet.name}: alleen genoemd` : undefined}
+                      aria-label={cell ? "aan het woord" : cell === false ? "genoemd" : "niet"}
+                    >
+                      {cell !== undefined ? <Dot speaking={cell} /> : null}
                     </td>
                   );
                 })}
@@ -254,6 +294,11 @@ function VoicesMatrix() {
           </tbody>
         </table>
       </div>
+      {sorted.length > 14 && !all ? (
+        <button type="button" onClick={() => setAll(true)} className="min-h-[40px] text-sm font-semibold text-accent-blue">
+          Nog {sorted.length - 14}
+        </button>
+      ) : null}
     </section>
   );
 }

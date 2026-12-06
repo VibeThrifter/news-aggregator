@@ -277,3 +277,85 @@ async def test_a_column_supabase_does_not_have_yet_is_left_out_until_it_has() ->
             {"alias": "a", "note": "n"},
             {"alias": "b", "note": None},
         ]
+
+
+WINDOW_SCHEMA = """
+CREATE TABLE events (
+    id SERIAL PRIMARY KEY,
+    title TEXT NOT NULL,
+    first_seen_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    archived_at TIMESTAMPTZ
+);
+CREATE TABLE event_articles (
+    id SERIAL PRIMARY KEY,
+    event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    article_id INTEGER NOT NULL
+);
+CREATE TABLE pins (event_id INTEGER);
+"""
+
+
+def _window_tables() -> tuple[PublishedTable, ...]:
+    from backend.app.services.publish_service import _shown
+
+    return (
+        PublishedTable("events", window=_shown("t.id")),
+        PublishedTable("event_articles", window=_shown("t.event_id")),
+    )
+
+
+async def test_old_news_leaves_supabase_and_comes_back_when_the_window_widens() -> None:
+    async with two_databases(WINDOW_SCHEMA) as dbs:
+        await execute(
+            dbs.local_url,
+            """
+            INSERT INTO events (id, title, first_seen_at, archived_at) VALUES
+                (1, 'Nieuw', now() - interval '2 days', now()),
+                (2, 'Oud', now() - interval '90 days', now() - interval '80 days'),
+                (3, 'Oud maar actief', now() - interval '90 days', NULL),
+                (4, 'Oud met lezersvraag', now() - interval '90 days', now() - interval '80 days');
+            INSERT INTO event_articles (event_id, article_id) VALUES (1, 10), (2, 20), (4, 40);
+            """,
+        )
+        await execute(dbs.remote_url, "INSERT INTO pins VALUES (4)")
+        service = PublishService(
+            local_sessions=dbs.local,
+            remote_sessions=dbs.remote,
+            tables=_window_tables(),
+            batch_rows=2,
+            window_days=45,
+            pinned_sql="SELECT event_id FROM pins",
+        )
+        assert await service.ensure_local_schema() == []
+
+        await service.publish_once()
+
+        assert await remote_rows(dbs, "SELECT id FROM events ORDER BY id") == [
+            {"id": 1},
+            {"id": 3},
+            {"id": 4},
+        ]
+        assert await remote_rows(dbs, "SELECT article_id FROM event_articles ORDER BY 1") == [
+            {"article_id": 10},
+            {"article_id": 40},
+        ]
+
+        # Item 1 grows old: the hourly sweep removes it, the local row stays
+        await execute(
+            dbs.local_url,
+            "UPDATE events SET first_seen_at = now() - interval '60 days' WHERE id = 1",
+        )
+        service._window_swept_at = None
+        await service.publish_once()
+        assert {r["id"] for r in await remote_rows(dbs, "SELECT id FROM events")} == {3, 4}
+        assert await remote_rows(dbs, "SELECT article_id FROM event_articles") == [
+            {"article_id": 40}
+        ]
+
+        # A wider window brings everything back
+        service.window_days = 365
+        service._window_swept_at = None
+        await service.publish_once()
+        await service.publish_once()
+        assert len(await remote_rows(dbs, "SELECT id FROM events")) == 4
+        assert len(await remote_rows(dbs, "SELECT id FROM event_articles")) == 3

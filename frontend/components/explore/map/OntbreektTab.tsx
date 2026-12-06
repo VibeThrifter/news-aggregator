@@ -7,7 +7,10 @@ import { ownEntryOf } from "@/lib/explore/own";
 import type { Finding } from "@/lib/explore/types";
 
 import { EntityText } from "../entity/EntityText";
-import { SubHeading } from "../ui/primitives";
+import { numberLines, outletByName, type CoverageDetail } from "@/lib/explore/texts";
+
+import { useExplore } from "../ExploreContext";
+import { Favicon, SubHeading } from "../ui/primitives";
 import { FindingActions, FindingRow } from "./FindingRow";
 import { useFocusRing } from "./Markers";
 
@@ -23,13 +26,50 @@ export function OntbreektTab({ rows }: { rows: Finding[] }) {
   const voices = rows.filter((finding) => (finding.body.type === "gap" && !isContextGap(finding.body.gap)) || ownEntryOf(finding)?.kind === "gap");
   const context = rows.filter((finding) => finding.body.type === "gap" && isContextGap(finding.body.gap));
   const science = rows.find((finding) => finding.body.type === "science");
-  if (voices.length === 0 && context.length === 0 && !science) return null;
+  const { exploration } = useExplore();
+  const numbers = numberLines(exploration.input);
+  if (voices.length === 0 && context.length === 0 && !science && numbers.length === 0) return null;
   return (
     <div className="space-y-3">
       <Group title="Wie komt niet aan het woord?" findings={voices} />
       <Group title="Welke context ontbreekt?" findings={context} />
       {science ? <DebateCard finding={science} /> : null}
+      <NumbersCard lines={numbers} />
     </div>
+  );
+}
+
+/** Numbers some outlets give and others, with a full text, do not (read from the texts, no AI). */
+function NumbersCard({ lines }: { lines: CoverageDetail[] }) {
+  const id = useId();
+  const { exploration } = useExplore();
+  if (lines.length === 0) return null;
+  const icons = (names: string[]) =>
+    names.map((name) => {
+      const outlet = outletByName(exploration.input.outlets, name);
+      return <Favicon key={name} name={name} domain={outlet?.domain ?? null} size={16} />;
+    });
+  return (
+    <section className={CARD} aria-labelledby={id}>
+      <SubHeading className="py-3">
+        <span id={id}>Welk cijfer noemt wie?</span>
+      </SubHeading>
+      <ul className="divide-y divide-paper-200 border-t border-paper-200">
+        {lines.map((line) => (
+          <li key={line.label} className="space-y-1.5 py-2.5 text-sm">
+            <p className="font-semibold text-ink-900">{line.label}</p>
+            <p className="flex flex-wrap items-center gap-1.5 text-xs text-ink-600" title={line.outlets.join(", ")}>
+              <span className="w-10 shrink-0">wel</span>
+              {icons(line.outlets)}
+            </p>
+            <p className="flex flex-wrap items-center gap-1.5 text-xs text-ink-600" title={line.without.join(", ")}>
+              <span className="w-10 shrink-0">niet</span>
+              {icons(line.without)}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

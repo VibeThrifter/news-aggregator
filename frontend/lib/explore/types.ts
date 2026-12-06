@@ -239,6 +239,8 @@ export interface ExploreInput {
   relations: EventRelation[];
   /** Government and party documents about this news (Bron, Story 14.29) */
   documents?: EventDocument[];
+  /** What the texts show without AI: who speaks where, numbers, form (Story 14.49) */
+  coverage?: import("./texts").EventCoverage | null;
   /** Latest bias analysis per article id */
   bias: Record<number, ArticleBiasAnalysis>;
   availability: ExploreAvailability;

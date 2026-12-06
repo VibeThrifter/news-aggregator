@@ -13,6 +13,13 @@ unique key of a removed one), then inserts and updates (parents before children)
   never overwritten; the research jobs pull them into the local row.
 - Tables the website writes itself (voice searches, access codes, shared entries) are not
   published: the backend reads and writes them in Supabase (``db/supabase.py``).
+- ``window``: the news tables only hold what is recent (``PUBLISH_WINDOW_DAYS``, owner 2026-12-06:
+  Supabase was at 477 of its 500 MB and the news of the build phase need not stay on the site).
+  A row of news outside the window is not published and is removed from Supabase; the local
+  database keeps everything. An item stays while it is active, while it was first seen within the
+  window, or while a reader wrote something for it in Supabase (a search, a shared entry, a bias
+  request: those rows would go with it). Every hour the publisher queues what left or entered the
+  window (``_sweep_window``).
 """
 
 from __future__ import annotations
@@ -24,7 +31,7 @@ import time
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from sqlalchemy import text
@@ -44,6 +51,45 @@ class PublishedTable:
     key: tuple[str, ...] = ("id",)
     skip: frozenset[str] = frozenset()
     website: frozenset[str] = frozenset()
+    # SQL on alias ``t`` that holds while the row belongs to news the website still shows
+    # (binds :window_since and :window_pinned); empty = always published
+    window: str = ""
+
+
+def _shown(event_id: str) -> str:
+    """SQL: the news item ``event_id`` is within the window of the website."""
+
+    return (
+        "EXISTS (SELECT 1 FROM public.events w WHERE w.id = "  # noqa: S608 - column names only
+        + event_id
+        + " AND (w.archived_at IS NULL"
+        " OR w.first_seen_at >= CAST(:window_since AS timestamptz)"
+        " OR w.id = ANY(CAST(:window_pinned AS integer[]))))"
+    )
+
+
+def _article_shown(article_id: str) -> str:
+    """SQL: the article is in a news item within the window, or recent and in none yet (it waits
+    for its news item: published at once, so the link that follows finds it in Supabase)."""
+
+    return (
+        "(EXISTS (SELECT 1 FROM public.event_articles wa WHERE wa.article_id = "  # noqa: S608
+        + article_id
+        + " AND "
+        + _shown("wa.event_id")
+        + ") OR (NOT EXISTS (SELECT 1 FROM public.event_articles wn WHERE wn.article_id = "
+        + article_id
+        + ") AND EXISTS (SELECT 1 FROM public.articles wr WHERE wr.id = "
+        + article_id
+        + " AND wr.fetched_at >= CAST(:window_since AS timestamptz))))"
+    )
+
+
+# Website rows in Supabase that hang on a news item (ON DELETE CASCADE): their items stay
+PINNED_EVENTS_SQL = (
+    "SELECT event_id FROM voice_searches UNION SELECT event_id FROM shared_entries "
+    "UNION SELECT event_id FROM bias_requests"
+)
 
 
 # Parents before children (foreign keys in Supabase; PostgREST embeds through them).
@@ -63,20 +109,35 @@ PUBLISHED_TABLES: tuple[PublishedTable, ...] = (
                 "extracted_locations",
             }
         ),
+        window=_article_shown("t.id"),
     ),
     PublishedTable(
         "events",
         skip=frozenset(
             {"description", "centroid_embedding", "centroid_tfidf", "centroid_entities"}
         ),
+        window=_shown("t.id"),
     ),
-    PublishedTable("event_articles"),
-    PublishedTable("llm_insights", skip=frozenset({"raw_response", "prompt_metadata"})),
-    PublishedTable("article_bias_analyses", skip=frozenset({"raw_response"})),
-    PublishedTable("event_entities"),
-    PublishedTable("event_relations"),
-    PublishedTable("event_documents"),
-    PublishedTable("event_places", key=("event_id", "place_key")),
+    PublishedTable("event_articles", window=_shown("t.event_id")),
+    PublishedTable(
+        "llm_insights",
+        skip=frozenset({"raw_response", "prompt_metadata"}),
+        window=_shown("t.event_id"),
+    ),
+    PublishedTable(
+        "article_bias_analyses",
+        skip=frozenset({"raw_response"}),
+        window=_article_shown("t.article_id"),
+    ),
+    PublishedTable("event_entities", window=_shown("t.event_id")),
+    PublishedTable(
+        "event_relations",
+        window=_shown("t.event_id") + " AND " + _shown("t.related_event_id"),
+    ),
+    PublishedTable("event_documents", window=_shown("t.event_id")),
+    PublishedTable("event_places", key=("event_id", "place_key"), window=_shown("t.event_id")),
+    PublishedTable("event_coverage", key=("event_id",), window=_shown("t.event_id")),
+    PublishedTable("outlet_patterns", key=("outlet",)),
     PublishedTable("pm_entities"),
     PublishedTable("pm_relations"),
     PublishedTable("pm_sources"),
@@ -114,6 +175,8 @@ WHOLE_TABLE = {"*": True}
 KEY_CHUNK = 5000
 # Noted changes taken per run (the rest waits for the next run)
 QUEUE_TAKE = 50000
+# How often the rows that left or entered the window are queued
+WINDOW_SWEEP_SECONDS = 3600
 
 LOCAL_SCHEMA = (
     """
@@ -261,11 +324,19 @@ class PublishService:
         remote_sessions: async_sessionmaker[AsyncSession] | None = None,
         tables: Sequence[PublishedTable] = PUBLISHED_TABLES,
         batch_rows: int | None = None,
+        window_days: int | None = None,
+        pinned_sql: str = PINNED_EVENTS_SQL,
     ) -> None:
         self._local_sessions = local_sessions
         self._remote_sessions = remote_sessions
         self.tables = tuple(tables)
-        self.batch_rows = batch_rows or get_settings().publish_batch_rows
+        settings = get_settings()
+        self.batch_rows = batch_rows or settings.publish_batch_rows
+        self.window_days = settings.publish_window_days if window_days is None else window_days
+        self._pinned_sql = pinned_sql
+        # The window's binds once the pinned items were read from Supabase; None = not applied
+        self._window: dict[str, Any] | None = None
+        self._window_swept_at: float | None = None
         self._lock = asyncio.Lock()
         self._remote_columns: dict[str, dict[str, str]] = {}
         self._remote_columns_at = 0.0
@@ -435,6 +506,7 @@ class PublishService:
                 "deleted": {},
                 "unchanged": 0,
             }
+            await self._sweep_window(run)
             async with self._local()() as local:
                 taken = (
                     await local.execute(
@@ -516,6 +588,80 @@ class PublishService:
                 )
             return run
 
+    async def _sweep_window(self, run: dict[str, Any]) -> None:
+        """Every hour: read the pinned items and queue the rows that left or entered the window.
+
+        No row changes when news grows old, so nothing else would note it. Without the pinned
+        items (Supabase did not answer) the window is not applied: a removal could take a
+        reader's rows with it.
+        """
+
+        if self.window_days <= 0 or not any(table.window for table in self.tables):
+            self._window = None
+            return
+        now = time.monotonic()
+        if self._window_swept_at is not None and now - self._window_swept_at < WINDOW_SWEEP_SECONDS:
+            return
+        self._window_swept_at = now
+        try:
+            async with self._remote()() as remote:
+                pinned = sorted(
+                    {
+                        int(event_id)
+                        for event_id in (await remote.execute(text(self._pinned_sql))).scalars()
+                        if event_id is not None
+                    }
+                )
+        except Exception as exc:
+            self._window = None
+            logger.error("publish_window_pinned_failed", error=str(exc)[:300])
+            return
+        since = datetime.now(timezone.utc) - timedelta(days=self.window_days)
+        self._window = {"window_since": since, "window_pinned": pinned}
+        left: dict[str, int] = {}
+        entered: dict[str, int] = {}
+        async with self._local()() as local:
+            for table in self.tables:
+                if not table.window:
+                    continue
+                key = _key_object(table, "t")
+                gone = await local.execute(
+                    text(
+                        f"""
+                        INSERT INTO publish_queue (table_name, pk)
+                        SELECT :t, s.pk FROM publish_state s
+                        WHERE s.table_name = :t AND NOT EXISTS (
+                            SELECT 1 FROM public.{_ident(table.name)} t
+                            WHERE {key} = s.pk AND ({table.window})
+                        )
+                        """  # noqa: S608 - names and conditions from PUBLISHED_TABLES
+                    ),
+                    {"t": table.name, **self._window},
+                )
+                came = await local.execute(
+                    text(
+                        f"""
+                        INSERT INTO publish_queue (table_name, pk)
+                        SELECT :t, w.pk FROM (
+                            SELECT {key} AS pk FROM public.{_ident(table.name)} t
+                            WHERE {table.window}
+                        ) w
+                        WHERE NOT EXISTS (
+                            SELECT 1 FROM publish_state s WHERE s.table_name = :t AND s.pk = w.pk
+                        )
+                        """  # noqa: S608 - names and conditions from PUBLISHED_TABLES
+                    ),
+                    {"t": table.name, **self._window},
+                )
+                if gone.rowcount:
+                    left[table.name] = int(gone.rowcount)
+                if came.rowcount:
+                    entered[table.name] = int(came.rowcount)
+            await local.commit()
+        run["window"] = {"days": self.window_days, "left": left, "entered": entered}
+        if left or entered:
+            logger.info("publish_window_swept", days=self.window_days, left=left, entered=entered)
+
     async def _all_keys(self, local: AsyncSession, table: PublishedTable) -> set[str]:
         """Keys of all local rows and of all rows published before."""
 
@@ -562,6 +708,10 @@ class PublishService:
             return None
         record = ", ".join(f"{_ident(column)} {key_types[column]}" for column in table.key)
         match = " AND ".join(f"t.{_ident(column)} = k.{_ident(column)}" for column in table.key)
+        # Outside the window counts as gone: the row is removed from Supabase
+        windowed = bool(table.window) and self._window is not None
+        if windowed:
+            match += f" AND ({table.window})"
         upserts: list[tuple[str, str, str]] = []
         deletes: list[str] = []
         ordered = sorted(keys)
@@ -577,7 +727,11 @@ class PublishService:
                         JOIN jsonb_to_recordset(CAST(:keys AS jsonb)) AS k({record}) ON {match}
                         """  # noqa: S608 - names from PUBLISHED_TABLES
                     ),
-                    {"keys": "[" + ",".join(chunk) + "]", "left_out": left_out},
+                    {
+                        "keys": "[" + ",".join(chunk) + "]",
+                        "left_out": left_out,
+                        **(self._window if windowed and self._window else {}),
+                    },
                 )
             ).all()
             published = {

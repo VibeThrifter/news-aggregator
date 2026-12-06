@@ -6,7 +6,7 @@ This document provides Claude Code with essential context and guidelines for wor
 - Never commit without asking
 - Frontend build warnings about `<img>` vs `<Image>` are expected and NOT errors - the build succeeds despite these warnings
 - Local working database (owner 2026-10-13, Story INFRA-2; Supabase stopped the project for egress: 20 GB of 5.5 GB, all from the backend reading Supabase): the backend works on a local Postgres 17 (`DATABASE_URL`) with everything. Supabase (`SUPABASE_DATABASE_URL`) only holds what the website shows; the backend publishes changed rows there every 10 s (`backend/app/services/publish_service.py`; writing costs no egress, reading does). The backend never reads Supabase, except what the website writes there: `voice_searches` (it listens: `LISTEN voice_search`), `access_codes`, `shared_entries*` and the research requests (pulled per cycle, `website_requests.py`). A table the website reads goes in `PUBLISHED_TABLES`, a column it does not show in its `skip`; run every migration on both databases (a column Supabase lacks is left out until it is there). Setup and steps: `scripts/local_db.py`, `docs/stories/active/INFRA-2-lokale-werkdatabase.md`. The local Postgres 17 is conda-forge (micromamba, no sudo): binaries `~/.local/share/news-aggregator/postgres17/bin`, data `~/.local/share/news-aggregator/pg17-data`, LaunchAgent `nl.newsaggregator.postgres17`; connect on `127.0.0.1`, never `localhost` (a sleeping Mac cannot look it up). The website's own tables exist only in Supabase: a psql/script write to them uses `SUPABASE_DATABASE_URL`, never `DATABASE_URL`. Daily `pg_dump` of the local database (job Local Database Backup, `data/local-db/backups/`)
-- Supabase storage (owner's rule 2026-10-07): Supabase keeps what the app shows; working data goes once nothing reads it, and never at the cost of accuracy. Event Maintenance clears every day the embedding + tf-idf of articles that are only in archived events (new articles are matched against event centroids, which stay) and raw LLM responses older than 7 days (`STORAGE_PRUNE_ENABLED`, `RAW_LLM_RESPONSE_RETENTION_DAYS`). `normalized_tokens` is not stored; centroids are stored with 6 decimals (`round_centroid`). The full article text stays in Supabase (search), but anon cannot read it (migration 013); `normalized_text`, vectors, centroids and raw LLM responses are only local (INFRA-2). Images are not in Supabase, only links (`image_url`), which stay. Measure before cutting: check that a change leaves clustering, related events and search unchanged
+- Supabase storage (owner's rule 2026-10-07): Supabase keeps what the app shows; working data goes once nothing reads it, and never at the cost of accuracy. Event Maintenance clears every day the embedding + tf-idf of articles that are only in archived events (new articles are matched against event centroids, which stay) and raw LLM responses older than 7 days (`STORAGE_PRUNE_ENABLED`, `RAW_LLM_RESPONSE_RETENTION_DAYS`). `normalized_tokens` is not stored; centroids are stored with 6 decimals (`round_centroid`). The full article text stays in Supabase (search), but anon cannot read it (migration 013); `normalized_text`, vectors, centroids and raw LLM responses are only local (INFRA-2). Images are not in Supabase, only links (`image_url`), which stay. Measure before cutting: check that a change leaves clustering, related events and search unchanged. Since 2026-12-06 (owner: Supabase was at 477 of 500 MB, "oude artikelen van de bouwfase hoeven niet bewaard"), Supabase holds only recent news: an item, its articles and everything of it are published while it is active, first seen within `PUBLISH_WINDOW_DAYS` (45), or has a reader's row in Supabase (voice search, shared entry, bias request: they cascade with it); older news is removed there by the publisher's hourly sweep (`_sweep_window` in `publish_service.py`) and stays in the local database, so a wider window brings it back. After a big removal, `VACUUM (FULL)` the tables in Supabase: the size it counts only shrinks then (477 → 82 MB)
 - Supabase security (2026-10-07, migration 014): the public anon key (in every browser) only reads. Writes go through the backend (postgres) or a SECURITY DEFINER function; `llm_config` is backend only (`/admin/llm-config`). Every table in `public` has RLS on: a new table enables it in its migration, adds a read policy only for what the frontend shows, and never grants anon/authenticated INSERT, UPDATE or DELETE. New tables get only SELECT for anon by default
 
 ## 📋 Project Overview
@@ -184,6 +184,16 @@ make clean             # Clean up generated files
   (migration 026, published), computed in the exploration refresh after the entities. Blind: Netherlands 92.5 %,
   abroad 88 % "speelt hier"; measure again (`scripts/measure_event_places.py`, two blind judges) before changing
   the rule
+- **Beoordelingskader (Story 14.49, 2026-12-06)**: `docs/beoordelingskader.md` orders every way the app judges news
+  (four links: source, outlet, all outlets, the power behind; six questions). Without AI the backend reads from
+  every Dutch article text who speaks and who is only named (`backend/app/nlp/voices.py`), the numbers per outlet
+  (`details.py`) and length, kind and author per article, into `event_coverage`, and per outlet what 30 days add
+  up to into `outlet_patterns` (migration 030, both published; `backend/app/services/event_coverage.py`, in the
+  exploration refresh after the places). The website shows them in "Wie praat?" (matrix), "Wat ontbreekt?"
+  (numbers), "Hoe gebracht?" (the verb an outlet brings a statement with) and the outlet card
+  (`frontend/lib/explore/texts.ts`). Speaking cells: 95 % right in the last own sample of 60; measure again
+  (`scripts/measure_coverage_sample.py`) before changing a rule. Main sources without an article are computed
+  but off (`EVENT_COVERAGE_SILENT_ENABLED`): the feeds do not hold everything an outlet publishes
 - **Besluitvorming (Epic 15)**: the propaganda model holds decision-making in the same network (owner decision
   2026-10-07): five categories next to the filters (formele_macht, belangen, kennis_advies, polder, werving; after
   Domhoff), relation types ambt/zeggenschap/controle/geschenk, `bestuurslaag` on organisations and the office as the
@@ -430,6 +440,10 @@ curl -X POST "http://localhost:8000/admin/trigger/foreign-feeds?dry_run=true&max
 
 # Aan tafel (Story 14.46): read the talk shows' new videos now; dry_run=true asks the LLM but writes nothing
 curl -X POST "http://localhost:8000/admin/trigger/talkshows?dry_run=true&max_asks=10&max_transcripts=3"
+
+# Beoordelingskader (Story 14.49): who speaks where, numbers and form, of the last N days or of one news item
+curl -X POST "http://localhost:8000/admin/trigger/event-coverage?days=45&dry_run=true"
+curl -X POST "http://localhost:8000/admin/trigger/event-coverage/{event_id}"
 
 # Kaart (Story 14.38): places of the news items of the last N days (dry_run=true only counts), or of one news item
 curl -X POST "http://localhost:8000/admin/trigger/event-places?days=45&dry_run=true"

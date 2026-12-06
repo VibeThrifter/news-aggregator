@@ -34,6 +34,7 @@ from backend.app.services.event_entity_service import (
     EventEntityService,
     SessionFactory,
 )
+from backend.app.services.event_coverage import EventCoverageService
 from backend.app.services.event_places import EventPlacesService
 from backend.app.services.related_events_service import (
     EntityRef,
@@ -99,6 +100,7 @@ class ExplorationService:
         related_service: RelatedEventsService | None = None,
         country_mapping: CountryMapping | CountryIndex | None = None,
         places_service: EventPlacesService | None = None,
+        coverage_service: EventCoverageService | None = None,
     ) -> None:
         self.settings = settings or get_settings()
         self._read = read_session_factory or _default_read_factory
@@ -116,6 +118,9 @@ class ExplorationService:
             entity_session_factory=self._write,
         )
         self.places_service = places_service or EventPlacesService(
+            settings=self.settings, session_factory=self._write
+        )
+        self.coverage_service = coverage_service or EventCoverageService(
             settings=self.settings, session_factory=self._write
         )
         # Serialises refreshes within this process (hook, scheduler and admin triggers).
@@ -158,6 +163,25 @@ class ExplorationService:
             "duration_seconds": round(time.monotonic() - started, 3),
             **details,
         }
+
+    async def _refresh_coverage(self, event_ids: Sequence[int], correlation_id: str | None) -> int:
+        """What the texts of these events show (Story 14.49; rows written; never raises)."""
+
+        if not event_ids or not self.coverage_service.enabled:
+            return 0
+        try:
+            result = await self.coverage_service.refresh_events(event_ids)
+            if len(event_ids) > 1:
+                await self.coverage_service.refresh_patterns()
+        except Exception as exc:  # the coverage may lag; the exploration goes on
+            logger.warning(
+                "event_coverage_refresh_failed",
+                error=str(exc),
+                events=len(event_ids),
+                correlation_id=correlation_id,
+            )
+            return 0
+        return result["written"] + result["deleted"]
 
     async def _refresh_places(self, event_ids: Sequence[int], correlation_id: str | None) -> int:
         """Places of the events whose entities were recomputed (rows written; never raises)."""
@@ -202,6 +226,7 @@ class ExplorationService:
                 if event_id in entities.missing:
                     raise EventNotFoundError(f"Event {event_id} not found")
                 places_changed = await self._refresh_places([event_id], correlation_id)
+                await self._refresh_coverage([event_id], correlation_id)
                 await self.related_service.refresh_cache()
                 self._apply_entities_to_cache(entities)
                 title = extract_title_from_summary(summary) if summary else None
@@ -244,6 +269,7 @@ class ExplorationService:
                     stale, correlation_id=correlation_id
                 )
                 places_changed = await self._refresh_places(entities.events_written, correlation_id)
+                await self._refresh_coverage(entities.events_written, correlation_id)
                 self._apply_entities_to_cache(entities)
                 relations = await self.related_service.refresh(
                     active, refresh_cache=False, correlation_id=correlation_id
@@ -302,6 +328,7 @@ class ExplorationService:
                     to_compute, correlation_id=correlation_id
                 )
                 await self._refresh_places(entities.events_written, correlation_id)
+                await self._refresh_coverage(entities.events_written, correlation_id)
                 self._apply_entities_to_cache(entities)
                 relations: RelationRefreshResult = await self.related_service.refresh(
                     page, refresh_cache=False, correlation_id=correlation_id

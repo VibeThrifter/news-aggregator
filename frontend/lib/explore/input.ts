@@ -75,6 +75,8 @@ export interface RawExploration {
   relations: EventRelation[];
   /** Government and party documents about this news (Story 14.29) */
   documents?: EventDocument[];
+  /** Table event_coverage (Story 14.49) */
+  coverage?: import("./texts").EventCoverage | null;
   bias: ArticleBiasAnalysis[];
   availability: ExploreAvailability;
 }
@@ -295,6 +297,7 @@ export function buildExploreInput(raw: RawExploration): ExploreInput {
     entities: raw.entities,
     relations: raw.relations,
     documents: raw.documents ?? [],
+    coverage: raw.coverage ?? null,
     bias,
     availability: raw.availability,
   };

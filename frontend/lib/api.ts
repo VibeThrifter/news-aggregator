@@ -904,7 +904,7 @@ export async function getExploration(identifier: string | number): Promise<RawEx
     }));
   const insightRow = Array.isArray(row.llm_insights) ? row.llm_insights[0] : row.llm_insights;
 
-  const [entities, relations, documents, bias, pieces] = await Promise.all([
+  const [entities, relations, documents, bias, pieces, coverage] = await Promise.all([
     getEventEntities(row.id),
     getSupabase()
       .from('event_relations')
@@ -922,6 +922,8 @@ export async function getExploration(identifier: string | number): Promise<RawEx
       .limit(30),
     getArticleBiasesForEvent(articles.filter((article) => !article.is_international).map((article) => article.id)),
     getTalkshowPieces(articles.filter((article) => article.talkshow).map((article) => article.id)),
+    // Story 14.49: who speaks where, numbers per outlet and the form per article, read without AI
+    getSupabase().from('event_coverage').select('voices, details, articles').eq('event_id', row.id).maybeSingle(),
   ]);
   for (const article of articles) {
     if (pieces.has(article.id)) article.summary = pieces.get(article.id);
@@ -942,6 +944,7 @@ export async function getExploration(identifier: string | number): Promise<RawEx
     entities: entities.error ? [] : ((entities.data ?? []) as unknown as EventEntity[]),
     relations: relations.error ? [] : ((relations.data ?? []) as EventRelation[]),
     documents: documents.error ? [] : ((documents.data ?? []) as EventDocument[]),
+    coverage: coverage.error ? null : ((coverage.data ?? null) as RawExploration['coverage']),
     bias: Array.from(bias.values()).filter((analysis): analysis is ArticleBiasAnalysis => analysis !== null),
     availability: {
       entities: !isMissingTable(entities.error),

@@ -14,7 +14,9 @@ import type { Finding, TabId } from "@/lib/explore/types";
 import { useExplore } from "../ExploreContext";
 import { BiasRequestPanel, useBiasRequest } from "./BiasRequest";
 import { FindingRow } from "./FindingRow";
+import { numberLines, verbLines } from "@/lib/explore/texts";
 import { OntbreektTab } from "./OntbreektTab";
+import { VerbsCard } from "./VerbsCard";
 import { OthersSection, useSharedGroups } from "./Others";
 import { OwnAdd } from "./OwnForm";
 import { StemmenTab } from "./StemmenTab";
@@ -70,9 +72,9 @@ export function FindingsTabs() {
           (byTab.get("stemmen") ?? []).filter((f) => f.body.type === "copy" || (f.body.type === "own" && f.body.entry.kind === "source")).length +
           hearings,
       ],
-      ["ontbreekt", of("ontbreekt")],
+      ["ontbreekt", of("ontbreekt") + numberLines(input).length],
       ["vragen", of("vragen")],
-      ["gebracht", (byTab.get("gebracht") ?? []).filter((finding) => finding.type !== "tone" || finding.outletKeys.length > 0).length + ownVoice],
+      ["gebracht", (byTab.get("gebracht") ?? []).filter((finding) => finding.type !== "tone" || finding.outletKeys.length > 0).length + ownVoice + verbLines(input).length],
       [
         "tijdlijn",
         thread.earlier.length +
@@ -181,6 +183,7 @@ export function FindingsTabs() {
               ))}
           </ul>
         )}
+        {current === "gebracht" ? <VerbsCard /> : null}
         {current === "gebracht" ? <OwnVoiceCard /> : null}
         {current === "gebracht" && bias.show ? <BiasRequestPanel state={bias} /> : null}
         <OwnAdd key={current} kinds={OWN_KINDS_BY_TAB[current] ?? NONE} />

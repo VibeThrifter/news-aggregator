@@ -542,6 +542,15 @@ class Settings(BaseSettings):
             "Supabase is only written when something changed)"
         ),
     )
+    publish_window_days: int = Field(
+        default=45,
+        ge=0,
+        le=3650,
+        description=(
+            "Supabase holds the news of the last N days (first seen), active items and items "
+            "readers wrote to; older news is removed there and stays local. 0 = everything"
+        ),
+    )
     publish_batch_rows: int = Field(
         default=500,
         ge=10,
@@ -859,6 +868,21 @@ class Settings(BaseSettings):
         description=(
             "Waar speelt het nieuws? (Story 14.38): compute the places of a news item "
             "(event_places) in the exploration refresh"
+        ),
+    )
+    event_coverage_enabled: bool = Field(
+        default=True,
+        description=(
+            "Het beoordelingskader zonder AI (Story 14.49): who speaks where, numbers per outlet, "
+            "form and silent main sources (event_coverage) in the exploration refresh"
+        ),
+    )
+    event_coverage_silent_enabled: bool = Field(
+        default=False,
+        description=(
+            "Story 14.49: also store the main sources without an article in a news item. Off: "
+            "measured 2026-12-06, the feeds carry only part of what an outlet publishes, so no "
+            "article in the database is not silence"
         ),
     )
     exploration_entities_max_per_event: int = Field(

@@ -12,6 +12,7 @@ from backend.app.core.scheduler import get_scheduler
 from backend.app.services.article_digest import get_article_digest_service
 from backend.app.services.background_documents import get_background_documents_service
 from backend.app.services.copy_detection import get_copy_detection_service
+from backend.app.services.event_coverage import get_event_coverage_service
 from backend.app.services.event_places import get_event_places_service
 from backend.app.services.official_sources import get_official_sources_service
 from backend.app.services.enrich_service import ArticleEnrichmentService
@@ -852,6 +853,30 @@ async def trigger_copy_detection_event(event_id: int):
     if not stats["events"]:
         raise HTTPException(status_code=404, detail=f"Event {event_id} has no articles")
     return {"event_id": event_id, **stats, "groups": await service.stored_groups(event_id)}
+
+
+# Het beoordelingskader zonder AI (Epic 14, Story 14.49): who speaks where, numbers, form, silence
+@router.post("/trigger/event-coverage")
+async def trigger_event_coverage(days: int = 45, dry_run: bool = False):
+    """Recompute what the article texts show for every news item that started in the last
+    ``days`` days, then the pattern per outlet (the exploration refresh does this after every
+    analysis and every day). No AI.
+    """
+    if days < 1 or days > 3650:
+        raise HTTPException(status_code=400, detail="days must be between 1 and 3650")
+    return await get_event_coverage_service().refresh_recent(days=days, dry_run=dry_run)
+
+
+@router.post("/trigger/event-coverage/{event_id}")
+async def trigger_event_coverage_event(event_id: int):
+    """Recompute the coverage of one news item now and return it."""
+
+    service = get_event_coverage_service()
+    coverage = await service.compute(event_id)
+    if coverage is None:
+        raise HTTPException(status_code=404, detail=f"Event {event_id} has no Dutch articles")
+    result = await service.refresh_events([event_id])
+    return {"event_id": event_id, **result, **coverage}
 
 
 # Kaart (Epic 14, Story 14.38): where a news item takes place, without AI

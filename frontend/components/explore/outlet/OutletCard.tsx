@@ -1,8 +1,9 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { ChevronRight, ExternalLink, Pin, Scale } from "lucide-react";
 
+import { articleFormLine, getOutletPattern, type OutletPattern } from "@/lib/explore/texts";
 import { TAB_BY_ID } from "@/lib/explore/labels";
 import { outletIndex, type IndexLine } from "@/lib/explore/lens-index";
 import { OWNERSHIP_TYPE_LABELS } from "@/lib/explore/media-landscape";
@@ -216,7 +217,7 @@ export function OutletCard({ outletKey, onNavigate }: { outletKey: string; onNav
                   key={article.id}
                   article={{ id: article.id, title: article.title, url: article.url, source_name: article.outletName, published_at: article.publishedAt }}
                   showSource={false}
-                  note={article.isInternational ? "alleen de kop" : undefined}
+                  note={article.isInternational ? "alleen de kop" : (articleFormLine(exploration.input, article.id) ?? undefined)}
                 />
               ),
             )}
@@ -230,6 +231,8 @@ export function OutletCard({ outletKey, onNavigate }: { outletKey: string; onNav
       ) : null}
 
       <IndexLines lines={outletIndex(exploration, outletKey)} onNavigate={onNavigate} />
+
+      {!outlet.isInternational && !outlet.talkshow && !outlet.own ? <OutletPatternBlock name={outlet.name} /> : null}
 
       <OwnAbout anchor={`outlet:${outletKey}`} onNavigate={onNavigate} />
       <OthersAbout anchor={`outlet:${outletKey}`} onNavigate={onNavigate} />
@@ -268,6 +271,59 @@ export function OutletCard({ outletKey, onNavigate }: { outletKey: string; onNav
           {isPinned(pinId) ? "Bewaard" : "Bewaar"}
         </Chip>
       </div>
+    </div>
+  );
+}
+
+/**
+ * What this outlet's news of the last weeks adds up to (Story 14.49, read from its texts without
+ * AI): who it lets speak most, how often it brings a statement with a word that colours, and
+ * what kinds of pieces it writes.
+ */
+function OutletPatternBlock({ name }: { name: string }) {
+  const [pattern, setPattern] = useState<OutletPattern | null>(null);
+  useEffect(() => {
+    let live = true;
+    getOutletPattern(name).then((value) => {
+      if (live) setPattern(value);
+    });
+    return () => {
+      live = false;
+    };
+  }, [name]);
+  if (!pattern || pattern.items < 5) return null;
+  const speakers = (pattern.speakers ?? []).filter((speaker) => speaker.items >= 2).slice(0, 6);
+  const plain = pattern.verbs?.plain ?? 0;
+  const coloured = Object.entries(pattern.verbs ?? {})
+    .filter(([key]) => key !== "plain")
+    .reduce((sum, [, count]) => sum + count, 0);
+  const kinds = Object.entries(pattern.kinds ?? {})
+    .filter(([kind]) => kind !== "nieuws")
+    .sort((a, b) => b[1] - a[1]);
+  return (
+    <div className="space-y-1">
+      <SubHeading>De laatste {pattern.days} dagen</SubHeading>
+      <p className="text-sm text-ink-700">
+        {[
+          `${pattern.items} nieuwsitems`,
+          pattern.words ? `een artikel telt ${pattern.words.toLocaleString("nl-NL")} woorden` : null,
+          ...kinds.map(([kind, count]) => `${count} × ${kind}`),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
+      {speakers.length ? (
+        <p className="text-sm text-ink-700">
+          <span className="font-semibold text-ink-900">Vaakst aan het woord: </span>
+          {speakers.map((speaker) => `${speaker.name} (${speaker.items})`).join(", ")}
+        </p>
+      ) : null}
+      {plain + coloured >= 20 ? (
+        <p className="text-sm text-ink-700">
+          <span className="font-semibold text-ink-900">Eist, beweert, erkent: </span>
+          {coloured} van {plain + coloured} uitspraken
+        </p>
+      ) : null}
     </div>
   );
 }
