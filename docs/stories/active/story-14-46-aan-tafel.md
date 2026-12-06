@@ -5,6 +5,8 @@ tot de drempel gemeten is. De eigenaar besliste over beslissing 2, 5, 7 en 10 (g
 de bouw over het opdelen (beslissing 1); de rest zijn aanbevelingen die hij kan omgooien. Pas als het live gaat,
 hoort deze story in `epic-14-een-beeld.md`.
 
+Vervolg, plan van 2026-12-06, niet gebouwd: alternatieve tafels en lange afleveringen (zie onderaan).
+
 ## Doel
 
 Talkshows zetten hun fragmenten per onderwerp op YouTube, met automatische ondertiteling. De app leest die
@@ -36,8 +38,9 @@ stuk ook: de kop is de sterkste uitspraak, met naam en programma.
 Kanalen gevonden: Pauw & De Wit `UCW1ZDlaCn-UlvZ5kQOzd1rA`, Buitenhof `UCxNAO8eeqqFB-AECp4GHR0A`,
 Nieuws van de Dag `UCw9byyjU4tOjH5Pb0AkX7ww`, Vandaag Inside (ook De Oranjezondag) `UCxvQFgr1AcMbS1rheMrn4uw`,
 NPO Radio 1 `UClRJ0fR9SrsdDSp0_na5Wew`, Nieuwsuur `UCExcZNwh_3Mwm4fF4VSiu2w`, EenVandaag
-`UCjxk-pBIdYXjBQGie4uJGoA`, BNR `UCWALr0VavEm8SgPXGafhFDQ`, WNL `UCHYMlbkPrImCUawU5d83UrQ` (niet gemeten),
-Eva `UCZhK4TJn-LgthQ5WsHNyh-w` (niet gemeten; geen video's gezien op 16–19 november). Niet bruikbaar: Op1
+`UCjxk-pBIdYXjBQGie4uJGoA`, BNR `UCWALr0VavEm8SgPXGafhFDQ`, Eva `UCsc-k4PRY4OmLWpCXTPvdvw` (verbeterd op
+2026-12-06: het kanaal dat hier stond was een Frans racekanaal). WNL: `UCHYMlbkPrImCUawU5d83UrQ` plaatst sinds 2014
+niets meer, een ander kanaal is niet gevonden. Niet bruikbaar: Op1
 (laatste video juni 2024), RTL Tonight (leeg kanaal). Niet gevonden: Bar Laat, Humberto, Renze, Sven op 1.
 
 ## Beslissingen (aanbevelingen)
@@ -300,6 +303,102 @@ bronnen", en daarna: "een reconstructie van de gebeurtenis vs de meningen erover
   van de Dag) in de reconstructie; 11869 en 11965 noemen de talkshow ook alleen daar (niet nagelezen). De
   samenvattingen zijn gemiddeld een derde langer. De oude teksten zijn niet bewaard in de database.
 - Idee van de eigenaar, niet gebouwd: "misschien dat verschil feit en mening helemaal in de kern moet zitten van alles".
+
+## Vervolg: alternatieve tafels en lange afleveringen (plan 2026-12-06, niet gebouwd)
+
+Vraag van de eigenaar (2026-12-06): "Kunnen we ook alternatieve talkshows toevoegen die nieuws events bespreken?
+Lighthouse tv, nieuwe wereld, blckbx.. niet interviews maar de reguliere nieuws van de week achtige gesprekke.. of
+andere gesprekken waarin events worden besproken van laatste week/maand", en: "en nog meer talkshows die we in het
+spectrum missen?". Op het voorstel om stap 1 en 2 hieronder in dit plan te zetten zei hij "ok". Welke programma's
+erin komen heeft hij nog niet gekozen; de keuze hieronder is een aanbeveling.
+
+### Gekeken (2026-12-06, zonder AI)
+
+Per kanaal de feed (de 15 nieuwste video's) en van twaalf video's de ondertiteling. Daarna weigerde YouTube
+ondertiteling vanaf deze Mac (na die twaalf en ongeveer negentig andere verzoeken in een half uur); wat daarna op de
+lijst stond is niet gemeten. De indeling van links naar rechts hieronder is een inschatting uit titels, geen meting.
+
+| Programma | Kanaal | Abonnees | Wat het plaatst | Gemeten lengte | Ondertiteling |
+|---|---|---|---|---|---|
+| Lighthouse TV | `UC6vqY5MPOZuv94tvJlxgWag` | 81.000 | Een wekelijkse tafel (2 december: De Hond, VVD, Woo, EU-sancties) en daaruit vier fragmenten per onderwerp; verder interviews, de reeks ProPrivacy en promo's | tafel 89 min (16.600 woorden), fragment 6 min | Nederlands, automatisch |
+| blckbx | `UCf4SA-3i1MCLPmNjtNHcm1Q` | 198.000 | "blckbx today" met "Nieuws van de week" (donderdag), losse stukken per onderwerp, "Nieuws vd week" apart, de interviewreeks Soul Session | today 105 min (20.500 woorden), stukken 17 en 18 min | Nederlands, automatisch |
+| De Nieuwe Wereld | `UC2LdCiAsuXTM5KxqScV_V8g` | 156.000 | "Nieuws van de Week" (weekend; YouTube heeft deel 1, deel 2 staat op de eigen site), "DNW Politiek" (wekelijks), verder gesprekken over filosofie, gezondheid en wetenschap | DNW Politiek 100 min (19.300 woorden) | DNW Politiek: ja. Nieuws van de Week: stond uit bij de ene aflevering die bekeken is |
+| Ongehoord Nederland | `UCa5LuiFv7dUnSF8oxMoxoVw` | niet gezien | Fragmenten van Ongehoord Nieuws per onderwerp, korte stellingen, promo's | 11 en 16 min | Nederlands, automatisch |
+| Left Laser | `UCZU-vIoeB1e3by8mVaVLwIg` | 105.000 | Eén video per onderwerp, twee tot drie per week, 100.000 tot 290.000 keer bekeken. Commentaar van een presentator, geen tafel | 15 min | Nederlands, automatisch |
+| Wynia's Week | `UC6EOT4o9SfAyVimCuDGwpyQ` | 16.700 | Elke woensdag één gesprek met één gast | 39 min | Nederlands, automatisch |
+| Café Weltschmerz | `UClK9f1anqhuSaqDN5YE-wfw` | 7.200 | "Weekoverzicht" van Willem Engel en Jeroen Pols, "De Andere Tafel", columns | Weekoverzicht 105 min (16.100 woorden) | Nederlands, automatisch |
+| Eva | `UCsc-k4PRY4OmLWpCXTPvdvw` | 23.000 | Fragmenten per gast (3 december: de minister van Infrastructuur over de VVD), muziek, shorts | niet gemeten | niet gemeten |
+
+Niet gemeten (YouTube weigerde): NieuwRechts `UC1Hc9h4-78v9k4wwq6sHOyQ` (15.800; ongeveer wekelijks een nieuwsvideo),
+Dwarsnieuws van Marianne Zwagerman `UClvrvhS6AC2nZjIndmUIUxA` (51.000; peilingen en commentaar), GeenStijl
+`UCE51aiJ30nQY14kFY021urg` (192.000; vooral fragmenten uit de Kamer), De Telegraaf `UC1Et9K-hHf-P_LzQkE_Q3Jw`
+(fragmenten uit eigen podcasts tussen nieuwsvideo's), Follow the Money `UCKG_iuuTgvIFfjkVaKVtnBA` (13.200; "FTM25",
+een weekoverzicht, 300 tot 500 keer bekeken), NRC `UCXlWdChHkYjxUE3choig2Rw` (uitleg en podcasts).
+
+Afgeraden: Blue Tiger Studio `UCuwWXfh9Dk5OD6sdzSOcYiQ` (onregelmatig, titels als "Zijn de Israëli-Khazaren verre-want
+aan Dzjengis Khan?"), het kanaal van Forum voor Democratie (een partij met Kamerfragmenten, geen tafel), PowNed
+(amusement en misdaad), De Balie (thema-avonden), Omroep ZWART (geen actueel nieuws), De Andere Krant (columns), Indepen
+(laatste video februari 2026). Niet gevonden: een kanaal van WNL dat nog plaatst, Bar Laat, EO.
+
+Wat dit zegt:
+
+- De vaste nieuwstafels van deze kanalen duren 89 tot 105 minuten. `talkshows_max_minutes` is 30 en de AI leest
+  hoogstens 60.000 tekens (`TRANSCRIPT_PROMPT_CHARS`); een aflevering is 100.000 tot 125.000 tekens.
+- Lighthouse TV, Ongehoord Nederland en blckbx knippen zelf fragmenten per onderwerp, Left Laser maakt één onderwerp
+  per video: die passen in wat er staat.
+- De beschrijving noemt wie aan tafel zit (Lighthouse TV, blckbx, De Nieuwe Wereld), dus `allowed_speaker` heeft wat
+  het nodig heeft. De ondertiteling verstaat ook hier namen verkeerd ("Winias Week", "BlackBox").
+- Een weektafel bespreekt nieuws van de hele week; de app zoekt kandidaten in het nieuws van 72 uur (`DUTCH_WINDOW`).
+- Links van het midden is er weinig gevonden: Left Laser en Follow the Money.
+
+### Stap 1: de fragmenten (alleen `talkshows.yaml`, geen code)
+
+Vijf blokken, elk `enabled: false` tot de meting de drempel haalt: Lighthouse TV, blckbx, Ongehoord Nederland, Left
+Laser, Eva. De lange afleveringen vallen vanzelf af (`too_long`).
+
+- `skip_titles`, na te lopen bij de meting: Lighthouse TV `ProPrivacy`, `Insiders`, `documentaire`; blckbx
+  `Soul Session`; Ongehoord Nederland `morgen in Ongehoord Nieuws`; Eva `#shorts`.
+- Per programma een regel in `SOURCE_LOGOS` (`frontend/lib/format.ts`), de afbeelding van het kanaal.
+- Left Laser heeft geen tafel en geen gasten: nagaan of het stuk de presentator als spreker krijgt of "een gast"
+  (de naam moet uit titel of beschrijving komen).
+- Meten met `scripts/measure_talkshows.py` en de drempel van dit plan (≥ 90 % van de koppelingen goed, ≥ 95 % van de
+  uitspraken in de ondertiteling, ≥ 95 % van de namen uit titel, beschrijving of aanspreken, 0 beschuldigingen bij een
+  verkeerde naam). Kan pas als het nieuws weer loopt: er is nu niets van na 19 november om aan te koppelen.
+- Een onderwerp van zo'n tafel zonder nieuwsitem begint er geen: `talkshow_start_items` uit (die beslissing stond al
+  open, en geldt voor alle programma's tegelijk).
+
+### Stap 2: lange afleveringen en nieuws van de week (code)
+
+Voor blckbx today, de tafel van Lighthouse TV, DNW Politiek en het Weekoverzicht van Café Weltschmerz.
+
+1. **Per programma twee velden** in `TalkshowConfig` en `Talkshow` (`backend/app/feeds/talkshows.py`):
+   `max_minutes` (anders `talkshows_max_minutes`) en `news_days` (anders 3). Een kanaal met fragmenten én een lange
+   tafel krijgt zo niet vanzelf alles.
+2. **Een lange aflevering in delen.** Waar nu `too_long` valt (`talkshows.py`, na `duration_of`): is de video langer
+   dan 30 minuten en staat het programma het toe, dan gaat de ondertiteling in delen van hoogstens 25 minuten naar de
+   AI, elk met een eigen aanroep en de tijden van de hele video. De delen knippen op een stilte of een regel
+   ondertiteling, niet midden in een zin. Twee onderwerpen uit naburige delen die bij hetzelfde nieuwsitem uitkomen,
+   worden één stuk. `MAX_TOPICS` (6) geldt per deel. Een aflevering van 100 minuten kost vier aanroepen voor het
+   opdelen en één oordeel per onderwerp; `talkshows_max_asks` (20 per ronde) moet een aflevering in één ronde afmaken
+   of de rest onthouden.
+3. **Nieuws van de week.** `DUTCH_WINDOW` wordt per programma (`_title_matches`, `_load_candidates`): 7 dagen voor
+   een weektafel. Nagaan of de gedeelde vectorindex items van 7 dagen teruggeeft (`query_candidates`). Geen maand:
+   nieuws dat 14 dagen stil ligt wordt gearchiveerd en gearchiveerde items zijn geen kandidaat.
+4. **Opnieuw meten**, apart van stap 1: een ruimer venster geeft meer items die op elkaar lijken, en een onderwerp
+   in een lange tafel is korter en losser dan een fragment. Zelfde drempel.
+5. De Nieuwe Wereld: eerst nagaan of "Nieuws van de Week" vaker zonder ondertiteling staat; zo ja, dan alleen
+   DNW Politiek.
+
+Niet in dit plan: Wynia's Week (één gast, eerder een interview) en de kanalen die niet gemeten zijn.
+
+### Risico's van dit vervolg
+
+- **YouTube weigert.** Na twaalf keer ondertiteling ophalen was het op 2026-12-06 al zover. Meer kanalen is meer
+  verzoeken; de rem (10 per ronde, stoppen bij de eerste weigering) blijft, en de meting moet over dagen gespreid.
+- **Beweringen die verder niemand heeft.** De samenvatting neemt elk detail mee dat een bron geeft, ook als maar één
+  bron het heeft, met die bron en haar voorbehoud. Dat geldt dan ook voor deze tafels. Bij de meting nalezen hoe zo'n
+  bewering in de reconstructie komt te staan, en of een beschuldiging aan een persoon met naam bij de goede spreker
+  staat.
 
 ## Later (na fase 1, elk met een eigen meting)
 
