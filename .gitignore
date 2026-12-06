@@ -76,3 +76,5 @@ data/scheduler_state.json
 data/local-db/
 # Aan tafel (Story 14.46): measurement runs with cached YouTube captions (never in git)
 data/talkshow-measure/
+# Feit en mening (Story 14.48): answers of measurement runs
+data/statements-measure/

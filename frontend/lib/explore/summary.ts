@@ -47,6 +47,22 @@ export function splitLlmSummary(summary: string | null | undefined): SplitSummar
   return { title, body, firstParagraph: firstParagraphOf(body) };
 }
 
+/** The fixed heading of the second part of a summary (point 7 of `prompt_factual`, Story 14.48) */
+export const OPINIONS_HEADING = "Wie vindt wat?";
+
+const OPINIONS_LINE = /(?:^|\n)[ \t]*(?:\*\*|#{1,6}[ \t]+)Wie vindt wat\??(?:\*\*)?:?[ \t]*(?=\n|$)/i;
+
+/**
+ * A summary in its two parts: what happened (the reconstruction from all sources) and, under the
+ * fixed heading "Wie vindt wat?", what people think of it. A summary without that heading is one story.
+ */
+export function splitOpinions(markdown: string): { story: string; opinions: string | null } {
+  const match = OPINIONS_LINE.exec(markdown);
+  if (!match) return { story: markdown, opinions: null };
+  const opinions = markdown.slice(match.index + match[0].length).trim();
+  return { story: markdown.slice(0, match.index).trim(), opinions: opinions || null };
+}
+
 function firstParagraphOf(markdown: string): string {
   const paragraphs = markdown
     .split(/\n\s*\n/)

@@ -222,6 +222,14 @@ describe("Klopt het? on the front page", () => {
     expect(frontClaim({ claims: [{ claim: "Er zijn twee inbrekers", by: "Niet-genoemde Franse media", question: null }] })?.named).toBe(false);
   });
 
+  it("takes a claim brought as a fact, never an opinion (Story 14.48)", () => {
+    const opinion = { claim: "Dit kabinet is mislukt", by: "Jan Jansen (VVD)", question: "Waarom?", presentedAs: "mening" };
+    const fact = { claim: "Er zijn 6300 mensen niet opgeroepen", by: "NOS", question: null, presentedAs: "feit" };
+    expect(frontClaim({ claims: [opinion, fact] })?.claim).toBe("Er zijn 6300 mensen niet opgeroepen");
+    expect(frontClaim({ claims: [opinion] })).toBeNull();
+    expect(frontClaim({ claims: [{ ...opinion, presentedAs: "voorspelling" }] })).toBeNull();
+  });
+
   it("is empty without claims", () => {
     expect(frontClaim({ claims: [] })).toBeNull();
     expect(frontClaim({})).toBeNull();

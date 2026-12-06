@@ -223,6 +223,8 @@ export interface ListClaim {
   /** `source_in_article` of the analysis ("Jan-Willem van den Beukel (Vemobin)", "NOS") */
   by: string | null;
   question: string | null;
+  /** `presented_as` of the analysis: feit, mening, voorspelling or advies (Story 14.48) */
+  presentedAs?: string | null;
 }
 
 export interface EventFeedMeta extends Record<string, unknown> {

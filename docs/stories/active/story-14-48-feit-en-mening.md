@@ -1,6 +1,8 @@
 # Story 14.48: Feit en mening (wat gebeurde er, en wie vindt wat)
 
-Plan van 2026-12-02, niet gebouwd. Wat de eigenaar zelf zei staat hieronder met "eigenaar"; de rest zijn
+Plan van 2026-12-02. Op 2026-12-03 koos de eigenaar de eenvoudige vorm (zie "De eenvoudige vorm" onderaan):
+één stuk met alle feiten, één stuk met de meningen. Fase 2 en de rest van fase 1 worden niet gebouwd. Wat de
+eigenaar zelf zei staat hieronder met "eigenaar"; de rest zijn
 aanbevelingen die hij kan omgooien. Pas als het live gaat, hoort deze story in `epic-14-een-beeld.md`.
 
 ## Doel
@@ -280,6 +282,118 @@ keuze die de eigenaar moet zien voor ze gebouwd wordt, net als bij de kring. Het
    krijgt zijn rol uit `talkshows.yaml` (Story 14.46)? Niet gemeten of dat haalbaar is.
 7. Item 11770 met de hand herstellen: "overeenkomsten", "koppen" en de naam Hubert Smeets (kop van het stuk,
    samenvatting, de naam onder "Wie is dit?")?
+
+## Gebouwd (2026-12-02, laat op de avond, na "eerst commit en dan go" van de eigenaar)
+
+De eigenaar vroeg of dit iets oplevert of verspilling is. Het antwoord waar hij "go" op zei: stap 0 doen, van
+fase 1 alleen de twee dingen die iets veranderen, en voor fase 2 eerst een kleine proef op drie items.
+
+**Stap 0** (alle vier punten):
+- Punt 7 van `prompt_factual` (`backend/app/llm/templates/factual_prompt.txt`, lokale `llm_config` gelijk): het
+  blok "VAN WAARUIT IEMAND SPREEKT" met de zin van de eigenaar als GOED-voorbeeld, het voorbeeld van de
+  schermafdruk bij "geen nieuw feit in deel 2", en drie FOUT-voorbeelden van zinnen over wat er niet staat.
+- `TALKSHOW_NOTE` (`backend/app/llm/prompt_builder.py`): de uitleg is voor het model en komt niet in de
+  samenvatting.
+- Niet gebouwd: `scripts/measure_summary_parts.py`. De telling van de rollen van talkshowgasten bestaat als los
+  script van een andere sessie en staat niet in de repo.
+
+**Van fase 1** (alleen deze twee; de groepen onder "Klopt het?", de kaart van een bewering en de sprekers niet):
+- `frontend/lib/explore/kind.ts`: `claimKind`. Een dubbel label ("voorspelling/feit") telt als mening.
+- Voorpagina: `frontClaim` in `frontend/lib/front-page.ts` slaat een bewering over die als mening, verwachting of
+  advies is gebracht. De lijst haalt het label erbij (`claim0_as`, `claim1_as` in `frontend/lib/api.ts`,
+  `ListClaim.presentedAs`). Een bewering zonder label blijft meedoen.
+- De samenvatting: `splitOpinions` in `frontend/lib/explore/summary.ts`; `FullStory.tsx` zet het deel onder "Wie
+  vindt wat?" in een eigen blok onder de reconstructie. Een samenvatting zonder dat kopje is ongewijzigd.
+- Gezien in een browser van 390 px breed (item 13083, lokale site): één blok, geen schuifbalk; de voorpagina laadt.
+- De drempel van 100 beweringen met twee beoordelaars is niet gedraaid. Wat nu gebouwd is, leunt alleen op "feit
+  of niet" voor de keuze op de voorpagina; een fout label laat daar een bewering weg of toe, meer niet.
+
+### De proef voor fase 2 (2026-12-02, drie items, zes aanroepen op Haiku, niets opgeslagen)
+
+Items 11353, 11770 en 11682. Elk één keer met de opdracht van nu (met stap 0) en één keer met de lijst
+`uitspraken` vóór de samenvatting, in dezelfde aanroep. Eén lezer; de bronnen zijn nagegaan door in de teksten
+van de artikelen op de kernwoorden van 31 feiten te zoeken en acht twijfelgevallen na te lezen.
+
+| Wat | Uitkomst | Betekenis |
+|---|---|---|
+| De samenvatting naast de lijst | 848 → 407 woorden (48 %), 1.013 → 615 (61 %), 945 → 723 (77 %) | In dezelfde aanroep krimpt de samenvatting. Beslissing 5 valt dus uit naar een eigen stap |
+| Duur van de aanroep | 138 → 231 s, 458 → 518 s, 343 → 300 s | |
+| Aantal uitspraken | 30, 31 en 38 (de grens was 30); ongeveer twee feiten op één mening | |
+| De soort | In de 68 uitspraken van 11353 en 11682 vond ik geen feit dat een mening is of andersom. Eén uitspraak is wartaal (11682: "Het Oekraïense of Britse voorbeeld …") en één plakt twee dingen aan elkaar | Het onderscheid feit of mening kan Haiku hier |
+| `wie` | Met functie en waar iemand bij hoort: "Kamran Ullah (hoofdredacteur van De Telegraaf), bij Pauw & De Wit", "Filip Reyntjens, emeritus hoogleraar Recht en Politiek aan de Universiteit van Antwerpen" | Goed |
+| De bronnen bij een feit: te weinig | Bij de aankondiging in Wenen (11682) staan 6 artikelen; nog 11 andere artikelen van het item hebben het woord "terugkeerhub". Bij "mislukt experiment" (11353) staan er 6; nog 5 andere hebben die woorden | "Bij 6 bronnen" is een ondertelling |
+| "Alleen bij één bron" | Van 12 nagegane feiten met één bron klopt dat bij 7 of 8. Het Kamerlid Ergin staat ook in AD en Het Parool, "naar de koning" ook in Trouw en Het Parool, het vertrek om 19.30 uur ook in Trouw en de Volkskrant | Hierop kan de app niet zeggen "alleen Het Parool" |
+| De bronnen bij een feit: verkeerd | Van de acht nagelezen twijfelgevallen zijn er drie of vier echt fout (een artikel dat het feit niet heeft) | |
+| Een oorzaak die vastligt | De analyse leest hoogstens 16 artikelen; 11353 heeft er 27 met tekst, 11682 heeft er 21 | Het model kan de bronnen van een feit nooit volledig geven |
+
+Conclusie: de lijst zelf (wat is er gemeld, wat is een mening, wie zegt het) is bruikbaar. Het tellen van de
+bronnen per feit door het model is dat niet, en juist dat was het nieuwe. Wat ik zou proberen, niet gebouwd en
+niet gemeten: het model geeft per feit twee of drie kenmerkende woorden of getallen ("76 tegen 74", "Kabera",
+"346 miljoen"), en een regel zonder AI telt in de tekst van álle artikelen van het item wie ze heeft. Dan is
+"alleen bij Het Parool" een telling in plaats van een bewering van het model. De woordtelling van deze proef was
+daar een ruwe versie van: ze vond de ontbrekende bronnen, maar gaf ook loos alarm ("Hilversum" staat in zestien
+artikelen, niet als hetzelfde feit).
+
+**Stap 0 in dezelfde proef** (de drie controles, niet opgeslagen): Ullah, Simons, Schuwer, Emmers, Reyntjens en
+Bakker staan er nu met functie en waar ze bij horen; Verweij met "van het AD", zonder functie. De zin van de
+eigenaar over Van der Putten kwam in 11770 opnieuw, nu met "overeenkomsten". Geen zinnen over wat er niet staat,
+en onder "Wie vindt wat?" van 11353 geen nieuw feit. "Hubert Smeets van Raam" blijft fout: die naam komt uit het
+talkshowstuk (Story 14.46).
+
+Het script van de proef is `scripts/measure_statements.py` (de regels en het veld staan erin; de antwoorden
+gaan naar `data/statements-measure/`, niet in git). De antwoorden van deze eerste proef staan in de werkmap van
+de sessie.
+
+## De eenvoudige vorm (2026-12-03, besluit van de eigenaar)
+
+Eigenaar, na de uitkomst van de proef: "oke hou het simpel en doe een stuk over alle feiten bij elkaar en geen
+detail overslaan en een ander stuk met de meningen schrijven".
+
+Wat dat betekent (mijn lezing): de samenvatting in twee delen is de vorm. De lijst van uitspraken (fase 2), het
+tellen van bronnen per feit en de rest van fase 1 (groepen onder "Klopt het?", de kaart van een bewering, de
+sprekers) worden niet gebouwd. Wat op 2026-12-02 is gebouwd, blijft: stap 0, de voorpagina die een mening
+overslaat, en "Wie vindt wat?" als eigen blok.
+
+**Wat de reconstructie tegenhield.** De opdracht vroeg al om elk detail, maar de opmaakregels hielden het deel
+klein: hoogstens twee kopjes, per kopje "bij voorkeur 3-4" alinea's van 2 tot 4 zinnen. In de controles van de
+proef stond bij 11353 geen van de tijdstippen uit de artikelen (11.00, 11.10, 19.30 en 21.00 uur).
+
+**Gewijzigd in `prompt_factual`** (template en lokale `llm_config` gelijk):
+- Punt 7, nieuw blok "GEEN DETAIL OVERSLAAN": de artikelen één voor één nalopen; elke naam met functie, elk
+  tijdstip, elke plaats, elk getal, elke stap en elke uitspraak waarmee iemand iets deed; hetzelfde in meer
+  artikelen staat er één keer; ook de achtergrond die een artikel geeft; de reconstructie is zo lang als de
+  feiten vragen. Twee FOUT-voorbeelden (verzonnen, niet uit de proefitems).
+- Punt 10: onder een kopje van de reconstructie minstens twee alinea's "en verder zoveel als de feiten vragen".
+- Het veld `summary` in het schema: "Min 200 woorden, geen maximum", "zonder een detail over te slaan".
+- Eén FOUT-voorbeeld erbij onder "schrijf wat er is": "Andere bronnen geven deze details niet."
+
+**Gemeten** (drie items, drie rondes van drie aanroepen op Haiku, niets opgeslagen; "voor" is de controle van
+2026-12-02 met stap 0). De telling is ruw en zonder AI: van de getallen in cijfers en de woorden met een
+hoofdletter midden in een zin uit de gelezen artikelteksten, hoeveel staan er in de samenvatting. Een getal dat
+de samenvatting in letters schrijft ("zeven op de tien") telt niet mee, en tijdstempels van een liveblog tellen
+als gemist.
+
+| Item | Deel 1 in woorden, voor → na | Getallen, voor → na | Namen, voor → na | Duur na |
+|---|---|---|---|---|
+| 11353 | 494 → 963 | 4 → 8 van 18 | 62 → 79 van 120 | 201 s |
+| 11770 | 603 → 859 | 5 → 8 van 11 | 60 → 68 van 125 | 249 s |
+| 11682 | 570 → 849 | 7 → 6 van 16 | 74 → 91 van 172 | 128 s |
+
+- "Na" is de derde ronde, met de tekst die nu in de opdracht staat. De hele samenvatting wordt 1.350 tot 1.550
+  woorden (was 850 tot 1.000). Tijdlijn, invalshoeken en tegenspraken zijn ongeveer even groot gebleven
+  (6, 4 en 1 → 6, 3 en 2; 8, 3 en 1 → 7, 3 en 1; 4, 3 en 4 → 7, 3 en 4).
+- Nagelezen: deel 1 van 11353 (eerste ronde) en van 11682 (derde ronde). Bij 11353 staan nu beide vertrektijden
+  met hun krant, het Kamerlid Ergin, de stemming van Denk en de Partij voor de Dieren vlak voor de stemming, en
+  "ontluisterend" van Brekelmans. Bij 11682 de eerdere afspraken van Rwanda (Israël 2013, UNHCR 2019, het
+  Verenigd Koninkrijk 2022), de 250 migranten van de VS en de zeven op de tien. Geen oordeel in deel 1 gezien.
+- De uitkomst wisselt per aanroep. In de tweede ronde was 11682 korter dan de controle (871 woorden).
+- De tweede ronde had een zin erbij die het model de artikelen na het schrijven nog een keer liet nalopen. Twee
+  van de drie aanroepen duurden toen 592 en 596 seconden; de grens is 600 (`CLAUDE_CODE_TIMEOUT_SECONDS`), daarna
+  mislukt de analyse. Die zin is weggehaald. Niet opnieuw toevoegen zonder de duur te meten.
+- Wat blijft: de analyse leest hoogstens 16 artikelen (`LLM_PROMPT_ARTICLE_CAP`). Van de 29 items met een
+  samenvatting in twee delen hebben er 9 meer dan 16 artikelen; een detail dat alleen in een niet gelezen
+  artikel staat, komt er niet in. De proefitems lazen 17 van 31, 17 van 42 en 16 van 29.
+- De opgeslagen samenvattingen zijn niet opnieuw geschreven.
 
 ## Bijlage: de steekproeven van 2026-12-02
 

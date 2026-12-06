@@ -4,6 +4,7 @@
  * story), in the words of the analysis. What is there, not what is missing.
  */
 
+import { claimKind } from "@/lib/explore/kind";
 import { findOutletByName } from "@/lib/explore/media-landscape";
 import { outletSentencesIn } from "@/lib/explore/outlet-sentences";
 import { capitalize, parseSourcePart } from "@/lib/explore/speakers";
@@ -243,13 +244,14 @@ const UNNAMED = /\b(niet[- ]genoemde?|ongenoemde?|media)\b/i;
 
 /**
  * The claim of "Klopt het?" on the front page: one a named speaker makes before one an outlet makes
- * itself, and one with a question before one without.
+ * itself, and one with a question before one without. Only a claim brought as a fact: an opinion
+ * needs no evidence, so "zonder bewijs" would be unfair to it (Story 14.48).
  */
 export function frontClaim(event: Pick<EventListItem, "claims">): FrontClaim | null {
   let best: { claim: FrontClaim; score: number } | null = null;
   for (const item of event.claims ?? []) {
     const claim = item.claim.replace(/^['"‘’“”]+|['"‘’“”]+$/g, "").trim();
-    if (!claim) continue;
+    if (!claim || claimKind(item.presentedAs) === "mening") continue;
     // "NieuwRechts (introductie) / Frits Bosch": the first part that is a source
     const parsed =
       (item.by ?? "")

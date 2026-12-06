@@ -210,9 +210,11 @@ export async function listEvents(
         claim0:unsubstantiated_claims->0->>claim,
         claim0_by:unsubstantiated_claims->0->>source_in_article,
         claim0_question:unsubstantiated_claims->0->critical_questions->>0,
+        claim0_as:unsubstantiated_claims->0->>presented_as,
         claim1:unsubstantiated_claims->1->>claim,
         claim1_by:unsubstantiated_claims->1->>source_in_article,
-        claim1_question:unsubstantiated_claims->1->critical_questions->>0
+        claim1_question:unsubstantiated_claims->1->critical_questions->>0,
+        claim1_as:unsubstantiated_claims->1->>presented_as
       ),
       ${hasAnySourcesConfigured ? 'main:event_articles!inner ( articles!inner ( source_name ) ),' : ''}
       ${foreignOutlets.length ? 'picked:event_articles!inner ( articles!inner ( source_name ) ),' : ''}
@@ -303,7 +305,9 @@ export async function listEvents(
     const text = (value: unknown): string | null => (typeof value === "string" && value.trim() ? value.trim() : null);
     const claims: ListClaim[] = [0, 1].flatMap((i) => {
       const claim = text(insight?.[`claim${i}`]);
-      return claim ? [{ claim, by: text(insight[`claim${i}_by`]), question: text(insight[`claim${i}_question`]) }] : [];
+      return claim
+        ? [{ claim, by: text(insight[`claim${i}_by`]), question: text(insight[`claim${i}_question`]), presentedAs: text(insight[`claim${i}_as`]) }]
+        : [];
     });
 
     // Build source_breakdown from event_articles and find first image + latest article date

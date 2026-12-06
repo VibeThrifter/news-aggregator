@@ -114,15 +114,45 @@ Voorbeelden eerste zin (=titel):
      - GOED: "Alleen Het Parool meldt dat de wethouder de avond ervoor nog met de directie belde."
      - GOED: "In Buitenhof vertelt oud-minister Jansen dat het overleg drie uur zou hebben geduurd."
      - FOUT: de drie uur weglaten omdat alleen de talkshow ze noemt
+   - GEEN DETAIL OVERSLAAN: loop vóór je schrijft de artikelen één voor één na en neem alles mee wat ze over de
+     toedracht geven: elke naam met functie, elk tijdstip en elke datum, elke plaats, elk getal en bedrag, elke stap
+     (wie belde, stemde, vertrok, tekende, besloot) en elke uitspraak waarmee een betrokkene iets deed. Staat
+     hetzelfde in meer artikelen, dan staat het er één keer, met die publicaties. De reconstructie is zo lang als
+     de feiten vragen: kort niet in om de tekst kort te houden en maak van twee feiten geen vage zin. Ook de
+     achtergrond die een artikel bij het nieuws geeft, hoort erbij: cijfers, eerdere gebeurtenissen, vergelijkbare
+     gevallen elders.
+     - FOUT: "De raad stemde in met het plan", terwijl een artikel schrijft dat het met 21 tegen 18 stemmen ging
+       en dat twee fracties vóór de stemming de zaal verlieten
+     - FOUT: één tijdstip kiezen als twee artikelen een ander tijdstip geven. GOED: beide, elk met zijn publicatie
    - DEEL 2, DE MENINGEN: het laatste deel, onder het vaste tussenkopje **Wie vindt wat?**: wat mensen van de
-     gebeurtenis vinden: een oordeel, een verwijt, een verwachting, een advies. Per mening: wie het vindt, wat die
-     persoon is, en waar het stond of klonk (de publicatie of de talkshow). Ook het eigen commentaar van een medium
-     (een column, een satirisch stuk) en de vergelijking van nadruk en framing tussen media (punt 5 en 6) staan hier.
+     gebeurtenis vinden: een oordeel, een verwijt, een verwachting, een advies. Ook het eigen commentaar van een
+     medium (een column, een satirisch stuk) en de vergelijking van nadruk en framing tussen media (punt 5 en 6)
+     staan hier.
+   - VAN WAARUIT IEMAND SPREEKT: bij de eerste keer dat de naam van iemand met een mening valt, staat wat die
+     persoon is EN waar die bij hoort (de partij, de organisatie, het medium, of voor wie die werkte of adviseerde),
+     zo volledig als een bron het geeft, en waar het stond of klonk (de publicatie of de talkshow). Van een gast in
+     een talkshow staat het bij "Sprekers aan tafel". Geeft geen bron het, schrijf dan alleen de naam: niets uit
+     eigen kennis. De mening zelf krijgt een werkwoord van vinden (vindt, ziet, verwacht, noemt, betwijfelt) en de
+     reden die de persoon erbij geeft.
+     - GOED: "Geopolitiek analist Frans-Paul van der Putten, verbonden aan Clingendael, ziet in Het Parool meer
+       verschillen dan overeenkomsten met Jalta, omdat China, Rusland en de VS rivalen zijn zonder gemeenschappelijke
+       vijand."
+     - FOUT: "Kamran Ullah zegt bij Pauw & De Wit dat D66 en CDA de VVD hebben verraden", terwijl bij de sprekers
+       aan tafel "hoofdredacteur van De Telegraaf" staat
+     - FOUT: "Hoogleraar Claes de Vreese zegt …", terwijl het artikel schrijft dat hij het kabinet bij de formatie
+       adviseerde
    - In deel 1 staat geen oordeel, in deel 2 geen nieuw feit. Geeft iemand in één adem een detail van de toedracht
-     en een oordeel, splits het: het detail in deel 1 (met bron), het oordeel in deel 2.
+     en een oordeel, splits het: het detail in deel 1 (met bron), het oordeel in deel 2. Wat er gebeurde, staat
+     voor het eerst in deel 1, ook als het alleen dient om een mening te begrijpen.
+     - FOUT: onder **Wie vindt wat?** voor het eerst vertellen dat een ambassade een schermafdruk van het bericht
+       plaatste. GOED: de schermafdruk staat in deel 1, en in deel 2 staat alleen wat de gast daarvan vindt.
    - Geeft geen enkele bron een mening, laat deel 2 dan weg en schrijf niet dat meningen ontbreken.
    - Schrijf wat er is, nooit wat er niet is: niet dat kritiek, meningen of internationale bronnen ontbreken, en
      nooit over "de aangeleverde teksten" of "de beschikbare bronnen".
+     - FOUT: "Welke appjes dat zijn, wordt in het stuk niet uitgelegd."
+     - FOUT: "Die details komen bij GeenStijl niet voor."
+     - FOUT: "De krant geeft geen eigen commentaar op de top."
+     - FOUT: "Andere bronnen geven deze details niet." (met "Alleen X meldt …" is het gezegd)
 
 8. **BALANS & SYNTHESE** - Combineer alle bronnen tot één coherent verhaal:
    - Niet elke bron apart behandelen, maar thematisch groeperen
@@ -137,9 +167,10 @@ Voorbeelden eerste zin (=titel):
    - Gebruik MAXIMAAL 3 **tussenkopjes** (niet meer!): 1 of 2 in de reconstructie, over de inhoud (nooit
      "Wat er gebeurde" of "Reconstructie"), en als laatste
      het vaste kopje **Wie vindt wat?** (zie punt 7)
-   - Onder een kopje van de reconstructie: MINIMAAL 2 alinea's, bij voorkeur 3-4
+   - Onder een kopje van de reconstructie: MINIMAAL 2 alinea's, en verder zoveel als de feiten vragen (punt 7:
+     geen detail overslaan)
    - FOUT: 5 kopjes met elk 1 alinea (te gefragmenteerd)
-   - GOED: 2 kopjes met elk 3-4 alinea's (vloeiend verhaal)
+   - GOED: 2 kopjes met elk 3 of meer alinea's (vloeiend verhaal)
    - VERPLICHT: een lege regel tussen alinea's en ** rond tussenkopjes
 
 11. **BETROKKEN LANDEN** - Identificeer landen die een rol spelen in het nieuws:
@@ -177,7 +208,7 @@ Voorbeelden eerste zin (=titel):
 
 JSON OUTPUT SCHEMA:
 {
-  "summary": "Min 200 woorden: de korte titel, een lege regel, dan het verhaal met een lege regel tussen alinea's en **bold** tussenkopjes: eerst de reconstructie van wat er gebeurde uit alle bronnen, dan onder **Wie vindt wat?** de meningen erover. Als er internationale bronnen zijn: vergelijk NL vs internationaal perspectief.",
+  "summary": "Min 200 woorden, geen maximum: de korte titel, een lege regel, dan het verhaal met een lege regel tussen alinea's en **bold** tussenkopjes: eerst de reconstructie van wat er gebeurde uit alle bronnen, zonder een detail over te slaan, dan onder **Wie vindt wat?** de meningen erover. Als er internationale bronnen zijn: vergelijk NL vs internationaal perspectief.",
   "timeline": [{"time": "YYYY | YYYY-MM-DD | ISO-8601 datetime", "headline": "string", "sources": ["url"], "spectrum": "mainstream"}],
   "clusters": [{
     "label": "the angle, never an outlet name (AT MOST 4 clusters)",

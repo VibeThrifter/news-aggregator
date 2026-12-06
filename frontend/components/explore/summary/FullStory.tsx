@@ -4,6 +4,7 @@ import { Children, isValidElement, useMemo, type ReactNode } from "react";
 import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 
 import { remarkEntityLinks } from "@/lib/explore/entity-links";
+import { OPINIONS_HEADING, splitOpinions } from "@/lib/explore/summary";
 
 import { EntityInline, OutletInline } from "../entity/EntityText";
 import { useEntityLinks } from "../entity/EntityLinks";
@@ -25,10 +26,26 @@ function isBoldLine(children: ReactNode): boolean {
 }
 
 /**
- * The whole summary in the page, in the letter of its first paragraph. Outlets and names are
- * tappable like in every other text: the same targets as `EntityText`, each linked once.
+ * The whole summary in the page, in the letter of its first paragraph. What happened comes first;
+ * what people think of it ("Wie vindt wat?", Story 14.48) stands in its own block under it, so an
+ * opinion is never read as part of the course of events.
  */
 export function FullStory({ markdown }: { markdown: string }) {
+  const { story, opinions } = useMemo(() => splitOpinions(markdown), [markdown]);
+  if (!opinions) return <Story markdown={markdown} />;
+  return (
+    <div className="space-y-5">
+      {story ? <Story markdown={story} /> : null}
+      <section aria-label={OPINIONS_HEADING} className="rounded-2xl border border-paper-300 bg-paper-100 px-4 py-4">
+        <h3 className="mb-3 font-serif text-lg font-bold leading-snug text-ink-900">{OPINIONS_HEADING}</h3>
+        <Story markdown={opinions} />
+      </section>
+    </div>
+  );
+}
+
+/** Outlets and names are tappable like in every other text: the same targets as `EntityText`, each linked once. */
+function Story({ markdown }: { markdown: string }) {
   const context = useEntityLinks();
   const links = useMemo(() => context?.links ?? [], [context]);
   const remarkPlugins = useMemo(() => [remarkEntityLinks(links)], [links]);
