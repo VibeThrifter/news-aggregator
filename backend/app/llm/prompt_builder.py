@@ -88,7 +88,9 @@ TALKSHOW_NOTE = (
     "de kop van het verslag staat, bij \"Sprekers aan tafel\", of in een artikel. Staat een naam "
     "alleen in de tekst van het verslag, schrijf dan niet de naam maar wat die persoon is of deed "
     "(\"een Kamerlid\", \"iemand van de VVD\"). Deze uitleg is voor jou: schrijf in de "
-    "samenvatting niet dat het verslag uit ondertiteling komt of door AI is gemaakt."
+    "samenvatting niet dat het verslag uit ondertiteling komt of door AI is gemaakt, en schrijf "
+    "niet \"het verslag\" of \"Sprekers aan tafel\": voor de lezer is het de uitzending "
+    "(\"bij Pauw & De Wit zegt …\", \"in Buitenhof vertelt …\")."
 )
 
 PRESS_NOTE = (

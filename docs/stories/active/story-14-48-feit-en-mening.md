@@ -393,7 +393,32 @@ als gemist.
 - Wat blijft: de analyse leest hoogstens 16 artikelen (`LLM_PROMPT_ARTICLE_CAP`). Van de 29 items met een
   samenvatting in twee delen hebben er 9 meer dan 16 artikelen; een detail dat alleen in een niet gelezen
   artikel staat, komt er niet in. De proefitems lazen 17 van 31, 17 van 42 en 16 van 29.
-- De opgeslagen samenvattingen zijn niet opnieuw geschreven.
+- De opgeslagen samenvattingen zijn op 2026-12-06 opnieuw geschreven, zie hieronder.
+
+### De 29 samenvattingen opnieuw geschreven (2026-12-06, na "ok" van de eigenaar)
+
+- De 29 items met een samenvatting in twee delen, elk een feitelijke en een kritische analyse op Haiku, zonder
+  de buitenlandse verrijking (`skip_international_enrichment`); geen aanroep mislukte. Twee items (11353 en
+  12044) zijn daarna nog één keer geschreven, dus 62 aanroepen in totaal.
+- De backend is hiervoor niet gestart. Het nieuws staat sinds 2026-11-19 stil; bij een start archiveert Event
+  Maintenance elk item dat langer dan 14 dagen niets kreeg (`EVENT_RETENTION_DAYS`), en de voorpagina toont
+  alleen niet-gearchiveerde items. De analyses draaiden los (`InsightService.generate_for_event`) en zijn met één
+  ronde van `PublishService.publish_once` naar Supabase gestuurd (29 analyses, 16 items, en de entiteiten en
+  relaties die lokaal nog wachtten).
+- Uitkomst over de 29: de samenvattingen gingen samen van 19.491 naar 25.899 woorden, deel 1 van 12.155 naar
+  17.542 (+44 %). Bij 27 van de 29 is deel 1 langer geworden (niet bij 11563 en 13014). Alle 29 hebben het kopje "Wie vindt wat?" één keer.
+- Elke analyse verschilt van de vorige, ook buiten de samenvatting: 12044 had 4 momenten in de tijdlijn en heeft
+  er nu 1; 11353 had geen beweringen onder "Klopt het?" en heeft er nu 9.
+- Gezien bij het nalezen: taal uit de opdracht in de tekst ("in Sprekers aan tafel aangeduid als …", "Het verslag
+  noemt geen concrete afspraken …", "volgens het verslag"), in 6 van de 29 (vóór het herschrijven in 2).
+  `TALKSHOW_NOTE` zegt nu dat de samenvatting niet "het verslag" of "Sprekers aan tafel" schrijft; 11353 en
+  12044 zijn daarmee opnieuw geschreven en hebben het niet meer. In 11795, 11869, 12301 en mogelijk 12553 staat
+  "het verslag" nog.
+- "Hubert Smeets van Raam" staat nog in 11770: de naam komt uit het talkshowstuk.
+- Gezien op de lokale site, 390 px breed, na "Lees alles": 11353 en 12044 tonen de nieuwe tekst met "Samenvatting
+  door AI.", zonder schuiven opzij.
+- De analyses van vóór het herschrijven staan in `data/statements-measure/summaries-before-2026-12-06.json`
+  (niet in git).
 
 ## Bijlage: de steekproeven van 2026-12-02
 
