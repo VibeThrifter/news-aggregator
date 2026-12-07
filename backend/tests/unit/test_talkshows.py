@@ -21,9 +21,11 @@ from backend.app.feeds.talkshows import (
     TranscriptBlockedError,
     TranscriptUnavailableError,
     clock,
+    duration_of,
     load_talkshows,
     marked_text,
     parse_clock,
+    sections,
     video_url,
 )
 from backend.app.services import talkshows as module
@@ -32,6 +34,7 @@ from backend.app.services.talkshows import (
     TalkshowSplit,
     allowed_speaker,
     build_parts,
+    join_at_cuts,
     quote_in_captions,
     split_prompt,
 )
@@ -110,18 +113,56 @@ def feed_item(video_id: str = "BCWCOQnq2K0", *, hours: float = 2, title: str = T
 
 def test_the_shipped_list_holds_the_five_programmes() -> None:
     shows = {show.id: show for show in load_talkshows(SHOWS_FILE)}
-    assert set(shows) == {
+    assert {show_id for show_id, show in shows.items() if show.enabled} == {
         "pauwendewit",
         "buitenhof",
         "nieuwsvandedag",
         "vandaaginside",
         "nporadio1",
     }
+    # The alternative tables of 2026-12-06 are off until they are measured
+    assert {show_id for show_id, show in shows.items() if not show.enabled} == {
+        "lighthousetv",
+        "blckbx",
+        "ongehoordnederland",
+        "leftlaser",
+        "eva",
+        "denieuwewereld",
+        "cafeweltschmerz",
+    }
+    dnw = shows["denieuwewereld"]
+    assert dnw.max_seconds(30, "De ontkenning van Nederland | DNW Politiek #2443", None) == 110 * 60
+    assert dnw.max_seconds(30, "Ruimtetijd en Zwarte Gaten | Erik Verlinde #2432", None) == 30 * 60
+    assert dnw.news_window == timedelta(days=7)
+    blckbx = shows["blckbx"]
+    assert (
+        blckbx.max_seconds(30, "Zembla en de framing van FvD", "Vandaag in blcbkx Today met …")
+        == 110 * 60
+    )
+    assert not blckbx.skips("Zembla en de framing van FvD, Soul Session blikt terug")
+    assert blckbx.skips("Waarom mensen in verhalen geloven | Maarten Oversier in Soul Session")
+    assert shows["buitenhof"].news_window == timedelta(hours=72)
     assert shows["pauwendewit"].skips(
         "Vergoeding kosten in zaak Marco Borsato | Belleman & Van Dop"
     )
     assert not shows["pauwendewit"].skips("Femicide in Houten | Pauw & De Wit")
     assert shows["nporadio1"].skips("Vrees voor einde democratieën Europa? | de Jortcast #145")
+
+
+def test_a_programme_looks_back_a_week_at_most(tmp_path: Path) -> None:
+    path = tmp_path / "shows.yaml"
+    path.write_text(
+        "shows:\n  x:\n    name: X\n    channel_id: UCxNAO8eeqqFB-AECp4GHR0A\n    news_days: 8\n"
+    )
+    with pytest.raises(ValueError):
+        load_talkshows(path)
+    path.write_text(
+        "shows:\n  x:\n    name: X\n    channel_id: UCxNAO8eeqqFB-AECp4GHR0A\n    long_match: '(a'\n"
+    )
+    with pytest.raises(ValueError):
+        load_talkshows(path)
+    # Without its own length a programme keeps the setting, whatever long_match says
+    assert SHOW.max_seconds(30, "Weekoverzicht", None) == 30 * 60
 
 
 def test_a_channel_id_must_look_like_one(tmp_path: Path) -> None:
@@ -380,6 +421,7 @@ def make_service(
     match_llm=None,
     transcripts=None,
     start_items=False,
+    show: Talkshow = SHOW,
     **settings,
 ) -> TalkshowService:
     index = FakeIndex(near)
@@ -388,7 +430,7 @@ def make_service(
         return start_items
 
     return TalkshowService(
-        shows=[SHOW],
+        shows=[show],
         session_factory=factory,
         vector_index=index,
         embedder=FakeEmbedder(index),
@@ -930,3 +972,219 @@ def test_a_video_of_another_programme_on_the_channel_gets_its_name() -> None:
     assert (
         inside.for_video("Wierd Duk over Van Baarle", "bij Vandaag Inside").name == "Vandaag Inside"
     )
+
+
+# --- whole episodes in sections and the news of the week (vervolg 2026-12-06) -----------------
+
+WEEKLY = Talkshow(
+    id="weektafel",
+    name="Buitenhof",
+    channel_id="UCxNAO8eeqqFB-AECp4GHR0A",
+    max_minutes=110,
+    news_days=7,
+)
+
+
+def test_sections_cut_where_the_captions_are_silent() -> None:
+    lines = [CaptionLine(float(s), 4.0, f"zin {s}") for s in range(0, 3600, 5)]
+    # A pause of 12 seconds a minute before the middle: the cut falls there, not on the minute
+    pause = next(i for i, line in enumerate(lines) if line.start == 1740)
+    lines = [
+        *lines[:pause],
+        *(CaptionLine(line.start + 12, line.duration, line.text) for line in lines[pause:]),
+    ]
+    parts = sections(lines, length=1800, look=90)
+    assert len(parts) == 3  # 60 min + 12 s: three sections of about 20 minutes
+    assert [line for part in parts for line in part] == lines  # nothing lost, nothing twice
+    assert all(duration_of(part) - part[0].start <= 1800 + 90 for part in parts)
+    two = sections(lines, length=1900, look=90)
+    assert len(two) == 2 and two[1][0].start == 1752
+    assert sections(lines[:100]) == [lines[:100]]
+
+
+def test_a_section_prompt_says_which_part_with_the_times_of_the_whole_video() -> None:
+    lines = captions(4000)
+    second = sections(lines)[1]
+    prompt = split_prompt(
+        show=WEEKLY,
+        title=TITLE,
+        description=DESCRIPTION,
+        published_at=NOW,
+        lines=second,
+        section=(2, 3, duration_of(lines)),
+    )
+    assert "you read part 2 of 3" in prompt and "Split this part (2 of 3)" in prompt
+    assert f"[{clock(second[0].start)}]" in prompt and "[0:00]" not in prompt
+    whole = split_prompt(
+        show=SHOW, title=TITLE, description=DESCRIPTION, published_at=NOW, lines=captions()
+    )
+    assert "Most videos have ONE topic" in whole and "part 1" not in whole
+
+
+class SectionLLM:
+    """One answer per section, in order."""
+
+    def __init__(self, answers: list[TalkshowSplit]) -> None:
+        self.answers = list(answers)
+        self.prompts: list[str] = []
+
+    async def resolved(self) -> str:
+        return "claude-code:haiku"
+
+    async def generate_json(self, prompt, schema):
+        self.prompts.append(prompt)
+        return SimpleNamespace(payload=self.answers.pop(0))
+
+
+def _episode_answers() -> list[TalkshowSplit]:
+    vvd = {"onderwerp": "Het VVD-congres en de positie van Yeşilgöz.", "uitspraken": []}
+    cells = {
+        "onderwerp": "Het cellentekort: gevangenen gaan eerder vrij.",
+        "kop": "Buitenhof: cellentekort dwingt tot vervroegde vrijlating",
+        "tekst": "De tafel bespreekt het cellentekort.",
+        "uitspraken": [],
+    }
+    return [
+        split(topic(**vvd, van="0:00", tot="22:10", tekst="Eerste helft over de VVD.")),
+        split(
+            topic(**vvd, van="22:20", tot="30:00", tekst="Tweede helft over de VVD."),
+            topic(**cells, van="30:00", tot="44:00"),
+        ),
+        split(
+            topic(
+                van="44:30",
+                tot="66:00",
+                onderwerp="Boeken van het jaar.",
+                nieuws=False,
+                kop="Buitenhof: de boeken van het jaar",
+                tekst="Een gesprek over boeken.",
+                uitspraken=[],
+            )
+        ),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_whole_episode_is_read_in_sections_and_one_topic_over_a_cut_is_one_piece() -> None:
+    factory, engine = await make_session_factory()
+    try:
+        vvd = await seed(factory, title="Yeşilgöz blijft VVD-leider na congres")
+        cells = await seed(factory, title="Gevangenen eerder vrij door cellentekort")
+        llm = SectionLLM(_episode_answers())
+        service = make_service(
+            factory,
+            near={"VVD": {vvd: 0.7}, "cellentekort": {cells: 0.7}},
+            items=[feed_item()],
+            split_llm=llm,
+            transcripts=Transcripts(captions(4000)),
+            show=WEEKLY,
+        )
+        result = await service.run_cycle()
+        assert result["split"] == 1
+        assert len(llm.prompts) == 3 and "part 3 of 3" in llm.prompts[2]
+        async with factory() as session:
+            video = await session.get(TalkshowVideo, "BCWCOQnq2K0")
+        first, second, third = video.parts
+        assert first["event_id"] == vvd and first["start"] == 0 and first["end"] == 1800
+        assert "Eerste helft" in first["text"] and "Tweede helft" in first["text"]
+        assert second["event_id"] == cells and second["status"] == "linked"
+        assert third["status"] == "not_news"
+        pieces = await _talkshow_articles(factory)
+        assert sorted(a.source_metadata["talkshow"]["start"] for a in pieces) == [0, 1800]
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_a_long_video_outside_long_match_or_the_setting_gets_no_call() -> None:
+    factory, engine = await make_session_factory()
+    try:
+        llm = FakeSplitLLM()
+        only_weekly = Talkshow(
+            id="weektafel",
+            name="Buitenhof",
+            channel_id="UCxNAO8eeqqFB-AECp4GHR0A",
+            max_minutes=110,
+            long_match="Weekoverzicht",
+        )
+        service = make_service(
+            factory,
+            near={},
+            items=[feed_item()],
+            start_items=True,
+            split_llm=llm,
+            transcripts=Transcripts(captions(4000)),
+            show=only_weekly,
+        )
+        assert (await service.run_cycle())["too_long"] == 1
+        assert llm.calls == 0
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_an_episode_without_room_waits_with_its_captions_for_the_next_round() -> None:
+    factory, engine = await make_session_factory()
+    try:
+        vvd = await seed(factory, title="Yeşilgöz blijft VVD-leider na congres")
+        llm = SectionLLM(_episode_answers())
+        transcripts = Transcripts(captions(4000))
+        service = make_service(
+            factory,
+            near={"VVD": {vvd: 0.7}},
+            items=[feed_item()],
+            split_llm=llm,
+            transcripts=transcripts,
+            show=WEEKLY,
+        )
+        assert (await service.run_cycle(max_asks=2))["waiting_budget"] == 1
+        assert llm.prompts == []
+        async with factory() as session:
+            video = await session.get(TalkshowVideo, "BCWCOQnq2K0")
+            assert video.status == "waiting_budget" and video.transcript
+        assert (await service.run_cycle())["split"] == 1
+        assert len(llm.prompts) == 3
+        assert transcripts.asked == ["BCWCOQnq2K0"]  # the kept captions, not YouTube again
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_a_weekly_table_finds_the_news_of_the_week() -> None:
+    factory, engine = await make_session_factory()
+    try:
+        older = await seed(factory, title="Yeşilgöz blijft VVD-leider na congres", hours=5 * 24)
+        service = make_service(factory, near={"VVD": {older: 0.7}}, items=[])
+        text = "Het VVD-congres en Yeşilgöz"
+        assert await service.candidates(text, now=NOW) == []
+        found = await service.candidates(text, now=NOW, window=WEEKLY.news_window)
+        assert [c.event.id for c in found] == [older]
+    finally:
+        await engine.dispose()
+
+
+def test_join_at_cuts_only_joins_the_same_item_over_a_cut() -> None:
+    def part(index: int, event_id: int | None, status: str = "linked"):
+        return module.Part(
+            index=index,
+            start=index * 100,
+            end=index * 100 + 90,
+            topic="t",
+            news=True,
+            headline=f"kop {index}",
+            text=f"tekst {index}",
+            event_id=event_id,
+            status=status,
+        )
+
+    joined = join_at_cuts(
+        [part(0, 7), part(1, 7), part(2, 8), part(3, 8, "waiting"), part(4, 9)], {1, 3}
+    )
+    # 0+1: same item over a cut; 1 and 2 not (other item); 3 waits; 4 opens no section
+    assert [(p.index, p.event_id, p.end) for p in joined] == [
+        (0, 7, 190),
+        (1, 8, 290),
+        (2, 8, 390),
+        (3, 9, 490),
+    ]
+    assert joined[0].text == "tekst 0\n\ntekst 1"

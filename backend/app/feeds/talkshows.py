@@ -10,9 +10,10 @@ pipeline by itself.
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +28,16 @@ SHOWS_FILE = Path(__file__).resolve().parents[1] / "data" / "talkshows.yaml"
 FEED_URL = "https://www.youtube.com/feeds/videos.xml?channel_id={channel_id}"
 # A time mark in the text for the LLM about every 30 seconds ("[12:30]")
 MARK_EVERY_SECONDS = 30
+# A candidate must be current Dutch news: an article of the last 72 hours (a talk show reacts,
+# often a day later). A weekly table talks about the news of the week: its own ``news_days``,
+# at most NEWS_DAYS_MAX (the shared vector index looks back 7 days; an item idle for 14 days is
+# archived and is no candidate anyway)
+DUTCH_WINDOW = timedelta(hours=72)
+NEWS_DAYS_MAX = 7
+# A whole episode (blckbx today, DNW Politiek: 90-105 minutes) goes to the LLM in sections of
+# about this length, each cut where the captions are silent longest near the cut
+SECTION_SECONDS = 25 * 60
+SECTION_LOOK_SECONDS = 90
 
 
 def _compiles(pattern: str) -> str:
@@ -55,6 +66,17 @@ class TalkshowConfig(BaseModel):
     skip_titles: list[str] = Field(default_factory=list)
     programmes: list[ProgrammeConfig] = Field(default_factory=list)
     enabled: bool = True
+    # Longer videos than talkshows_max_minutes, up to this, are read in sections; with
+    # long_match only videos whose title or description match it (the weekly table, not the
+    # channel's interviews and lectures)
+    max_minutes: int | None = Field(default=None, ge=1, le=240)
+    long_match: str | None = None
+    news_days: int | None = Field(default=None, ge=1, le=NEWS_DAYS_MAX)
+
+    @field_validator("long_match")
+    @classmethod
+    def _long_match_compiles(cls, pattern: str | None) -> str | None:
+        return _compiles(pattern) if pattern is not None else None
 
     @field_validator("skip_titles")
     @classmethod
@@ -74,10 +96,31 @@ class Talkshow:
     # (name, pattern): other programmes the channel puts online (De Oranjezondag on Vandaag Inside)
     programmes: tuple[tuple[str, str], ...] = field(default_factory=tuple)
     enabled: bool = True
+    max_minutes: int | None = None
+    long_match: str | None = None
+    news_days: int | None = None
 
     @property
     def feed_url(self) -> str:
         return FEED_URL.format(channel_id=self.channel_id)
+
+    @property
+    def news_window(self) -> timedelta:
+        """How old the Dutch news may be that a topic of this programme joins."""
+
+        return timedelta(days=self.news_days) if self.news_days else DUTCH_WINDOW
+
+    def max_seconds(self, default_minutes: int, title: str | None, description: str | None) -> int:
+        """The longest video of this programme that is read (longer than ``default_minutes``:
+        in sections)."""
+
+        if self.max_minutes is None or self.max_minutes <= default_minutes:
+            return default_minutes * 60
+        if self.long_match and not re.search(
+            self.long_match, f"{title or ''}\n{description or ''}", re.IGNORECASE
+        ):
+            return default_minutes * 60
+        return self.max_minutes * 60
 
     def for_video(self, title: str | None, description: str | None) -> Talkshow:
         """This programme under the name the video is of: a piece says "<Naam> bij <programma>",
@@ -115,6 +158,9 @@ def load_talkshows(path: Path = SHOWS_FILE) -> list[Talkshow]:
                 skip_titles=tuple(config.skip_titles),
                 programmes=tuple((p.name, p.match) for p in config.programmes),
                 enabled=config.enabled,
+                max_minutes=config.max_minutes,
+                long_match=config.long_match,
+                news_days=config.news_days,
             )
         )
     return shows
@@ -278,6 +324,41 @@ def marked_text(lines: list[CaptionLine], every: int = MARK_EVERY_SECONDS) -> st
     return " ".join(parts)
 
 
+def sections(
+    lines: list[CaptionLine],
+    *,
+    length: int = SECTION_SECONDS,
+    look: int = SECTION_LOOK_SECONDS,
+) -> list[list[CaptionLine]]:
+    """The captions of a whole episode in sections of about ``length`` seconds (equal parts),
+    each cut before the line with the longest silence before it within ``look`` seconds of the
+    cut, so a cut falls between two sentences rather than inside one. One section when the
+    video is not longer than ``length``."""
+
+    duration = duration_of(lines)
+    count = math.ceil(duration / length) if duration > length else 1
+    if count <= 1:
+        return [list(lines)]
+    cuts: list[int] = []
+    for number in range(1, count):
+        target = duration * number / count
+        floor = cuts[-1] + 1 if cuts else 1
+        window = range(floor, len(lines))
+        if not window:
+            break
+        near = [i for i in window if abs(lines[i].start - target) <= look] or [
+            min(window, key=lambda i: abs(lines[i].start - target))
+        ]
+
+        def silence(i: int) -> float:
+            before = lines[i - 1]
+            return lines[i].start - (before.start + before.duration)
+
+        cuts.append(max(near, key=lambda i: (silence(i), -abs(lines[i].start - target))))
+    bounds = [0, *cuts, len(lines)]
+    return [list(lines[a:b]) for a, b in zip(bounds, bounds[1:], strict=False) if b > a]
+
+
 def text_between(lines: list[CaptionLine], start: int, end: int) -> str:
     """The captions from ``start`` to ``end`` seconds (to check a statement against them)."""
 
@@ -286,6 +367,7 @@ def text_between(lines: list[CaptionLine], start: int, end: int) -> str:
 
 __all__ = [
     "CaptionLine",
+    "DUTCH_WINDOW",
     "SHOWS_FILE",
     "Talkshow",
     "TalkshowFeedReader",
@@ -297,6 +379,7 @@ __all__ = [
     "load_talkshows",
     "marked_text",
     "parse_clock",
+    "sections",
     "text_between",
     "video_url",
 ]

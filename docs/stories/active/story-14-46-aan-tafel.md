@@ -5,7 +5,8 @@ tot de drempel gemeten is. De eigenaar besliste over beslissing 2, 5, 7 en 10 (g
 de bouw over het opdelen (beslissing 1); de rest zijn aanbevelingen die hij kan omgooien. Pas als het live gaat,
 hoort deze story in `epic-14-een-beeld.md`.
 
-Vervolg, plan van 2026-12-06, niet gebouwd: alternatieve tafels en lange afleveringen (zie onderaan).
+Vervolg, plan en bouw van 2026-12-06: alternatieve tafels en lange afleveringen (zie onderaan). De zeven nieuwe
+programma's staan uit tot de meting.
 
 ## Doel
 
@@ -304,13 +305,14 @@ bronnen", en daarna: "een reconstructie van de gebeurtenis vs de meningen erover
   samenvattingen zijn gemiddeld een derde langer. De oude teksten zijn niet bewaard in de database.
 - Idee van de eigenaar, niet gebouwd: "misschien dat verschil feit en mening helemaal in de kern moet zitten van alles".
 
-## Vervolg: alternatieve tafels en lange afleveringen (plan 2026-12-06, niet gebouwd)
+## Vervolg: alternatieve tafels en lange afleveringen (plan en bouw 2026-12-06, staat uit)
 
 Vraag van de eigenaar (2026-12-06): "Kunnen we ook alternatieve talkshows toevoegen die nieuws events bespreken?
 Lighthouse tv, nieuwe wereld, blckbx.. niet interviews maar de reguliere nieuws van de week achtige gesprekke.. of
 andere gesprekken waarin events worden besproken van laatste week/maand", en: "en nog meer talkshows die we in het
-spectrum missen?". Op het voorstel om stap 1 en 2 hieronder in dit plan te zetten zei hij "ok". Welke programma's
-erin komen heeft hij nog niet gekozen; de keuze hieronder is een aanbeveling.
+spectrum missen?". Op het voorstel om stap 1 en 2 hieronder in dit plan te zetten zei hij "ok", daarna "ja n bouw
+het plan". Welke programma's erin komen heeft hij niet apart gekozen; de keuze hieronder is mijn aanbeveling, en
+alle zeven staan uit.
 
 ### Gekeken (2026-12-06, zonder AI)
 
@@ -390,6 +392,39 @@ Voor blckbx today, de tafel van Lighthouse TV, DNW Politiek en het Weekoverzicht
    DNW Politiek.
 
 Niet in dit plan: Wynia's Week (één gast, eerder een interview) en de kanalen die niet gemeten zijn.
+
+### Gebouwd (2026-12-06)
+
+- `backend/app/data/talkshows.yaml`: Lighthouse TV, blckbx, Ongehoord Nederland, Left Laser, Eva, De Nieuwe Wereld
+  en Café Weltschmerz, elk `enabled: false`, met de `skip_titles` van stap 1 (blckbx: `in Soul Session`, want de
+  titel van blckbx today kan "Soul Session blikt terug" bevatten). Hun logo's staan in `SOURCE_LOGOS`.
+- Per programma (`TalkshowConfig`/`Talkshow` in `backend/app/feeds/talkshows.py`): `max_minutes`, `news_days`
+  (hoogstens 7, `NEWS_DAYS_MAX`) en `long_match`. Dat laatste staat niet in het plan: een reguliere expressie op titel
+  en beschrijving, alleen die video's mogen langer zijn dan 30 minuten. Zonder dat zou De Nieuwe Wereld ook elke
+  lezing over filosofie of gezondheid van 100 minuten in vier aanroepen lezen. Ingevuld voor blckbx
+  (`(blckbx|blcbkx) today|nieuws van de week|nieuws vd week`), De Nieuwe Wereld (`NvdW|Nieuws van de Week|DNW
+  Politiek`) en Café Weltschmerz (`Weekoverzicht`). Lighthouse TV heeft geen vaste titel voor de tafel: daar mag elke
+  video tot 110 minuten, en het voorfilter (zonder nieuwsitem in de buurt geen ondertiteling, geen AI) houdt de
+  interviews tegen. Na te lopen bij de meting.
+- `sections()` (`backend/app/feeds/talkshows.py`): een hele aflevering in gelijke delen van ongeveer 25 minuten
+  (`SECTION_SECONDS`), elke knip vóór de regel met de langste stilte binnen 90 seconden (`SECTION_LOOK_SECONDS`). Een
+  aflevering van 100 minuten geeft vier delen.
+- `process_video` (`backend/app/services/talkshows.py`): elk deel een eigen aanroep met "part k of n" en de tijden van
+  de hele video (`split_prompt(section=…)`); `build_parts(span=…)` houdt de tijden binnen het deel. Daarna eerst alle
+  oordelen (`decide_part`), dan het samenvoegen (`join_at_cuts`: het laatste onderwerp van een deel en het eerste van
+  het volgende worden één stuk als ze bij hetzelfde nieuwsitem uitkomen), dan het schrijven (`write_part`).
+  `place_part` doet nog hetzelfde voor één onderwerp (het opnieuw vragen, het meetscript).
+- Budget: past het aantal delen niet meer in de aanroepen van deze ronde, dan bewaart de video zijn ondertiteling met
+  status `waiting_budget` en gaat de volgende ronde meteen verder. Ook een video waarvan het opdelen mislukte, leest bij
+  de nieuwe poging de bewaarde ondertiteling in plaats van YouTube opnieuw te vragen.
+- Kandidaten: `candidates(window=…)` met het venster van het programma (`Talkshow.news_window`; anders 72 uur), ook
+  bij het opnieuw vragen en in `scripts/measure_talkshows.py`.
+- Tests (`backend/tests/unit/test_talkshows.py`, 35 groen, 8 nieuw): de lijst (zeven uit), `news_days` hoogstens 7, knippen bij
+  de stilte, de prompt van een deel, een aflevering van 66 minuten in drie delen met één onderwerp over de knip als één
+  stuk, `long_match`, wachten op ruimte zonder YouTube opnieuw te vragen, nieuws van vijf dagen oud alleen met een
+  weekvenster, `join_at_cuts`.
+- Niet gedaan: de meting. Het nieuws staat op pauze (niets na 19 november om aan te koppelen) en YouTube weigerde op
+  2026-12-06 ondertiteling vanaf deze Mac. Pas na de meting gaat een programma aan, per programma met `enabled: true`.
 
 ### Risico's van dit vervolg
 

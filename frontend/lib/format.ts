@@ -104,6 +104,14 @@ const SOURCE_LOGOS: Record<string, string> = {
   // On the channel of Vandaag Inside
   "De Oranjezondag": CHANNEL_PICTURE("7eSHxno1_rQRK3hUjUD8-93GKicmIWXVs329WxiFivT-MvcUYSJLhvrw4KxKoK8-AcKu-owUKA"),
   "NPO Radio 1": CHANNEL_PICTURE("R_n6YCB0rfVPekeB5lbjgBOcsnEEpI-5yHLYXvDxYXlG5E5rU8Z912O6Yc8LzQzL3pBAn0xuHA"),
+  // Alternatieve tafels (off in talkshows.yaml until measured)
+  "Lighthouse TV": CHANNEL_PICTURE("OwXAnOK0EnumT-uuQcCTveLjBI4j6enClRYUQtpyd_p5H1xerLiZU2ejJpiL0Ut0zlwpLVVmGQ"),
+  blckbx: CHANNEL_PICTURE("U-LURj7HX1TbOWOFB5WEW4ck9fnhzKfYdo1tzW9lxUydcDBk18VUlBy_fy9eAB9M4md5rGJ94c4"),
+  "Ongehoord Nederland": CHANNEL_PICTURE("MVdz4bDfJKY85KurXOg0W3s8oe3KEBqHQwxHt-J-y2k2kfciMvpOlqAnoNdTfyjj3T35foyv1fc"),
+  "Left Laser": CHANNEL_PICTURE("uNz9hJcVaGLMEzSM2LR4Jz4Dl4lv0Z3D01GYDiHznXIHP5tcwZ3P6C5kxJKGvhSdC-SmUUXIuA"),
+  Eva: CHANNEL_PICTURE("Ul_H25QxaMaktdpqYbtAgiOYS9tSCA4-VjL42XmrWDeveGEtd5ve7tc9gXjcnIXUJYxVYwG4A9I"),
+  "De Nieuwe Wereld": CHANNEL_PICTURE("DU0kEV-5KRgqMqBKSel9xlsF7CaLD20oMPoGg8plyfoogdyVUUcGo-ac1BmmYBTxyqcwgDpJIA"),
+  "Café Weltschmerz": CHANNEL_PICTURE("uI1A_8Z5d0dA7F3aacQckjm_5NodarI46VcWhPpOwWvrYeVbtaVVEIRiqDVISHB5oALUyUsa"),
 };
 
 /** The source's own logo when its domain does not give it (a talk show), else null. */

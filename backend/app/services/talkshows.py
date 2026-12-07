@@ -50,6 +50,7 @@ from backend.app.db.models import Article, Event, EventArticle, TalkshowVideo
 from backend.app.db.session import get_sessionmaker
 from backend.app.feeds.base import FeedItem, FeedReaderError
 from backend.app.feeds.talkshows import (
+    DUTCH_WINDOW,
     CaptionLine,
     Talkshow,
     TalkshowFeedReader,
@@ -61,6 +62,7 @@ from backend.app.feeds.talkshows import (
     load_talkshows,
     marked_text,
     parse_clock,
+    sections,
     text_between,
     video_url,
 )
@@ -98,9 +100,8 @@ LLM_TOP_N = 3
 # 44 topics instead of 39, at 3.4 candidates a question
 TITLE_MIN_SHARED = 3
 TITLE_TOP_N = 3
-# A candidate must be current Dutch news: an article of the last 72 hours (a talk show reacts,
-# often a day later)
-DUTCH_WINDOW = timedelta(hours=72)
+# A candidate must be current Dutch news: DUTCH_WINDOW (72 hours) or the programme's own
+# ``news_days`` (Talkshow.news_window, backend/app/feeds/talkshows.py)
 # Between two captions: YouTube refused after ~80 quick requests (2026-11-30)
 FETCH_PAUSE_SECONDS = 2.0
 FETCH_TIMEOUT_SECONDS = 45
@@ -382,11 +383,13 @@ def build_parts(
     description: str | None,
     lines: Sequence[CaptionLine],
     duration: int,
+    span: tuple[int, int] | None = None,
 ) -> list[Part]:
-    """The LLM's topics as parts, with times clamped to the video and the name and quote rules
-    applied: a name the video does not give becomes "een gast", a quote that is not in the
-    captions goes."""
+    """The LLM's topics as parts, with times clamped to the video (or to ``span``, the section
+    of a whole episode the LLM read) and the name and quote rules applied: a name the video does
+    not give becomes "een gast", a quote that is not in the captions goes."""
 
+    low, high = span if span is not None else (0, duration)
     parts: list[Part] = []
     for topic in split.onderwerpen[:MAX_TOPICS]:
         text = _paragraphs(topic.tekst)
@@ -395,15 +398,15 @@ def build_parts(
             continue
         start = parse_clock(topic.van)
         end = parse_clock(topic.tot)
-        start = min(start if start is not None else 0, duration)
-        end = min(end if end is not None and end > start else duration, duration)
+        start = min(max(start if start is not None else low, low), high)
+        end = min(end if end is not None and end > start else high, high)
         quotes: list[dict[str, Any]] = []
         for quote in topic.uitspraken[:MAX_QUOTES]:
             gist = _plain(quote.kern, 400)
             if not gist:
                 continue
             at = parse_clock(quote.tijd)
-            at = min(max(at if at is not None else start, 0), duration)
+            at = min(max(at if at is not None else start, low), high)
             speaker = _plain(quote.spreker, 120) or None
             role = _plain(quote.rol, 120) or None
             if speaker and not allowed_speaker(
@@ -445,6 +448,32 @@ def build_parts(
     return parts
 
 
+def join_at_cuts(parts: list[Part], firsts: set[int]) -> list[Part]:
+    """A topic that runs over the cut between two sections of a whole episode comes back as the
+    last topic of the one and the first of the next (``firsts``: the index of every part that
+    opens a section after the first). When both went to the same news item they are one piece."""
+
+    joined: list[Part] = []
+    for part in parts:
+        last = joined[-1] if joined else None
+        if (
+            last is not None
+            and part.index in firsts
+            and last.status == part.status == "linked"
+            and last.event_id == part.event_id
+        ):
+            last.end = max(last.end, part.end)
+            last.news = last.news or part.news
+            last.text = f"{last.text}\n\n{part.text}"
+            last.quotes = [*last.quotes, *part.quotes]
+            last.judged = sorted(set(last.judged) | set(part.judged))
+            continue
+        joined.append(part)
+    for number, part in enumerate(joined):
+        part.index = number
+    return joined
+
+
 # --- Prompts --------------------------------------------------------------------------------
 
 
@@ -455,24 +484,47 @@ def split_prompt(
     description: str | None,
     published_at: datetime,
     lines: Sequence[CaptionLine],
+    section: tuple[int, int, int] | None = None,
 ) -> str:
+    """The question that splits a video into topics. ``section`` (number, count, length of the
+    whole video): ``lines`` are one section of a whole episode; their times are those of the
+    whole video."""
+
     duration = duration_of(list(lines))
     captions = marked_text(list(lines))
     if len(captions) > TRANSCRIPT_PROMPT_CHARS:
         captions = captions[:TRANSCRIPT_PROMPT_CHARS] + " […]"
     broadcaster = f" ({show.broadcaster})" if show.broadcaster else ""
+    length = clock(duration)
+    first = (
+        "Split the video into its topics. Most videos have ONE topic. Split only when the talk "
+        "clearly moves to OTHER news"
+    )
+    if section is not None:
+        number, count, total = section
+        start = int(lines[0].start) if lines else 0
+        length = (
+            f"{clock(total)}, a whole episode; you read part {number} of {count}: the captions "
+            f"from {clock(start)} to {clock(duration)}"
+        )
+        first = (
+            f"Split this part ({number} of {count}) of the episode into its topics. A whole "
+            "episode discusses several news topics, one after the other. A topic that began "
+            "before this part or goes on after it is a topic here too, with the times of this "
+            "part. Split when the talk moves to OTHER news"
+        )
     return f"""You read the automatic Dutch captions of one video of the Dutch talk show {show.name}{broadcaster}. The captions have no speaker names, no reliable punctuation and recognition errors (a wrong word that sounds alike).
 
 VIDEO
 Title: {title}
 Description: {(description or '(none)').strip()[:1500]}
 Published: {published_at:%Y-%m-%d %H:%M} UTC
-Length: {clock(duration)}
+Length: {length}
 Captions (a time mark [m:ss] about every 30 seconds):
 {captions}
 
 TASK
-1. Split the video into its topics. Most videos have ONE topic. Split only when the talk clearly moves to OTHER news: another matter with other people. One affair, crisis, documentary or investigation discussed from several sides is ONE topic, however long. Small talk, the introduction of guests and thanks are no topic. At most {MAX_TOPICS} topics.
+1. {first}: another matter with other people. One affair, crisis, documentary or investigation discussed from several sides is ONE topic, however long. Small talk, the introduction of guests and thanks are no topic. At most {MAX_TOPICS} topics.
 2. Write per topic, in Dutch:
 - "onderwerp": one sentence: which news this part discusses (the occurrence, who, where), so it can be matched to news items.
 - "nieuws": true only when someone with a name says something a newspaper could report as news (a decision, a plan, an accusation, an admission, a new fact), or reacts to a concrete occurrence of the last days. false for background explanation by an expert, a book, opinions about a theme in general, anecdotes, the promotion of a book or show, sport talk without news, personal stories, quizzes and jokes.
@@ -800,8 +852,11 @@ class TalkshowService:
 
     @staticmethod
     def _retry(row: TalkshowVideo, now: datetime) -> bool:
-        """Captions that were not there yet, or a split that failed once, are tried again."""
+        """Captions that were not there yet, or a split that failed once, are tried again; a
+        whole episode the last round had no room for goes on at once (its captions are kept)."""
 
+        if row.status == "waiting_budget":
+            return True
         if row.status not in {"no_captions", "failed"}:
             return False
         return now - (_as_aware(row.updated_at) or now) >= RETRY_AFTER
@@ -837,35 +892,46 @@ class TalkshowService:
                 f"{item.title}. {item.summary or ''}",
                 now=at,
                 words=search_words(item.title, item.summary),
+                window=show.news_window,
             )
             if not near:
                 result.status = "no_candidates"
                 return result
 
-        budget["transcripts"] -= 1
-        try:
-            lines = await asyncio.wait_for(
-                asyncio.to_thread(self.transcript_fetcher, video_id), timeout=FETCH_TIMEOUT_SECONDS
-            )
-        except TranscriptUnavailableError as exc:
-            result.status = "no_captions"
-            self.log.info("talkshow_no_captions", show=show.id, video_id=video_id, error=str(exc))
-            if not dry_run:
-                await self._save_video(
-                    show, item, status="no_captions", duration=None, lines=None, parts=None
+        # Captions kept from an earlier round (a split that failed, a whole episode that waited
+        # for room) are not asked of YouTube again
+        stored = _lines_from_json(previous.transcript) if previous is not None else []
+        if stored:
+            lines = stored
+        else:
+            budget["transcripts"] -= 1
+            try:
+                lines = await asyncio.wait_for(
+                    asyncio.to_thread(self.transcript_fetcher, video_id),
+                    timeout=FETCH_TIMEOUT_SECONDS,
                 )
-            return result
-        except asyncio.TimeoutError:
-            result.status = "no_captions"
-            return result
-        finally:
-            if self.pause_seconds:
-                await asyncio.sleep(self.pause_seconds)
+            except TranscriptUnavailableError as exc:
+                result.status = "no_captions"
+                self.log.info(
+                    "talkshow_no_captions", show=show.id, video_id=video_id, error=str(exc)
+                )
+                if not dry_run:
+                    await self._save_video(
+                        show, item, status="no_captions", duration=None, lines=None, parts=None
+                    )
+                return result
+            except asyncio.TimeoutError:
+                result.status = "no_captions"
+                return result
+            finally:
+                if self.pause_seconds:
+                    await asyncio.sleep(self.pause_seconds)
 
         duration = duration_of(lines)
+        default_minutes = self.settings.talkshows_max_minutes
         if duration < self.settings.talkshows_min_seconds:
             result.status = "too_short"
-        elif duration > self.settings.talkshows_max_minutes * 60:
+        elif duration > show.max_seconds(default_minutes, item.title, item.summary):
             result.status = "too_long"
         if result.status:
             if not dry_run:
@@ -874,41 +940,65 @@ class TalkshowService:
                 )
             return result
 
-        budget["asks"] -= 1
-        prompt = split_prompt(
-            show=show,
-            title=item.title,
-            description=item.summary,
-            published_at=published_at,
-            lines=lines,
-        )
-        model = await self._model_name()
-        try:
-            answer = await self.split_client.generate_json(prompt, TalkshowSplit)
-            split = answer.payload
-        except Exception as exc:
-            self.log.warning(
-                "talkshow_split_failed",
-                show=show.id,
-                video_id=video_id,
-                error=str(exc) or type(exc).__name__,
-            )
-            status = "gave_up" if previous is not None and previous.status == "failed" else "failed"
-            result.status = status
+        # A whole episode (longer than talkshows_max_minutes, allowed by its programme) goes to
+        # the LLM in sections, all in this round: else the captions wait for the next one
+        pieces = sections(lines) if duration > default_minutes * 60 else [lines]
+        if len(pieces) > budget["asks"]:
+            result.status = "waiting_budget"
             if not dry_run:
                 await self._save_video(
-                    show, item, status=status, duration=duration, lines=lines, parts=None
+                    show, item, status=result.status, duration=duration, lines=lines, parts=None
                 )
             return result
 
-        parts = build_parts(
-            split,
-            show=show,
-            title=item.title,
-            description=item.summary,
-            lines=lines,
-            duration=duration,
-        )
+        model = await self._model_name()
+        parts: list[Part] = []
+        firsts: set[int] = set()
+        for number, piece in enumerate(pieces, 1):
+            budget["asks"] -= 1
+            whole = len(pieces) == 1
+            prompt = split_prompt(
+                show=show,
+                title=item.title,
+                description=item.summary,
+                published_at=published_at,
+                lines=piece,
+                section=None if whole else (number, len(pieces), duration),
+            )
+            try:
+                answer = await self.split_client.generate_json(prompt, TalkshowSplit)
+                split = answer.payload
+            except Exception as exc:
+                self.log.warning(
+                    "talkshow_split_failed",
+                    show=show.id,
+                    video_id=video_id,
+                    section=number,
+                    error=str(exc) or type(exc).__name__,
+                )
+                status = (
+                    "gave_up" if previous is not None and previous.status == "failed" else "failed"
+                )
+                result.status = status
+                if not dry_run:
+                    await self._save_video(
+                        show, item, status=status, duration=duration, lines=lines, parts=None
+                    )
+                return result
+            found = build_parts(
+                split,
+                show=show,
+                title=item.title,
+                description=item.summary,
+                lines=lines,
+                duration=duration,
+                span=None if whole else (int(piece[0].start), duration_of(piece)),
+            )
+            if parts and found:
+                firsts.add(len(parts))
+            parts.extend(found)
+        for number, part in enumerate(parts):
+            part.index = number
         if not parts:
             result.status = "no_topics"
             if not dry_run:
@@ -918,18 +1008,28 @@ class TalkshowService:
             return result
 
         result.status = "split"
+        # Every verdict first, then the writing: a topic over a cut between two sections is
+        # one piece when both halves went to the same item
+        chosen: dict[int, Candidate] = {}
         for part in parts:
-            await self.place_part(
-                show,
-                item,
-                part,
-                now=at,
-                budget=budget,
-                start_items=start_items,
-                dry_run=dry_run,
-                model=model,
-                duration=duration,
+            candidate = await self.decide_part(
+                show, item, part, now=at, budget=budget, start_items=start_items
             )
+            if candidate is not None:
+                chosen[candidate.event.id] = candidate
+        parts = join_at_cuts(parts, firsts)
+        if not dry_run:
+            for part in parts:
+                await self.write_part(
+                    show,
+                    item,
+                    part,
+                    chosen.get(part.event_id) if part.event_id is not None else None,
+                    model=model,
+                    duration=duration,
+                    now=at,
+                    start_items=start_items,
+                )
         result.parts = [part.as_json() for part in parts]
         if not dry_run:
             await self._save_video(
@@ -945,6 +1045,7 @@ class TalkshowService:
             "talkshow_video_split",
             show=show.id,
             video_id=video_id,
+            sections=len(pieces),
             parts=len(parts),
             linked=[p.event_id for p in parts if p.event_id],
             model=model,
@@ -966,12 +1067,43 @@ class TalkshowService:
     ) -> None:
         """Find the news item of one topic: link it, start one (with the switch), or let it wait."""
 
-        candidates = await self.candidates(part.embedding_text, now=now, words=part.search_words)
+        candidate = await self.decide_part(
+            show, item, part, now=now, budget=budget, start_items=start_items
+        )
+        if not dry_run:
+            await self.write_part(
+                show,
+                item,
+                part,
+                candidate,
+                model=model,
+                duration=duration,
+                now=now,
+                start_items=start_items,
+            )
+
+    async def decide_part(
+        self,
+        show: Talkshow,
+        item: FeedItem,
+        part: Part,
+        *,
+        now: datetime,
+        budget: dict[str, int],
+        start_items: bool,
+    ) -> Candidate | None:
+        """The verdict for one topic, nothing written yet. ``part.status`` becomes "linked" (the
+        chosen item is returned), "started" (news without an item, with the switch), "waiting"
+        or "not_news"."""
+
+        candidates = await self.candidates(
+            part.embedding_text, now=now, words=part.search_words, window=show.news_window
+        )
         fresh = [c for c in candidates if c.event.id not in set(part.judged)]
         if fresh and budget["asks"] <= 0:
             # Asked next run: starting an item now could put the same news in two items
             part.status = "waiting"
-            return
+            return None
         if fresh:
             budget["asks"] -= 1
             choice, reason = await self.judge(
@@ -981,36 +1113,52 @@ class TalkshowService:
             if choice:
                 chosen = candidates[choice - 1]
                 part.event_id = chosen.event.id
-                if dry_run:
-                    part.status = "linked"
-                    return
-                article_id = await self._link(
-                    show, item, part, chosen, model=model, duration=duration, now=now
-                )
-                if article_id is not None:
-                    part.article_id = article_id
-                    part.status = "linked"
-                    return
-                part.event_id = None
-            elif choice == 0:
+                part.status = "linked"
+                return chosen
+            if choice == 0:
                 part.judged = sorted(set(part.judged) | {c.event.id for c in candidates})
             else:
                 # No verdict (the provider failed): wait instead of starting an item
                 part.status = "waiting"
-                return
+                return None
 
         if part.news and start_items:
-            if dry_run:
-                part.status = "started"
+            part.status = "started"
+        elif not part.news and not candidates:
+            part.status = "not_news"
+        else:
+            part.status = "waiting"
+        return None
+
+    async def write_part(
+        self,
+        show: Talkshow,
+        item: FeedItem,
+        part: Part,
+        candidate: Candidate | None,
+        *,
+        model: str,
+        duration: int,
+        now: datetime,
+        start_items: bool,
+    ) -> None:
+        """Store what ``decide_part`` decided: the piece in its item, or the normal route."""
+
+        if part.status == "linked" and candidate is not None:
+            article_id = await self._link(
+                show, item, part, candidate, model=model, duration=duration, now=now
+            )
+            if article_id is not None:
+                part.article_id = article_id
                 return
+            # The item is gone (archived meanwhile) or the piece was stored by an earlier run
+            part.event_id = None
+            part.status = "started" if part.news and start_items else "waiting"
+        if part.status == "started":
             started = await self._start(show, item, part, model=model, duration=duration, now=now)
             if started is not None:
                 part.article_id, part.event_id = started
-                part.status = "started"
                 return
-        if not part.news and not candidates:
-            part.status = "not_news"
-        else:
             part.status = "waiting"
 
     async def judge(
@@ -1048,11 +1196,17 @@ class TalkshowService:
     # --- Candidates -----------------------------------------------------------------------
 
     async def candidates(
-        self, text: str, *, now: datetime, words: frozenset[str] = frozenset()
+        self,
+        text: str,
+        *,
+        now: datetime,
+        words: frozenset[str] = frozenset(),
+        window: timedelta = DUTCH_WINDOW,
     ) -> list[Candidate]:
         """The current Dutch news items this text may be about: the nearest by embedding (at most
         LLM_TOP_N), then those with a newspaper headline that shares ``words`` (at most
-        TITLE_TOP_N, most shared words first)."""
+        TITLE_TOP_N, most shared words first). ``window``: how old their newest Dutch article may
+        be (the programme's news_window)."""
 
         embedding = await self.embedder.embed(text)
         async with self.session_factory() as session:
@@ -1065,12 +1219,12 @@ class TalkshowService:
                     found = await index.query_candidates(embedding, top_k=QUERY_TOP_K, now=now)
                 similar = {c.event_id: c.similarity for c in found}
             near = {e for e, similarity in similar.items() if similarity >= MIN_SIMILARITY}
-            titled = await self._title_matches(session, words, now=now)
+            titled = await self._title_matches(session, words, now=now, window=window)
             wanted = near | set(titled)
             if not wanted:
                 return []
             loaded = await self._load_candidates(
-                session, {e: similar.get(e, 0.0) for e in wanted}, now=now
+                session, {e: similar.get(e, 0.0) for e in wanted}, now=now, window=window
             )
         nearest = [c for c in loaded if c.event.id in near][:LLM_TOP_N]
         chosen = {c.event.id for c in nearest}
@@ -1081,7 +1235,12 @@ class TalkshowService:
         return nearest + by_title
 
     async def _title_matches(
-        self, session: AsyncSession, words: frozenset[str], *, now: datetime
+        self,
+        session: AsyncSession,
+        words: frozenset[str],
+        *,
+        now: datetime,
+        window: timedelta = DUTCH_WINDOW,
     ) -> dict[int, int]:
         """Per news item the most words a current Dutch newspaper headline in it shares with
         ``words`` (TITLE_MIN_SHARED or more; talk show pieces do not count)."""
@@ -1097,7 +1256,7 @@ class TalkshowService:
             .join(Event, Event.id == EventArticle.event_id)
             .where(Event.archived_at.is_(None), Article.is_international.is_(False))
             .where(not_talkshow_clause())
-            .where(moment >= now - DUTCH_WINDOW, moment <= now + timedelta(hours=1))
+            .where(moment >= now - window, moment <= now + timedelta(hours=1))
         )
         best: dict[int, int] = {}
         for event_id, title in rows:
@@ -1107,7 +1266,12 @@ class TalkshowService:
         return best
 
     async def _load_candidates(
-        self, session: AsyncSession, near: dict[int, float], *, now: datetime
+        self,
+        session: AsyncSession,
+        near: dict[int, float],
+        *,
+        now: datetime,
+        window: timedelta = DUTCH_WINDOW,
     ) -> list[Candidate]:
         """The items of ``near`` (item → similarity) that are current Dutch news, nearest first."""
 
@@ -1128,7 +1292,7 @@ class TalkshowService:
         articles: dict[int, list[Article]] = {}
         for event_id, article in rows.all():
             articles.setdefault(event_id, []).append(article)
-        since = now - DUTCH_WINDOW
+        since = now - window
         candidates = [
             Candidate(event=event, similarity=near[event.id], articles=articles.get(event.id, []))
             for event in events

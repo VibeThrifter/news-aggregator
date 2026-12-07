@@ -284,6 +284,7 @@ async def cmd_run(args: argparse.Namespace) -> None:
                     f"{part['headline']}. {part['topic']} {part['text'][:400]}",
                     now=published + timedelta(hours=args.at_hours),
                     words=search_words(part["headline"], part["topic"]),
+                    window=show.news_window,
                 )
                 part["candidates"] = [
                     {
@@ -369,7 +370,10 @@ async def cmd_rematch(args: argparse.Namespace) -> None:
                     duration=row.get("duration") or 0,
                 )
                 found = await service.candidates(
-                    part.embedding_text, now=at, words=search_words(part.headline, part.topic)
+                    part.embedding_text,
+                    now=at,
+                    words=search_words(part.headline, part.topic),
+                    window=show.news_window,
                 )
                 parts.append(
                     {

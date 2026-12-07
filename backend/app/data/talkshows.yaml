@@ -16,10 +16,17 @@
 #   programmes   andere programma's op hetzelfde kanaal: name + match (reguliere expressie op titel en
 #                beschrijving); zo'n video heet "<Naam> bij <dat programma>"
 #   enabled      false = niet lezen
+#   max_minutes  langere video's dan talkshows_max_minutes (30), tot deze lengte, worden in delen van
+#                ongeveer 25 minuten gelezen (een hele aflevering: blckbx today, DNW Politiek)
+#   long_match   reguliere expressie op titel en beschrijving: alleen die video's mogen zo lang zijn
+#                (de wekelijkse tafel, niet de interviews en lezingen van hetzelfde kanaal)
+#   news_days    hoe oud het nieuws mag zijn waar een onderwerp bij komt (anders 3 dagen, hoogstens
+#                7): een weektafel bespreekt het nieuws van de hele week
 #
 # Meet een nieuw programma eerst: scripts/measure_talkshows.py --show <id>. Gemeten kanalen staan in
 # docs/stories/active/story-14-46-aan-tafel.md (Nieuwsuur en EenVandaag zijn reportages, BNR leest
-# nieuws voor: nog niet gemeten).
+# nieuws voor: nog niet gemeten). De programma's onder "Alternatieve tafels" zijn gekeken op
+# 2026-12-06 en staan uit tot de meting de drempel haalt (zie "Vervolg" in dat plan).
 shows:
   pauwendewit:
     name: Pauw & De Wit
@@ -54,3 +61,68 @@ shows:
     broadcaster: NPO
     # Podcasts van een uur en geschiedenis (OVT) zijn geen fragment over het nieuws van de dag
     skip_titles: ['Jortcast', 'De Stemming', '\| OVT \|', 'podcast']
+
+  # --- Alternatieve tafels (vervolg Story 14.46, 2026-12-06). Uit tot de meting de drempel haalt ---
+  lighthousetv:
+    name: Lighthouse TV
+    channel_id: UC6vqY5MPOZuv94tvJlxgWag
+    broadcaster: LightHouseTV
+    # Een wekelijkse tafel (89 minuten op 2 december) en fragmenten daaruit per onderwerp. Een vaste
+    # titel heeft de tafel niet: elke lange video mag, het voorfilter laat video's zonder nieuwsitem
+    # in de buurt liggen. Na te lopen bij de meting
+    skip_titles: ['ProPrivacy', 'Insiders', 'documentaire']
+    max_minutes: 110
+    news_days: 7
+    enabled: false
+  blckbx:
+    name: blckbx
+    channel_id: UCf4SA-3i1MCLPmNjtNHcm1Q
+    broadcaster: blckbx
+    # "blckbx today" met "Nieuws van de week" (105 minuten; de beschrijving schrijft ook "blcbkx")
+    # en losse stukken van 17-18 minuten. Soul Session is een interviewreeks
+    skip_titles: ['in Soul Session']
+    max_minutes: 110
+    long_match: '(blckbx|blcbkx) today|nieuws van de week|nieuws vd week'
+    news_days: 7
+    enabled: false
+  ongehoordnederland:
+    name: Ongehoord Nederland
+    channel_id: UCa5LuiFv7dUnSF8oxMoxoVw
+    broadcaster: Ongehoord Nederland
+    # Fragmenten van Ongehoord Nieuws (11-16 minuten); de aankondiging van de volgende uitzending niet
+    skip_titles: ['morgen in Ongehoord Nieuws']
+    enabled: false
+  leftlaser:
+    name: Left Laser
+    channel_id: UCZU-vIoeB1e3by8mVaVLwIg
+    broadcaster: Left Laser
+    # Eén onderwerp per video (15 minuten), commentaar van een presentator en geen tafel. Bij de meting
+    # nagaan of de presentator een naam krijgt (alleen uit titel, beschrijving of aanspreken)
+    enabled: false
+  eva:
+    name: Eva
+    channel_id: UCsc-k4PRY4OmLWpCXTPvdvw
+    broadcaster: BNNVARA
+    # Fragmenten per gast; shorts zijn geen gesprek
+    skip_titles: ['#shorts']
+    enabled: false
+  denieuwewereld:
+    name: De Nieuwe Wereld
+    channel_id: UC2LdCiAsuXTM5KxqScV_V8g
+    broadcaster: De Nieuwe Wereld
+    # Alleen de nieuwstafels (100 minuten): "Nieuws van de Week" (NvdW; deel 1 op YouTube, de
+    # ondertiteling stond uit bij de ene aflevering die bekeken is) en "DNW Politiek". De gesprekken
+    # over filosofie, gezondheid en wetenschap zijn langer dan 30 minuten en vallen af
+    max_minutes: 110
+    long_match: 'NvdW|Nieuws van de Week|DNW Politiek'
+    news_days: 7
+    enabled: false
+  cafeweltschmerz:
+    name: Café Weltschmerz
+    channel_id: UClK9f1anqhuSaqDN5YE-wfw
+    broadcaster: Café Weltschmerz
+    # Alleen het "Weekoverzicht" (105 minuten); columns en De Andere Tafel niet
+    max_minutes: 110
+    long_match: 'Weekoverzicht'
+    news_days: 7
+    enabled: false
