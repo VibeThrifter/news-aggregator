@@ -262,6 +262,27 @@ Respond with ONLY the category name in lowercase, nothing else.""",
         ),
     },
     {
+        "key": "documents_in_analysis",
+        # Off until the measurement of Story 14.51 passes
+        "value": "false",
+        "config_type": "parameter",
+        "description": (
+            "Overheidsstukken: de analyse leest de tekst van stukken waar een artikel naar linkt "
+            "en van Kamervragen die een artikel noemen, en een item krijgt één extra analyse als "
+            "zo'n stuk na de analyse komt (true/false). Uit: de stukken staan alleen in de Tijdlijn"
+        ),
+    },
+    {
+        "key": "x_search_paid",
+        # Costs money per search (about $0.11 a news item): off until the owner turns it on
+        "value": "false",
+        "config_type": "parameter",
+        "description": (
+            "Vind meer op X: ook Grok (xAI, betaald per gelezen bericht) laten zoeken als het "
+            "gratis zoeken via Google en Bluesky weinig vindt (true/false). Uit: alleen gratis"
+        ),
+    },
+    {
         "key": "deepseek_use_reasoner",
         "value": "false",
         "config_type": "provider",

@@ -22,6 +22,7 @@ import {
 } from "@/lib/explore/figure";
 import { useFocusStore } from "@/lib/explore/focus";
 import { ownEntryOf, sourceOutletKey } from "@/lib/explore/own";
+import { postAnchor, type SocialPost } from "@/lib/explore/posts";
 import type { Speaker } from "@/lib/explore/speakers";
 import { useExploreStore } from "@/lib/explore/store";
 import { truncate } from "@/lib/explore/summary";
@@ -35,6 +36,7 @@ import { Favicon } from "../ui/primitives";
 import { Badge, MARKER_STYLE, MarkerButton, useFocusRing } from "./Markers";
 import { AddButton, FoundTag, OwnForm, OwnTag } from "./OwnForm";
 import { Avatar, GhostCard, SpeakerCard } from "./PeopleCards";
+import { PlatformMark, PostCard } from "./Posts";
 import { SpectrumMap } from "./SpectrumMap";
 import { ScrollRow } from "../ui/ScrollRow";
 
@@ -233,7 +235,7 @@ function GroupView({ group, markers }: { group: FigureGroup; markers: Map<string
           />
         </div>
       ) : null}
-      {group.kind === "perspective" || group.kind === "unclassified" || group.kind === "own" ? (
+      {(group.kind === "perspective" || group.kind === "unclassified" || group.kind === "own") && group.outlets.length ? (
         <div className="mt-2 grid grid-cols-2 gap-2">
           {group.outlets.map((balloon) => (
             <OutletBalloon key={balloon.anchor} balloon={balloon} markers={markers} color={group.color} />
@@ -247,6 +249,15 @@ function GroupView({ group, markers }: { group: FigureGroup; markers: Map<string
           ))}
           {/* A missing voice found abroad speaks here too */}
           <SpeakerList speakers={group.outlets.flatMap((balloon) => balloon.speakers.filter((speaker) => speaker.found))} markers={markers} />
+        </div>
+      ) : null}
+      {group.posts?.length ? (
+        // Posts on X and Bluesky after the outlets of the angle: a smaller source, low balloons with
+        // small text, on a wide screen two side by side
+        <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {group.posts.map((post) => (
+            <PostBalloon key={post.key} post={post} color={group.color} />
+          ))}
         </div>
       ) : null}
       {missing ? (
@@ -287,6 +298,15 @@ function GroupHeader({ group }: { group: FigureGroup }) {
           </span>
         ))}
         {group.own ? <OwnTag /> : null}
+      </p>
+    );
+  }
+  if (group.kind === "social" && group.writer && group.posts?.[0]) {
+    // One group per source: the post's writer, like the name of an outlet
+    return (
+      <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-ink-600">
+        <PlatformMark post={group.posts[0]} size={16} />
+        <strong className="text-sm font-semibold text-ink-900">{group.label}</strong>
       </p>
     );
   }
@@ -452,6 +472,26 @@ function OutletBalloon({ balloon, markers, color, wide = false }: { balloon: Out
           ) : null}
         </span>
         <span aria-hidden="true" className="absolute -bottom-[7px] left-5 h-3 w-3 rotate-45 border-b-2 border-r-2 bg-white" style={{ borderColor: color }} />
+      </span>
+    </Anchored>
+  );
+}
+
+/**
+ * A post on X or Bluesky (Story 14.50): smaller than an outlet's balloon, with the writer's name
+ * and the start of what they wrote; a tap opens the whole post.
+ */
+function PostBalloon({ post, color }: { post: SocialPost; color: string }) {
+  return (
+    <Anchored anchor={postAnchor(post.key)} label={`Bericht van ${post.name}`} card={() => <PostCard post={post} />} className="rounded-2xl">
+      <span className="relative flex items-start gap-1.5 rounded-2xl border bg-white px-2.5 py-1.5 shadow-sm" style={{ borderColor: color }}>
+        <PlatformMark post={post} size={14} className="mt-0.5" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[11px] font-semibold leading-tight text-ink-900">{post.name}</span>
+          {/* No "block": it would undo the clamp to two lines */}
+          <span className="line-clamp-2 text-[12px] leading-snug text-ink-700">{truncate(post.text, 150)}</span>
+        </span>
+        <span aria-hidden="true" className="absolute -bottom-[5px] left-4 h-2 w-2 rotate-45 border-b border-r bg-white" style={{ borderColor: color }} />
       </span>
     </Anchored>
   );

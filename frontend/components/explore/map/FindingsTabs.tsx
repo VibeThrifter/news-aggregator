@@ -8,6 +8,7 @@ import { storyThread } from "@/lib/explore/chronology";
 import { useFocusStore } from "@/lib/explore/focus";
 import { TABS } from "@/lib/explore/labels";
 import { OWN_KINDS, OWN_KINDS_BY_TAB } from "@/lib/explore/own";
+import { postsOf } from "@/lib/explore/posts";
 import { useExploreStore } from "@/lib/explore/store";
 import type { Finding, TabId } from "@/lib/explore/types";
 
@@ -70,7 +71,9 @@ export function FindingsTabs() {
         "stemmen",
         new Set(speakers.speakers.map((speaker) => speaker.slug)).size +
           (byTab.get("stemmen") ?? []).filter((f) => f.body.type === "copy" || (f.body.type === "own" && f.body.entry.kind === "source")).length +
-          hearings,
+          hearings +
+          // Who wrote about it on X or Bluesky (Story 14.50)
+          postsOf(input).length,
       ],
       ["ontbreekt", of("ontbreekt") + numberLines(input).length],
       ["vragen", of("vragen")],

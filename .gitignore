@@ -78,3 +78,6 @@ data/local-db/
 data/talkshow-measure/
 # Feit en mening (Story 14.48): answers of measurement runs
 data/statements-measure/
+# Op X (Story 14.50) and Overheidsstukken (Story 14.51): answers of the pilot and measurement runs
+data/x-pilot/
+data/documents-measure/

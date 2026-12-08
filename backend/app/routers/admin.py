@@ -11,6 +11,7 @@ from backend.app.core.logging import get_logger
 from backend.app.core.scheduler import get_scheduler
 from backend.app.services.article_digest import get_article_digest_service
 from backend.app.services.background_documents import get_background_documents_service
+from backend.app.services.document_texts import get_document_text_service
 from backend.app.services.copy_detection import get_copy_detection_service
 from backend.app.services.event_coverage import get_event_coverage_service
 from backend.app.services.event_places import get_event_places_service
@@ -36,6 +37,7 @@ from backend.app.services.propaganda_model_sync import (
     UnsecuredTargetError,
     get_propaganda_sync_service,
 )
+from backend.app.services.social_posts import PostError, get_social_post_service
 from backend.app.services.source_service import get_source_service
 from backend.app.services.voice_search import get_voice_search_service
 
@@ -780,6 +782,64 @@ async def trigger_talkshows(dry_run: bool = False, max_asks: int = 20, max_trans
     )
 
 
+# Op X en Bluesky (Story 14.50): a post as a small source of a news item
+@router.post("/trigger/event-post/{event_id}")
+async def trigger_event_post(
+    event_id: int, url: str, kind: str | None = None, adds: str | None = None
+):
+    """Read a post on X or Bluesky from its address and put it with the news item (again: its
+    row is replaced). The analysis reads it the next time it runs.
+
+    Args:
+        url: the address of the post (x.com/…/status/… or bsky.app/profile/…/post/…)
+        kind: what it adds to the articles: invalshoek, stem, feit, weerspreking or officieel
+        adds: one sentence on what it adds
+    """
+    try:
+        return await get_social_post_service().add(event_id, url, kind=kind, adds=adds)
+    except PostError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.delete("/trigger/event-post/{event_id}")
+async def remove_event_post(event_id: int, url: str):
+    """Take a post away from the news item."""
+    try:
+        return {"removed": await get_social_post_service().remove(event_id, url)}
+    except PostError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/trigger/place-posts/{event_id}")
+async def trigger_place_posts(event_id: int):
+    """Put the posts of the news item in the angle whose view they share (one small LLM call
+    with the angles of the newest analysis; every analysis does this itself)."""
+    return await InsightService().place_posts(event_id)
+
+
+@router.post("/trigger/find-posts/{event_id}")
+async def trigger_find_posts(event_id: int, dry_run: bool = False, grok: bool = True):
+    """Vind meer op X (Story 14.50): search posts on X and Bluesky about one news item, read
+    and check them, and keep what adds something (minutes: Google is asked in a browser).
+
+    Free by default (Google, Bluesky). Grok's paid search joins only with the switch "Betaald
+    zoeken op X" on (llm_config ``x_search_paid``) and when the free search found little;
+    ``grok=false`` leaves it out for this call. ``dry_run=true`` stores nothing.
+    """
+    from backend.app.services.x_sources import PostSearchError, get_post_finder
+
+    try:
+        return await get_post_finder().find(event_id, dry_run=dry_run, grok=grok)
+    except PostSearchError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/event-posts/{event_id}")
+async def list_event_posts(event_id: int):
+    """The posts on X and Bluesky of a news item."""
+    return await get_social_post_service().list(event_id)
+
+
 # Stemmen zoeken (Epic 14, Story 14.10): AI searches for missing voices, queued in the app
 @router.post("/trigger/voice-search")
 async def trigger_voice_search(limit: int = 2):
@@ -942,6 +1002,19 @@ async def trigger_background_documents_event(event_id: int):
     if not stats["events"] and not stats["failed"]:
         raise HTTPException(status_code=404, detail=f"Event {event_id} has no search terms")
     return {"event_id": event_id, **stats}
+
+
+# Overheidsstukken in de analyse (Story 14.51)
+@router.post("/trigger/document-texts")
+async def trigger_document_texts(limit: int = 20, event_id: int | None = None):
+    """Read the texts of the documents tied to the news that have none yet (the job
+    "Achtergrondstukken" does this every 15 minutes); ``event_id``: only of that news item."""
+
+    if limit < 1 or limit > 500:
+        raise HTTPException(status_code=400, detail="limit must be between 1 and 500")
+    return await get_document_text_service().run(
+        limit=limit, event_ids=[event_id] if event_id else None
+    )
 
 
 # Officiële bronnen (Stories 14.33/14.34): Kamervragen, votes, press releases

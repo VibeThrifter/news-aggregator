@@ -51,6 +51,7 @@ from .background_sources import (
     public_links,
     search_ob,
 )
+from .document_texts import DocumentTextService
 
 logger = structlog.get_logger(__name__)
 
@@ -63,8 +64,9 @@ YEARS = 3
 MAX_TERMS = 2
 # Bron publishes no rate limit: one call at a time, with a pause
 PAUSE_SECONDS = 1.0
-# Sources of rows that the job "Official Sources" writes (Stories 14.33/14.34): never replaced here
-OTHER_JOB_SOURCES = ("kamervragen", "persbericht")
+# Sources of rows that the job "Official Sources" writes (Stories 14.33/14.34) and of the posts on
+# X, Bluesky and Mastodon (Story 14.50, services/social_posts.py): never replaced here
+OTHER_JOB_SOURCES = ("kamervragen", "persbericht", "x", "bluesky", "mastodon")
 
 # "[24bb002195] Programma Werkbezoek Silja": Rotterdam's registration number before the title
 TITLE_PREFIX = re.compile(r"^\s*\[[^\]]{1,40}\]\s*")
@@ -401,6 +403,13 @@ class BackgroundDocumentsService:
                         error=str(exc)[:200],
                     )
                     break
+            # Story 14.51: the texts of the documents tied to the news, for the analysis (no LLM)
+            try:
+                stats["texts"] = await DocumentTextService(
+                    session_factory=self._session_factory, client=client
+                ).run()
+            except Exception as exc:  # never stops the documents job
+                logger.warning("document_texts_failed", error=str(exc)[:200])
         finally:
             if self._client is None:
                 await client.aclose()

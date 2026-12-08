@@ -143,9 +143,10 @@ const DOCUMENT_KIND: Record<string, string> = {
 
 /**
  * Rows that carry their own kind (doc_type): Kamerstukken, documents the articles link to,
- * Kamervragen that cite an article (Story 14.33) and press releases (Story 14.34)
+ * Kamervragen that cite an article (Story 14.33), press releases (Story 14.34) and posts on X,
+ * Bluesky and Mastodon (Story 14.50: "Bericht op X · SGP")
  */
-const OWN_KIND = new Set(["officielebekendmakingen", "link", "kamervragen", "persbericht"]);
+const OWN_KIND = new Set(["officielebekendmakingen", "link", "kamervragen", "persbericht", "x", "bluesky", "mastodon"]);
 
 /** "Raadsstuk · Rotterdam", "Motie · Tweede Kamer", "Rijksoverheid" (a page an article links to) */
 export function documentLabel(document: Pick<EventDocument, "source" | "location" | "doc_type">): string {

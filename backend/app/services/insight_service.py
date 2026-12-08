@@ -13,7 +13,15 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from backend.app.core.config import Settings, get_settings
 from backend.app.core.logging import get_logger
-from backend.app.db.models import Article, Event, EventArticle, LLMInsight
+from backend.app.db.models import (
+    Article,
+    DocumentReanalysis,
+    DocumentText,
+    Event,
+    EventArticle,
+    EventDocument,
+    LLMInsight,
+)
 from backend.app.db.session import get_sessionmaker
 from backend.app.llm.claude_code import is_claude_code
 from backend.app.llm.client import (
@@ -28,6 +36,12 @@ from backend.app.llm.client import (
     MistralClient,
 )
 from backend.app.llm.angle_groups import AngleDivision, apply_division, simple_division_prompt
+from backend.app.llm.post_angles import (
+    PostAngles,
+    PostForAngle,
+    apply_post_angles,
+    post_angles_prompt,
+)
 from backend.app.llm.prompt_builder import FOREIGN_RESERVE, PromptBuilder, PromptGenerationResult
 from backend.app.llm.providers import build_llm_client
 from backend.app.llm.schemas import (
@@ -43,7 +57,9 @@ from backend.app.llm.usage import llm_step
 from backend.app.repositories import InsightRepository
 from backend.app.services.llm_config_service import get_llm_config_service
 from backend.app.services.standards import ArticleText, check_standards
+from backend.app.services.social_posts import PLATFORM_NAMES, POST_SOURCES
 from backend.app.services.talkshow_flags import not_talkshow_clause, reanalyse_on
+from backend.app.services.document_texts import STATUS_OK, documents_on, phase_one_clause
 
 logger = get_logger(__name__).bind(component="InsightService")
 
@@ -576,6 +592,9 @@ class InsightService:
 
             await session.commit()
 
+        # Story 14.50: the angle each post on X or Bluesky shares (never fails the analysis)
+        await self.place_posts(event_id, client=factual_client, correlation_id=correlation_id)
+
         # Story 11.8: precompute entities + related events (never fails insight generation)
         await self._refresh_exploration(event_id, merged_payload.summary, correlation_id)
 
@@ -594,6 +613,120 @@ class InsightService:
             payload=merged_payload,
             llm_result=llm_result,
         )
+
+    async def place_posts(
+        self,
+        event_id: int,
+        *,
+        client: BaseLLMClient | None = None,
+        correlation_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Put every post on X or Bluesky of the news item in the angle whose view it shares.
+
+        Story 14.50: one small call with the angles of the newest analysis; the answer per post
+        goes with the post (``event_documents.details.post.angle``: the angle's label, or a name
+        of its own view with ``own``). A post whose answer fails the check loses its angle; a
+        call that fails changes nothing. Never fails the analysis.
+        """
+
+        async with self.session_factory() as session:
+            documents = (
+                (
+                    await session.execute(
+                        select(EventDocument)
+                        .where(
+                            EventDocument.event_id == event_id,
+                            EventDocument.source.in_(POST_SOURCES),
+                        )
+                        .order_by(EventDocument.published_at, EventDocument.id)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            stored = (
+                await session.execute(
+                    select(LLMInsight.clusters)
+                    .where(LLMInsight.event_id == event_id)
+                    .order_by(LLMInsight.generated_at.desc())
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+        posts: list[tuple[EventDocument, PostForAngle]] = []
+        for document in documents:
+            body = (document.details or {}).get("post") or {}
+            text = str(body.get("text") or "").strip()
+            if not text:
+                continue
+            quoted = body.get("quoted") if isinstance(body.get("quoted"), dict) else {}
+            posts.append(
+                (
+                    document,
+                    PostForAngle(
+                        name=str(body.get("name") or document.location or "").strip(),
+                        platform=PLATFORM_NAMES.get(document.source, document.source),
+                        text=text,
+                        quoted_name=quoted.get("name"),
+                        quoted_text=quoted.get("text"),
+                    ),
+                )
+            )
+        clusters: list[InsightCluster] = []
+        for item in stored or []:
+            try:
+                clusters.append(InsightCluster.model_validate(item))
+            except Exception:  # noqa: BLE001 - an old cluster that no longer validates
+                continue
+        if not posts or not clusters:
+            return {"event_id": event_id, "posts": len(posts), "placed": 0, "skipped": True}
+        try:
+            result = await self._call_with_fallback(
+                client or await self._get_client_for_phase("factual"),
+                post_angles_prompt(clusters, [post for _, post in posts]),
+                PostAngles,
+                phase="post_angles",
+                correlation_id=correlation_id,
+            )
+        except Exception as exc:  # noqa: BLE001 - the placing is extra, the analysis goes on
+            logger.warning(
+                "post_angles_failed",
+                event_id=event_id,
+                posts=len(posts),
+                error=str(exc)[:300],
+                error_type=type(exc).__name__,
+                correlation_id=correlation_id,
+            )
+            return {"event_id": event_id, "posts": len(posts), "placed": 0, "error": str(exc)}
+        angles = apply_post_angles(clusters, len(posts), result.payload)
+        async with self.session_factory() as session:
+            for (document, _), angle in zip(posts, angles, strict=True):
+                row = await session.get(EventDocument, document.id)
+                if row is None:
+                    continue
+                details = dict(row.details or {})
+                body = dict(details.get("post") or {})
+                if angle is None:
+                    body.pop("angle", None)
+                else:
+                    body["angle"] = angle
+                details["post"] = body
+                row.details = details
+            await session.commit()
+        placed = [
+            {"writer": post.name, "angle": angle} for (_, post), angle in zip(posts, angles)
+        ]
+        logger.info(
+            "post_angles_placed",
+            event_id=event_id,
+            placed=placed,
+            correlation_id=correlation_id,
+        )
+        return {
+            "event_id": event_id,
+            "posts": len(posts),
+            "placed": sum(angle is not None for angle in angles),
+            "angles": placed,
+        }
 
     async def _refresh_exploration(
         self,
@@ -713,6 +846,79 @@ class InsightService:
             if len(covered.get(event_id, set())) < min(len(outlets.get(event_id, set())), room)
         ][:limit]
 
+    async def _events_with_unread_documents(self, *, limit: int) -> list[int]:
+        """Active news items whose newest analysis did not read a government document of theirs
+        that has a text now (Story 14.51), newest item first.
+
+        Only with the switch ``documents_in_analysis``; only while the item's news is at most
+        ``document_reanalyse_hours`` old; once per item (``document_reanalyses``); at most
+        ``document_reanalyse_daily`` a day; and only when the analysis is INSIGHT_REFRESH_TTL old.
+        The documents a new analysis finds with its own search terms are never read, so this never
+        loops.
+        """
+        if limit <= 0 or not await documents_on():
+            return []
+        now = datetime.now(timezone.utc)
+        since = now - timedelta(hours=self.settings.document_reanalyse_hours)
+        async with self.session_factory() as session:
+            done: dict[int, datetime] = {
+                event_id: _as_utc(at)
+                for event_id, at in await session.execute(
+                    select(DocumentReanalysis.event_id, DocumentReanalysis.reanalysed_at)
+                )
+            }
+            room = self.settings.document_reanalyse_daily - sum(
+                1 for at in done.values() if at > now - timedelta(days=1)
+            )
+            if room <= 0:
+                return []
+            urls: dict[int, set[str]] = {}
+            for event_id, url, first_seen_at in await session.execute(
+                select(EventDocument.event_id, EventDocument.url, Event.first_seen_at)
+                .join(DocumentText, DocumentText.url == EventDocument.url)
+                .join(Event, Event.id == EventDocument.event_id)
+                .where(
+                    Event.archived_at.is_(None),
+                    phase_one_clause(),
+                    DocumentText.status == STATUS_OK,
+                )
+            ):
+                if event_id in done or not first_seen_at or _as_utc(first_seen_at) < since:
+                    continue
+                urls.setdefault(event_id, set()).add(url)
+            if not urls:
+                return []
+            newest: dict[int, tuple[datetime, set[str]]] = {}
+            for event_id, generated_at, metadata in await session.execute(
+                select(
+                    LLMInsight.event_id, LLMInsight.generated_at, LLMInsight.prompt_metadata
+                ).where(LLMInsight.event_id.in_(list(urls)))
+            ):
+                if not generated_at:
+                    continue
+                stamp = _as_utc(generated_at)
+                if event_id in newest and stamp <= newest[event_id][0]:
+                    continue
+                read = (metadata or {}).get("document_urls") or []
+                newest[event_id] = (stamp, {u for u in read if isinstance(u, str)})
+        candidates = [
+            event_id
+            for event_id in sorted(urls, reverse=True)
+            if event_id in newest
+            and newest[event_id][0] <= now - INSIGHT_REFRESH_TTL
+            and urls[event_id] - newest[event_id][1]
+        ]
+        return candidates[: min(limit, room)]
+
+    async def _mark_document_reanalysis(self, event_id: int) -> None:
+        async with self.session_factory() as session:
+            row = await session.get(DocumentReanalysis, event_id)
+            if row is None:
+                session.add(DocumentReanalysis(event_id=event_id))
+            else:
+                row.reanalysed_at = datetime.now(timezone.utc)
+            await session.commit()
+
     @staticmethod
     def _build_prompt_metadata(package: PromptGenerationResult) -> dict[str, Any]:
         metadata: dict[str, Any] = {
@@ -721,6 +927,10 @@ class InsightService:
             "total_articles": package.total_articles,
             "prompt_length": package.prompt_length,
         }
+        # Story 14.51: the government documents it read (a later one starts one more analysis)
+        document_urls = getattr(package, "document_urls", None)
+        if document_urls:
+            metadata["document_urls"] = list(document_urls)
         return metadata
 
     async def backfill_missing_insights(
@@ -749,6 +959,13 @@ class InsightService:
         log = logger.bind(correlation_id=correlation_id, component="backfill")
 
         outdated = await self._events_missing_dutch_outlets(limit=limit)
+        # Story 14.51: then items with a government document their analysis did not read yet
+        documents = [
+            event_id
+            for event_id in await self._events_with_unread_documents(limit=limit - len(outdated))
+            if event_id not in outdated
+        ]
+        outdated = outdated + documents
         # An item that only has a talk show piece waits for a newspaper, unless the switch in
         # Beheer lets the analysis read talk shows (Story 14.46)
         readable = (
@@ -802,6 +1019,8 @@ class InsightService:
             try:
                 await self.generate_for_event(event_id, correlation_id=correlation_id)
                 processed += 1
+                if event_id in documents:
+                    await self._mark_document_reanalysis(event_id)
                 log.info("backfill_event_completed", event_id=event_id)
             except Exception as exc:
                 failed += 1
@@ -822,6 +1041,7 @@ class InsightService:
         return {
             "events_found": len(event_ids),
             "events_outdated": len(outdated),
+            "events_documents": len(documents),
             "events_processed": processed,
             "events_failed": failed,
             "failed_event_ids": failed_ids if failed_ids else None,

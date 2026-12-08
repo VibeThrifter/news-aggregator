@@ -5,6 +5,7 @@ import { ChevronDown, Pencil, Trash2, UserSearch } from "lucide-react";
 
 import { useFocusStore } from "@/lib/explore/focus";
 import { ownEntryOf, sourceOutletKey } from "@/lib/explore/own";
+import { postsOf } from "@/lib/explore/posts";
 import type { Speaker } from "@/lib/explore/speakers";
 import { truncate } from "@/lib/explore/summary";
 import { slugify } from "@/lib/explore/normalize";
@@ -21,6 +22,7 @@ import { ShareControl, SharedTag } from "./Others";
 import { NumberBadge, useFocusRing } from "./Markers";
 import { FoundTag, OwnForm, OwnTag } from "./OwnForm";
 import { Avatar, OwnAbout } from "./PeopleCards";
+import { PostsCard } from "./Posts";
 
 /** A white card, like the routes under "Wie zit erachter?" */
 const CARD = "rounded-2xl border border-paper-300 bg-paper-50 px-4";
@@ -28,7 +30,7 @@ const CARD = "rounded-2xl border border-paper-300 bg-paper-50 px-4";
 /**
  * "Wie praat?": first the texts that more outlets bring (one voice, not several), a matrix with ≥ 2
  * outlets, then a card per outlet: how it sources the news, who gets the word (role, interests,
- * claims) and the sources you added.
+ * claims) and the sources you added. Last the posts on X and Bluesky about the news.
  */
 export function StemmenTab() {
   const { exploration } = useExplore();
@@ -46,7 +48,7 @@ export function StemmenTab() {
   const outlets = [...input.outlets, ...(exploration.ownOutlets ?? [])].filter(
     (outlet) => (speakers.byOutlet.get(outlet.key)?.length ?? 0) > 0 || Boolean(patternOf(outlet.key)) || sourcesOf(outlet.key).length > 0,
   );
-  if (outlets.length === 0 && copies.length === 0 && hearings === 0) return null;
+  if (outlets.length === 0 && copies.length === 0 && hearings === 0 && postsOf(input).length === 0) return null;
   return (
     <div className="space-y-3">
       {copies.map((finding) => (
@@ -83,6 +85,8 @@ export function StemmenTab() {
           </section>
         );
       })}
+      {/* Who wrote about it on X or Bluesky (Story 14.50): after the outlets, they speak in no article */}
+      <PostsCard />
     </div>
   );
 }

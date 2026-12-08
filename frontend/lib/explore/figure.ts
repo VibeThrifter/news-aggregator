@@ -7,7 +7,9 @@
  * anchor → what the reader added
  * (own.ts, in the order they added it). They do not change when the reader adds or removes
  * outlets or entries of their own. Sources the reader added join the picture after the outlets of
- * the news; they do not change how it is grouped. Pure.
+ * the news; they do not change how it is grouped. Posts on X and Bluesky (posts.ts) stand in the
+ * angle whose view they share, after its outlets, or in a group named after their own view; they
+ * carry no numbers. Pure.
  */
 
 import { newsStart } from "./chronology";
@@ -19,6 +21,7 @@ import { isContextGap } from "./missing";
 import { perspectiveEstimates } from "./nearest";
 import { outletVoiceSentences } from "./outlet-sentences";
 import { OWN_KINDS, ownEntryOf, resolveOwnAgainst, resolveOwnAnchor, sourceOutletKey } from "./own";
+import { postsOf, type SocialPost } from "./posts";
 import type { Speaker, SpeakerModel } from "./speakers";
 import type { ExploreOutlet, Finding } from "./types";
 
@@ -57,8 +60,12 @@ export interface OutletBalloonModel {
 
 export interface FigureGroup {
   key: string;
-  /** "own": sources the reader added, when the outlets are grouped per perspective */
-  kind: "outlet" | "perspective" | "unclassified" | "foreign" | "own" | "missing";
+  /**
+   * "own": sources the reader added, when the outlets are grouped per perspective; "social": posts
+   * on X and Bluesky (Story 14.50) with a view no outlet has (named after that view), or, with one
+   * group per source, one post (named after its writer)
+   */
+  kind: "outlet" | "perspective" | "unclassified" | "foreign" | "own" | "social" | "missing";
   label: string;
   color: string;
   /** Outlet groups: time of the first article, tone and own frames */
@@ -70,6 +77,10 @@ export interface FigureGroup {
   ghosts: { anchor: string; findingId: string; label: string; own?: boolean; found?: FoundSpeakerRef[] }[];
   /** An outlet the reader added (a source of their own) */
   own?: boolean;
+  /** Posts on X and Bluesky: smaller balloons after the outlets of the group */
+  posts?: SocialPost[];
+  /** "social" with one group per source: the label is the writer of the post */
+  writer?: boolean;
 }
 
 export interface FigureModel {
@@ -190,6 +201,7 @@ export { GROUP_COLORS };
 const FOREIGN_COLOR = "#64748b";
 const MISSING_COLOR = "#0f766e";
 const OWN_COLOR = "#475569";
+const SOCIAL_COLOR = "#78716c";
 /** Foreign coverage this far from the event gets its date in the balloon */
 const OFF_DATE_DAYS = 3;
 
@@ -392,6 +404,21 @@ export function outletHomes(perspectives: Finding[], index: Exploration["index"]
   return new Map(Array.from(best, ([key, value]) => [key, value.index] as const));
 }
 
+/**
+ * The drawn group of an angle that is not drawn itself: the one most of its outlets stand in (the
+ * first of equals), or none.
+ */
+function drawnFor(finding: Finding, homes: Map<string, number>, drawn: Map<number, FigureGroup>): FigureGroup | undefined {
+  if (finding.body.type !== "perspective") return undefined;
+  const count = new Map<number, number>();
+  for (const stance of finding.body.stances) {
+    const home = homes.get(stance.outletKey);
+    if (home !== undefined && drawn.has(home)) count.set(home, (count.get(home) ?? 0) + 1);
+  }
+  const best = Array.from(count).sort((a, b) => b[1] - a[1])[0];
+  return best ? drawn.get(best[0]) : undefined;
+}
+
 /** The picture for the outlets the reader shows. */
 export function buildFigure(exploration: Exploration, shown: (outlet: ExploreOutlet) => boolean): FigureModel {
   const { input, findings, speakers } = exploration;
@@ -406,6 +433,8 @@ export function buildFigure(exploration: Exploration, shown: (outlet: ExploreOut
     ...ownOutlets.filter((outlet) => outlet.isInternational),
   ];
   const perspectives = findings.filter((finding) => finding.body.type === "perspective");
+  // Posts on X and Bluesky (Story 14.50): a smaller source, placed by the view they share
+  const posts = postsOf(input);
   // Two or more Dutch outlets: grouped by how they bring the news, never one group per outlet
   const mode: FigureMode = dutch.length >= 2 && perspectives.length > 0 ? "perInvalshoek" : "perBron";
   // Outlet → its text that more outlets have (the first, biggest, one)
@@ -440,6 +469,10 @@ export function buildFigure(exploration: Exploration, shown: (outlet: ExploreOut
         ...(outlet.own ? { own: true } : {}),
       });
     });
+    // One group per source: a post is a source of its own, named after its writer
+    posts.forEach((post) => {
+      groups.push({ key: `post:${post.key}`, kind: "social", label: post.name, color: SOCIAL_COLOR, meta: null, outlets: [], speakers: [], ghosts: [], posts: [post], writer: true });
+    });
   } else {
     const estimates = perspectiveEstimates(input, findings, exploration.index);
     // A simple division: every outlet stands once, in the perspective most of its articles are in
@@ -447,13 +480,14 @@ export function buildFigure(exploration: Exploration, shown: (outlet: ExploreOut
     // outlets all stand elsewhere is not drawn; the tab "Invalshoeken" has them all.
     const homes = outletHomes(perspectives, exploration.index);
     const placed = new Set<string>();
+    const drawn = new Map<number, FigureGroup>();
     perspectives.forEach((finding, i) => {
       if (finding.body.type !== "perspective") return;
       const index = finding.body.index;
       const members = dutch.filter((outlet) => (homes.has(outlet.key) ? homes.get(outlet.key) === index : !placed.has(outlet.key) && estimates.get(outlet.key)?.index === index));
       if (members.length === 0) return;
       members.forEach((outlet) => placed.add(outlet.key));
-      groups.push({
+      const group: FigureGroup = {
         key: `p:${finding.body.index}`,
         kind: "perspective",
         label: finding.body.cluster.label,
@@ -462,10 +496,32 @@ export function buildFigure(exploration: Exploration, shown: (outlet: ExploreOut
         outlets: copiesFirst(members, copyRank).map((outlet) => balloon(outlet, !homes.has(outlet.key), finding)),
         speakers: [],
         ghosts: [],
-      });
+      };
+      drawn.set(index, group);
+      groups.push(group);
     });
+    // Posts on X and Bluesky (Story 14.50): in the angle whose view they share. An angle that is
+    // not drawn (its outlets stand in other angles) gives its posts to the angle most of them stand in
+    const unplaced: SocialPost[] = [];
+    const ownViews = new Map<string, SocialPost[]>();
+    for (const post of posts) {
+      if (post.angle?.own) {
+        ownViews.set(post.angle.label, [...(ownViews.get(post.angle.label) ?? []), post]);
+        continue;
+      }
+      const finding = post.angle ? perspectives.find((item) => item.body.type === "perspective" && item.body.cluster.label === post.angle?.label) : undefined;
+      const group = finding?.body.type === "perspective" ? (drawn.get(finding.body.index) ?? drawnFor(finding, homes, drawn)) : undefined;
+      if (group) group.posts = [...(group.posts ?? []), post];
+      else unplaced.push(post);
+    }
+    // A view no outlet has: a group of its own, named after that view, after the angles of the outlets
+    let colour = perspectives.length;
+    for (const [label, list] of Array.from(ownViews)) {
+      groups.push({ key: `v:${label}`, kind: "social", label, color: GROUP_COLORS[colour % GROUP_COLORS.length], meta: null, outlets: [], speakers: [], ghosts: [], posts: list });
+      colour += 1;
+    }
     const rest = dutch.filter((outlet) => !placed.has(outlet.key));
-    if (rest.length) {
+    if (rest.length || unplaced.length) {
       groups.push({
         key: "p:-1",
         kind: "unclassified",
@@ -475,6 +531,7 @@ export function buildFigure(exploration: Exploration, shown: (outlet: ExploreOut
         outlets: copiesFirst(rest, copyRank).map((outlet) => balloon(outlet)),
         speakers: [],
         ghosts: [],
+        ...(unplaced.length ? { posts: unplaced } : {}),
       });
     }
     if (ownDutch.length) {

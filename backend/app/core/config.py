@@ -356,6 +356,22 @@ class Settings(BaseSettings):
             " plus their linked documents)"
         )
     )
+    # Overheidsstukken in de analyse (Story 14.51): with the switch documents_in_analysis in Beheer
+    # the analysis reads the documents tied to the news, and an item whose analysis came before
+    # such a document gets one more analysis (Insight Backfill)
+    document_reanalyse_hours: int = Field(
+        default=72,
+        ge=1,
+        le=720,
+        description="A news item gets its one extra analysis for a document only this many hours"
+        " after it was first seen",
+    )
+    document_reanalyse_daily: int = Field(
+        default=10,
+        ge=0,
+        le=500,
+        description="Extra analyses for a document per 24 hours, at most",
+    )
     # Officiële bronnen (Stories 14.33/14.34): Kamervragen that cite an article, the Kamer's votes
     # on motions in the Tijdlijn, press releases of the Rijksoverheid quoted word for word
     official_sources_enabled: bool = Field(
@@ -711,6 +727,14 @@ class Settings(BaseSettings):
     gemini_model_name: str = Field(
         default="gemini-2.5-flash",
         description="Gemini model name (gemini-2.5-flash for free tier)"
+    )
+
+    # Op X (Story 14.50): the key of xAI's API, whose x_search finds posts on X. Only the pilot
+    # uses it (scripts/measure_x_sources.py); the backend itself searches nothing on X. Declared
+    # here because a key in .env that the settings do not know stops every start
+    xai_api_key: Optional[str] = Field(
+        default=None,
+        description="xAI API key for the pilot's search on X (Grok x_search, paid per post read)",
     )
 
     # Logging Configuration

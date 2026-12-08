@@ -194,6 +194,61 @@ make clean             # Clean up generated files
   (`frontend/lib/explore/texts.ts`). Speaking cells: 95 % right in the last own sample of 60; measure again
   (`scripts/measure_coverage_sample.py`) before changing a rule. Main sources without an article are computed
   but off (`EVENT_COVERAGE_SILENT_ENABLED`): the feeds do not hold everything an outlet publishes
+- **Op X en Bluesky (Story 14.50, 2026-12-07)**: a post on X or Bluesky about a news item is a small source of
+  it (owner: "behandel het als bron", "iets kleinere bron … als de kranten"): a row of `event_documents` (source
+  `x`/`bluesky`, `details.post`), never an article, so it counts nowhere as an outlet or article. The backend reads
+  each post itself from its address (X's embed endpoint, FxTwitter for the rest of a long post, Bluesky's public
+  API; `backend/app/services/social_posts.py`, no LLM, no search). The analysis reads at most 5 posts under the
+  articles (`POST_NOTE` in `prompt_builder.py`): only in the summary (an opinion under "Wie vindt wat?", a fact
+  with "zou"), what the writer is only from the account's own profile text. After every analysis one small call
+  (step `post_angles`, `backend/app/llm/post_angles.py`) says which angle each post shares, or names its own
+  view (`details.post.angle`, checked per post). In "Wie zegt wat?" (Gesprek) a post is a small balloon in that
+  angle after its outlets, or in a group named after its own view; the platform is never a group (owner
+  2026-12-07: "'op x' is geen viewpoint"). Also a card under "Wie praat?", a row in the Tijdlijn and a list under
+  the sources (`frontend/lib/explore/posts.ts`). A post is added by hand (`scripts/add_post.py`, admin
+  endpoint); the automatic search is not built: in the pilot the own model kept 8 of 13 posts rightly, below the
+  90 % gate (`scripts/measure_x_sources.py`, Grok `x_search`, about $0.11 a news item). `XAI_API_KEY` is only
+  for Grok. Vind meer op X (owner 2026-12-08: "zo goedkoop en volledig mogelijk"): `PostFinder.find` in
+  `backend/app/services/x_sources.py` searches one news item on request, never by itself. Free: Google in
+  the Playwright browser (`site:x.com` plus the headline's words and the news' names, six queries, every
+  result resolved through a browser tab; `x_web_search.py`; other search engines and plain HTTP get a
+  captcha, Nitter is closed), Bluesky (`bluesky_search.py`) and Mastodon (`mastodon_search.py`). It reads each post itself, drops outlets'
+  accounts, forwarded articles and what is outside the days of the news, lets one LLM step say what each
+  adds (`backend/app/llm/post_check.py`, step `post_check`) and stores at most 8. Grok joins only with the
+  switch "Betaald zoeken op X" in Beheer on (`llm_config` `x_search_paid`, off by default; block "Wat geld
+  kost", `PaidSwitches.tsx`: a new service that costs money per use gets its switch there) and only when
+  the free search left fewer than four posts, at most $1 a day. `POST /admin/trigger/find-posts/{id}`,
+  `scripts/find_posts.py`. The check is not measured blind (gate 90 %); the button for paying readers is
+  a plan in the story. Mastodon is the third platform (owner 2026-12-08: "ook op andere relevante
+  vergelijkbare platforms"; source `mastodon`). It has no free word search, so the headline's three most
+  distinctive words are read as hashtag timelines on mastodon.social and mastodon.nl, and a post needs two
+  headline words. A post is read only from a public server (`is_public_host`) and stored under its address on
+  the writer's own server. On 6 items about 2 of 5 kept posts were right. Not built:
+  - social.overheid.nl: no find in 827 posts;
+  - Reddit and Threads: they need an account or an app, which is the owner's choice;
+  - LinkedIn, Facebook, Instagram, TikTok: no open search.
+  Every list of post sources goes through `social_posts.POST_SOURCES`; Background Documents keeps them in
+  `OTHER_JOB_SOURCES`. Spec: `docs/stories/active/story-14-50-x-als-bron.md`
+- **Overheidsstukken in de analyse (Story 14.51, 2026-12-07)**: until then the analysis read only the press
+  releases of the government; the other `event_documents` stood only in the Tijdlijn. The job Background
+  Documents now also reads, once and without AI, the text of the documents tied to the news for sure: a document
+  an article links to (Kamerstuk, motion, ruling, law article, page of a public body) and Kamervragen that cite
+  an article (`backend/app/services/document_texts.py`, local table `document_texts`, migration 031). Per kind:
+  the XML of officielebekendmakingen.nl; a Kamer document through the Kamer's open data (its publication there,
+  else its own pdf or Word file: letters of 16 November were not on officielebekendmakingen.nl three weeks later);
+  a ruling's summary and decision from the Rechtspraak's open data; only the law article a link names; other
+  pages with trafilatura; pdfs with pypdf. Only `PUBLIC_SITES` and the open data hosts are fetched, also after a
+  redirect. Documents found with the analysis's own search terms are not read (about half were about the news,
+  10 of 19). With the switch `documents_in_analysis` in Beheer (`llm_config`, off by default) the analysis reads
+  at most 3 (2,000 characters each; `DOCUMENT_NOTE` in `prompt_builder.py`: attributed to the sender, before the
+  first article = background, after = reaction or later step, never "missing" in an earlier article). Of a long
+  document it reads the pieces that share the most headline words and names with the articles (`document_passage`;
+  the start of a Kamerbrief is its letterhead and plan, the overhead of the Mediabegrotingsbrief stood after
+  20,000 characters), and a bare cover letter ("Hierbij bied ik u … aan") counts as no text. An item
+  whose analysis came before such a document gets one more analysis in Insight Backfill (`prompt_metadata.document_urls`;
+  within `DOCUMENT_REANALYSE_HOURS` 72 h, once per item in `document_reanalyses`, at most
+  `DOCUMENT_REANALYSE_DAILY` 10 a day). Measure first: `scripts/measure_documents_in_analysis.py`. Spec:
+  `docs/stories/active/story-14-51-stukken-in-de-analyse.md`
 - **Besluitvorming (Epic 15)**: the propaganda model holds decision-making in the same network (owner decision
   2026-10-07): five categories next to the filters (formele_macht, belangen, kennis_advies, polder, werving; after
   Domhoff), relation types ambt/zeggenschap/controle/geschenk, `bestuurslaag` on organisations and the office as the
@@ -441,6 +496,16 @@ curl -X POST "http://localhost:8000/admin/trigger/foreign-feeds?dry_run=true&max
 # Aan tafel (Story 14.46): read the talk shows' new videos now; dry_run=true asks the LLM but writes nothing
 curl -X POST "http://localhost:8000/admin/trigger/talkshows?dry_run=true&max_asks=10&max_transcripts=3"
 
+# Op X en Bluesky (Story 14.50): put a post with a news item (read from its address), list them, take one away
+curl -X POST "http://localhost:8000/admin/trigger/event-post/{event_id}?url=https://x.com/SGPnieuws/status/2122972135354253411&kind=stem"
+curl "http://localhost:8000/admin/event-posts/{event_id}"
+curl -X POST "http://localhost:8000/admin/trigger/place-posts/{event_id}"
+# Vind meer op X: search one news item (free: Google + Bluesky; Grok only with the switch on); minutes
+curl -X POST "http://localhost:8000/admin/trigger/find-posts/{event_id}?dry_run=true"
+# Without the backend: PYTHONPATH=. .venv/bin/python scripts/find_posts.py {event_id} [--store --publish]
+curl -X DELETE "http://localhost:8000/admin/trigger/event-post/{event_id}?url=https://x.com/SGPnieuws/status/2122972135354253411"
+# Without the backend: PYTHONPATH=. .venv/bin/python scripts/add_post.py add --event {event_id} --url … --publish
+
 # Beoordelingskader (Story 14.49): who speaks where, numbers and form, of the last N days or of one news item
 curl -X POST "http://localhost:8000/admin/trigger/event-coverage?days=45&dry_run=true"
 curl -X POST "http://localhost:8000/admin/trigger/event-coverage/{event_id}"
@@ -457,6 +522,10 @@ curl -X POST "http://localhost:8000/admin/trigger/copy-detection/{event_id}"
 # Achtergrondstukken (Story 14.29): search Bron now for news items with new search terms, or one news item again
 curl -X POST "http://localhost:8000/admin/trigger/background-documents?limit=20"
 curl -X POST "http://localhost:8000/admin/trigger/background-documents/{event_id}"
+
+# Overheidsstukken in de analyse (Story 14.51): read the texts of the documents tied to the news now (all, or one item)
+curl -X POST "http://localhost:8000/admin/trigger/document-texts?limit=20"
+curl -X POST "http://localhost:8000/admin/trigger/document-texts?event_id={event_id}"
 
 # Sporen rond het nieuws (Stories 14.33/14.34): read new Kamervragen, votes and Rijksoverheid releases now
 # (days widens the window for a backfill; 60 sets and 60 releases per call), match old Kamervragen again

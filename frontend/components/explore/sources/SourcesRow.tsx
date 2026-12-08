@@ -7,6 +7,7 @@ import { biasByOutlet } from "@/lib/explore/bias";
 import { linkHost, sharedLinks, type SharedLink } from "@/lib/explore/links";
 import { kamervragenByArticle, pressQuotesByArticle, sponsoredLabel, type PressQuote } from "@/lib/explore/official";
 import { OWNERSHIP_TYPE_LABELS } from "@/lib/explore/media-landscape";
+import { postCountLabel, postPlatforms, postsOf } from "@/lib/explore/posts";
 import type { ExploreArticle } from "@/lib/explore/types";
 import type { EventDocument } from "@/lib/types";
 import { getCountryFlag, parseIsoDate } from "@/lib/format";
@@ -14,6 +15,7 @@ import { BiasScoreBadge } from "@/components/BiasScoreBadge";
 
 import { useExplore } from "../ExploreContext";
 import { MARKER_STYLE } from "../map/Markers";
+import { PostRows } from "../map/Posts";
 import { OutletChip } from "../outlet/OutletCard";
 import { Favicon, Tag } from "../ui/primitives";
 
@@ -148,6 +150,8 @@ export function SourcesRow() {
   const shared = useMemo(() => sharedLinks(input.articles), [input.articles]);
   const press = useMemo(() => pressQuotesByArticle(input.documents), [input.documents]);
   const questions = useMemo(() => kamervragenByArticle(input.documents), [input.documents]);
+  // Posts on X and Bluesky (Story 14.50): a source of the news, never counted as an outlet or article
+  const posts = useMemo(() => postsOf(input), [input]);
 
   return (
     <section aria-label="Bronnen en artikelen" className="rounded-2xl border border-paper-300 bg-paper-50">
@@ -165,6 +169,7 @@ export function SourcesRow() {
             {input.articles.length === 1 ? "artikel" : "artikelen"}
             {copied.size > 0 ? ` · ${copied.size} met dezelfde tekst` : ""}
             {shared.length > 0 ? ` · ${shared.length} ${shared.length === 1 ? "pagina" : "pagina's"} die meer bronnen linken` : ""}
+            {posts.length > 0 ? ` · ${postCountLabel(posts)}` : ""}
           </span>
         </span>
         {!open ? (
@@ -232,6 +237,12 @@ export function SourcesRow() {
               </li>
             );
           })}
+          {posts.length > 0 ? (
+            <li className="space-y-1.5 py-3">
+              <h3 className="font-serif text-sm font-semibold text-ink-900">Op {postPlatforms(posts)}</h3>
+              <PostRows posts={posts} />
+            </li>
+          ) : null}
           {shared.length > 0 && !demo ? (
             <li className="py-3">
               <h3 className="font-serif text-sm font-semibold text-ink-900">Dezelfde pagina gelinkt</h3>

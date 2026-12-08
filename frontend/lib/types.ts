@@ -385,6 +385,35 @@ export interface EventDocumentDetails {
   vote?: KamerVote | null;
   /** A press release: the articles that quote it word for word */
   quoted_by?: { article_id: number; outlet: string | null; quotes: string[]; share: number }[];
+  /** A post on X, Bluesky or Mastodon (source "x", "bluesky", "mastodon", Story 14.50): what the platform gives */
+  post?: EventPostDetails | null;
+}
+
+/** event_documents.details.post, written by backend/app/services/social_posts.py */
+export interface EventPostDetails {
+  platform: string;
+  handle?: string | null;
+  name: string;
+  text: string;
+  /** What the account says about itself */
+  bio?: string | null;
+  followers?: number | null;
+  links?: string[];
+  /** Only the start of the text could be read */
+  clipped?: boolean;
+  reply?: boolean;
+  /** The post it reacts to */
+  quoted?: { name: string; handle?: string | null; text: string } | null;
+  /** What it adds to the articles: invalshoek, stem, feit, weerspreking or officieel */
+  kind?: string | null;
+  adds?: string | null;
+  /** "grok", "google", "bluesky" or "mastodon": found by a search and judged by AI; "admin": given by hand */
+  found_by?: string | null;
+  /**
+   * The angle whose view it shares, set by the analysis: the label of one of its angles, or with
+   * `own` a name of a view no outlet has
+   */
+  angle?: { label: string; own?: boolean } | null;
 }
 
 export interface KamerVote {

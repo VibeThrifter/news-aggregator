@@ -2,24 +2,40 @@
 
 from __future__ import annotations
 
+import math
 import re
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime, timezone
 from importlib import resources
 from textwrap import indent, shorten
 from typing import Any, Iterable, List, Mapping, Sequence
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from backend.app.core.config import Settings, get_settings
 from backend.app.core.logging import get_logger
-from backend.app.db.models import Article, Event, EventArticle, EventDocument, PressRelease
+from backend.app.db.models import (
+    Article,
+    DocumentText,
+    Event,
+    EventArticle,
+    EventDocument,
+    PressRelease,
+)
 from backend.app.db.session import get_sessionmaker
 from backend.app.services.background_sources import public_body
 from backend.app.services.copy_detection import NGRAM, TOKEN
+from backend.app.services.document_texts import (
+    KAMERVRAGEN_SOURCE,
+    STATUS_OK,
+    documents_on,
+    phase_one_clause,
+)
 from backend.app.services.llm_config_service import get_llm_config_service
+from backend.app.services.social_posts import PLATFORM_NAMES, POST_SOURCES
 from backend.app.services.talkshow_flags import not_talkshow_clause, reanalyse_on
 
 LOG = get_logger(__name__).bind(component="PromptBuilder")
@@ -79,18 +95,18 @@ TALKSHOW_NOTE = (
     'Talkshow: een bron met "Type: talkshow" is geen artikel maar een verslag van een onderwerp uit '
     "een talkshow, door AI geschreven uit de automatische ondertiteling van de video (Story 14.46). "
     "Wat daar staat, is aan tafel gezegd: schrijf het toe aan wie het zei, in die talkshow. Een "
-    "spreker zonder naam is \"een gast\". Het is geen eigen verslaggeving van een medium: tel het "
+    'spreker zonder naam is "een gast". Het is geen eigen verslaggeving van een medium: tel het '
     "niet als bevestiging van een feit, en noem iets niet ontbrekend omdat de talkshow het niet zei."
     " Wat aan tafel over de toedracht wordt verteld (wie belde of appte wie, wanneer, hoe vaak, "
     "welk bedrag) hoort in de reconstructie, als wat in die talkshow werd verteld en met het voorbehoud "
-    "dat daar klonk (\"zou\"); een oordeel van een gast hoort bij de meningen. Namen: de "
+    'dat daar klonk ("zou"); een oordeel van een gast hoort bij de meningen. Namen: de '
     "ondertiteling verstaat namen soms verkeerd. Een naam uit het verslag mag je noemen als hij in "
-    "de kop van het verslag staat, bij \"Sprekers aan tafel\", of in een artikel. Staat een naam "
+    'de kop van het verslag staat, bij "Sprekers aan tafel", of in een artikel. Staat een naam '
     "alleen in de tekst van het verslag, schrijf dan niet de naam maar wat die persoon is of deed "
-    "(\"een Kamerlid\", \"iemand van de VVD\"). Deze uitleg is voor jou: schrijf in de "
+    '("een Kamerlid", "iemand van de VVD"). Deze uitleg is voor jou: schrijf in de '
     "samenvatting niet dat het verslag uit ondertiteling komt of door AI is gemaakt, en schrijf "
-    "niet \"het verslag\" of \"Sprekers aan tafel\": voor de lezer is het de uitzending "
-    "(\"bij Pauw & De Wit zegt …\", \"in Buitenhof vertelt …\")."
+    'niet "het verslag" of "Sprekers aan tafel": voor de lezer is het de uitzending '
+    '("bij Pauw & De Wit zegt …", "in Buitenhof vertelt …").'
 )
 
 PRESS_NOTE = (
@@ -114,6 +130,74 @@ RELEASE_NOTE = (
     'persbericht van het OM"), niet als vaststaand feit. Leg het naast de artikelen: wat nemen ze '
     "over, wat laten ze weg, waar wijken ze af. Wat in een persbericht staat dat later verscheen "
     "dan een artikel, ontbreekt niet in dat artikel."
+)
+
+# Story 14.50: posts on X, Bluesky and Mastodon about the news (event_documents source "x",
+# "bluesky" or "mastodon", services/social_posts.py). A small source next to the articles (owner
+# 2026-12-06: "iets kleinere bron … als de kranten"): only in the summary, never in the angles, the
+# timeline or a count. At most this many, the earliest first, each up to this length
+POSTS_IN_PROMPT = 5
+POST_TEXT_CHARS = 1500
+POST_NOTE = (
+    "Berichten op X, Bluesky en Mastodon: onder de artikelen staan berichten die iemand zelf "
+    "op X, Bluesky of Mastodon over dit nieuws schreef. Een bericht is geen artikel en geen "
+    "medium, en een kleinere bron dan een krant: tel het niet mee bij de bronnen of de media, "
+    "zet het niet in de invalshoeken, de tijdlijn of de tegenstrijdigheden, onderzoek het "
+    "niet op frames, toon of drogredenen, en wie alleen in zo'n bericht spreekt, komt in de "
+    "artikelen niet aan het woord. Een bericht hoort alleen in de samenvatting, met één of "
+    'twee zinnen per bericht. Een mening of een andere kijk komt onder "Wie vindt wat?": wie '
+    "het schreef, wat die vindt en op welk platform het stond. Een feit dat alleen in een "
+    "bericht staat, komt in de reconstructie als wat die schrijver op dat platform meldt, met "
+    'voorbehoud ("zou"), nooit als vaststaand feit. Noem de schrijver met de naam van het '
+    'account. Wat de schrijver is, weet je alleen uit "Profiel" (wat het account over '
+    'zichzelf schrijft): geef het zo weer ("die zich politicoloog noemt") en vul niets in uit '
+    'eigen kennis; zegt het profiel het niet, schrijf dan "het account [naam] op X" (met het '
+    'platform van het bericht). Staat er "Reageert op", dan is dat het bericht van een ander '
+    'waar de schrijver op antwoordt: schrijf dat niet toe aan de schrijver. De woorden "op '
+    'X", "op Bluesky" en "op Mastodon" mag je voor deze berichten gebruiken. Wat in een '
+    "bericht staat, ontbreekt daardoor niet in een artikel dat eerder verscheen. Schrijf niet "
+    "dat een bericht gevonden of gezocht is."
+)
+
+# Story 14.51: the texts of government documents tied to the news (services/document_texts.py): a
+# document an article links to, or Kamervragen that cite an article. Only with the switch
+# documents_in_analysis in Beheer. At most this many, each up to this length (at a sentence end)
+DOCUMENTS_IN_PROMPT = 3
+DOCUMENT_TEXT_CHARS = 2000
+DUTCH_TIME = ZoneInfo("Europe/Amsterdam")
+# Sites that publish documents of others: the analysis wrote "het stuk van de Tweede Kamer zelf"
+# about a letter of the minister (2026-12-07)
+PUBLISHERS_ONLY = frozenset({"Tweede Kamer", "Eerste Kamer", "Wetten.nl"})
+# A long document: the pieces of about this size that share the most words with the articles
+DOCUMENT_CHUNK_CHARS = 500
+PASSAGE_WORD = re.compile(r"[a-z0-9à-ÿ]+")
+PASSAGE_STOPWORDS = frozenset(
+    """het een van dat die zijn voor met niet aan ook als bij door naar maar dan over wordt worden
+    werd werden heeft hebben had hadden kan kunnen zal zullen moet moeten deze dit nog wel uit tot
+    wat wie hij zij zich onder meer geen uw mijn haar hun hen ons onze wij jij men waar hier daar
+    dus omdat want zoals tegen tussen tijdens sinds zonder alle alles veel ook wel heel zeer naar
+    and the for""".split()
+)
+DOCUMENT_NOTE = (
+    "Overheidsstukken: onder de artikelen staat de tekst van stukken van een overheid over dit "
+    "nieuws: een stuk waar een artikel naar linkt (een Kamerbrief, een motie, een uitspraak van "
+    "een rechter, een wetsartikel, een pagina van een ministerie of toezichthouder) of Kamervragen "
+    'die een artikel noemen. "Gepubliceerd door" is de site, niet de schrijver: een brief van de '
+    "regering is van de minister, een motie van het Kamerlid dat haar indiende. Een stuk is geen "
+    "artikel en geen medium: tel het niet mee bij de bronnen of de media, en wie alleen in een "
+    "stuk spreekt, komt in de artikelen niet aan het woord. Schrijf wat erin staat toe aan wie "
+    'het schreef ("in de Kamerbrief van 9 november '
+    'schrijft de minister", "de rechtbank oordeelt", "een motie van … vraagt"), nooit als '
+    "vaststaand feit zonder afzender. Een motie is een verzoek en Kamervragen zijn vragen, geen "
+    "besluit; een wetsartikel zegt wat de regel is, niet wat er gebeurde. Een stuk van vóór het "
+    "eerste artikel is achtergrond en mag in de reconstructie, met zijn datum en afzender. Een "
+    "stuk van na het eerste artikel is een reactie of een latere stap: Kamervragen en moties horen "
+    'onder "Wie vindt wat?" (wie, welke partij, wat), een latere brief of uitspraak hoogstens in '
+    "één zin met zijn datum. Wat alleen in een stuk staat dat later verscheen dan een artikel, "
+    "ontbreekt niet in dat artikel. Leg het stuk naast de artikelen: geeft een artikel het anders "
+    'of maar half weer, zeg dat dan en noem het stuk. Bij "Tekst (ingekort)" staan alleen de '
+    "delen van het stuk die over dit nieuws gaan, met […] waar iets is weggelaten: wat er niet "
+    "staat, is niet gelezen. Schrijf niet dat een stuk gevonden of opgezocht is."
 )
 
 
@@ -161,6 +245,8 @@ class PromptGenerationResult:
     # adds (Zelfde tekst); a missing reaction there may stand in the part that was not read
     clipped_article_ids: List[int] = field(default_factory=list)
     reduced_article_ids: List[int] = field(default_factory=list)
+    # Story 14.51: the government documents the prompt has the text of
+    document_urls: List[str] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -422,6 +508,24 @@ class PromptBuilder:
                 press[entry["article_id"]].append(_press_line(title, location, entry))
         return dict(press)
 
+    async def _fetch_posts(self, session: AsyncSession, event_id: int) -> list[PostCapsule]:
+        """Berichten op X en Bluesky over dit nieuws (Story 14.50), the earliest first."""
+        stmt = (
+            select(
+                EventDocument.source,
+                EventDocument.location,
+                EventDocument.url,
+                EventDocument.published_at,
+                EventDocument.details,
+            )
+            .where(EventDocument.event_id == event_id, EventDocument.source.in_(POST_SOURCES))
+            .order_by(EventDocument.published_at, EventDocument.id)
+        )
+        return _pick_posts(
+            _post_capsule(source, location, url, published_at, details)
+            for source, location, url, published_at, details in await session.execute(stmt)
+        )
+
     async def _fetch_releases(self, session: AsyncSession, event_id: int) -> list[ReleaseCapsule]:
         """Persberichten over dit nieuws (Story 14.40): the texts of the releases of the news."""
         stmt = (
@@ -447,6 +551,43 @@ class PromptBuilder:
                 topic=_float(details.get("topic")) if isinstance(details, Mapping) else 0.0,
             )
             for title, location, url, published_at, details, body in await session.execute(stmt)
+        )
+
+    async def _fetch_documents(
+        self, session: AsyncSession, event_id: int, articles: Sequence[Article]
+    ) -> list[DocumentCapsule]:
+        """Overheidsstukken (Story 14.51): the read texts of the documents tied to this news, the
+        one most outlets link to first. (A press release of the news is never one of them: an
+        address stands once per news item in event_documents.)"""
+        stmt = (
+            select(
+                EventDocument.source,
+                EventDocument.doc_type,
+                EventDocument.title,
+                EventDocument.location,
+                EventDocument.url,
+                EventDocument.published_at,
+                EventDocument.details,
+                DocumentText.text,
+                DocumentText.kind,
+                DocumentText.sender,
+            )
+            .join(DocumentText, DocumentText.url == EventDocument.url)
+            .where(
+                EventDocument.event_id == event_id,
+                phase_one_clause(),
+                DocumentText.status == STATUS_OK,
+            )
+        )
+        linked: dict[str, set[str]] = defaultdict(set)
+        for article in articles:
+            metadata = article.source_metadata
+            for link in (metadata.get("links") if isinstance(metadata, Mapping) else None) or []:
+                if isinstance(link, str) and article.source_name:
+                    linked[link].add(article.source_name)
+        rows = await session.execute(stmt)
+        return _with_passages(
+            _pick_documents(_document_capsule(row, linked) for row in rows), articles
         )
 
     def _build_capsules(
@@ -572,9 +713,9 @@ class PromptBuilder:
         international_capsules = [c for c in capsules if c.is_international]
         dutch_count = len(capsules) - len(international_capsules)
         international_count = len(international_capsules)
-        international_countries = sorted(set(
-            c.source_country for c in international_capsules if c.source_country
-        ))
+        international_countries = sorted(
+            set(c.source_country for c in international_capsules if c.source_country)
+        )
 
         lines = [
             f"- Event ID: {event.id}",
@@ -650,14 +791,18 @@ class PromptBuilder:
         max_chars = self.settings.llm_prompt_max_characters
         trimmed_capsules = list(capsules)
         blocks = self._format_article_capsules(trimmed_capsules)
-        prompt = self.template.replace("{event_context}", context).replace("{article_capsules}", blocks)
+        prompt = self.template.replace("{event_context}", context).replace(
+            "{article_capsules}", blocks
+        )
         if len(prompt) <= max_chars:
             return blocks, trimmed_capsules
 
         while len(trimmed_capsules) > 1:
             trimmed_capsules.pop()
             blocks = self._format_article_capsules(trimmed_capsules)
-            prompt = self.template.replace("{event_context}", context).replace("{article_capsules}", blocks)
+            prompt = self.template.replace("{event_context}", context).replace(
+                "{article_capsules}", blocks
+            )
             if len(prompt) <= max_chars:
                 return blocks, trimmed_capsules
 
@@ -673,6 +818,7 @@ class PromptBuilder:
         limit = max_articles or self.settings.llm_prompt_article_cap
         if limit <= 0:
             raise PromptBuilderError("Article cap must be positive")
+        with_documents = await documents_on()
 
         async with self._sessions()() as session:
             event = await self._fetch_event(session, event_id)
@@ -680,6 +826,10 @@ class PromptBuilder:
             copies = await self._fetch_copies(session, event_id)
             press = await self._fetch_press(session, event_id)
             releases = await self._fetch_releases(session, event_id)
+            posts = await self._fetch_posts(session, event_id)
+            documents = (
+                await self._fetch_documents(session, event_id, articles) if with_documents else []
+            )
 
         if not articles:
             raise PromptBuilderError(
@@ -695,7 +845,14 @@ class PromptBuilder:
             )
 
         context_block = self._format_event_context(event, selected, total=len(capsules))
-        capsule_block = _with_releases(self._format_article_capsules(selected), releases)
+        capsule_block = _with_posts(
+            _with_documents(
+                _with_releases(self._format_article_capsules(selected), releases),
+                documents,
+                _first_dutch(articles),
+            ),
+            posts,
+        )
 
         # Load template from database, fallback to file-based
         template = await _get_prompt_from_db("factual", _FILE_FACTUAL_TEMPLATE)
@@ -708,6 +865,7 @@ class PromptBuilder:
             event_id=event_id,
             selected_count=len(selected),
             prompt_length=len(prompt),
+            documents=len(documents),
         )
         return PromptGenerationResult(
             prompt=prompt,
@@ -715,6 +873,7 @@ class PromptBuilder:
             selected_article_ids=[c.article_id for c in selected],
             selected_count=len(selected),
             total_articles=len(capsules),
+            document_urls=[document.url for document in documents],
         )
 
     async def build_critical_prompt_package(
@@ -728,6 +887,7 @@ class PromptBuilder:
         limit = max_articles or self.settings.llm_prompt_article_cap
         if limit <= 0:
             raise PromptBuilderError("Article cap must be positive")
+        with_documents = await documents_on()
 
         async with self._sessions()() as session:
             event = await self._fetch_event(session, event_id)
@@ -735,6 +895,10 @@ class PromptBuilder:
             copies = await self._fetch_copies(session, event_id)
             press = await self._fetch_press(session, event_id)
             releases = await self._fetch_releases(session, event_id)
+            posts = await self._fetch_posts(session, event_id)
+            documents = (
+                await self._fetch_documents(session, event_id, articles) if with_documents else []
+            )
 
         if not articles:
             raise PromptBuilderError(
@@ -750,7 +914,14 @@ class PromptBuilder:
             )
 
         context_block = self._format_event_context(event, selected, total=len(capsules))
-        capsule_block = _with_releases(self._format_article_capsules(selected), releases)
+        capsule_block = _with_posts(
+            _with_documents(
+                _with_releases(self._format_article_capsules(selected), releases),
+                documents,
+                _first_dutch(articles),
+            ),
+            posts,
+        )
 
         # Load template from database, fallback to file-based
         template = await _get_prompt_from_db("critical", _FILE_CRITICAL_TEMPLATE)
@@ -773,6 +944,7 @@ class PromptBuilder:
             total_articles=len(capsules),
             clipped_article_ids=[c.article_id for c in selected if c.clipped],
             reduced_article_ids=[c.article_id for c in selected if c.reduced],
+            document_urls=[document.url for document in documents],
         )
 
     async def build_keyword_extraction_prompt(
@@ -963,6 +1135,322 @@ def _format_releases(releases: Sequence[ReleaseCapsule]) -> str:
 
 def _with_releases(capsule_block: str, releases: Sequence[ReleaseCapsule]) -> str:
     block = _format_releases(releases)
+    return f"{capsule_block}\n\n{block}" if block else capsule_block
+
+
+@dataclass(slots=True)
+class DocumentCapsule:
+    """A government document tied to the news (Story 14.51)."""
+
+    kind: str
+    title: str
+    sender: str | None
+    url: str
+    published_at: datetime | None
+    text: str
+    # The outlets whose articles link to it / Kamervragen: the outlets whose article it cites
+    linked_by: list[str] = field(default_factory=list)
+    cites: list[str] = field(default_factory=list)
+    # Only the passages about the news stand in ``text`` (a long document)
+    clipped: bool = False
+    # The site that publishes it, when that is not who wrote it (a letter of a minister on the
+    # site of the Tweede Kamer)
+    publisher: str | None = None
+
+
+def _passage_words(text: str) -> set[str]:
+    return {
+        word
+        for word in PASSAGE_WORD.findall(text.lower())
+        if len(word) >= 3 and word not in PASSAGE_STOPWORDS and not word.isdigit()
+    }
+
+
+def _name_words(text: str) -> set[str]:
+    """The words written with a capital inside a sentence: names, parties, bodies (NPO, COA)."""
+
+    capitals: list[str] = []
+    for sentence in re.split(r"(?<=[.!?:])\s+", text):
+        capitals.extend(word for word in sentence.split()[1:] if word[:1].isupper())
+    return _passage_words(" ".join(capitals))
+
+
+def news_terms(articles: Sequence[Article]) -> Counter[str]:
+    """The words of the news: a word of a headline counts three per Dutch article, a name in its
+    text one. Every word of the texts made the common ones win ("schrijft", "zorgen", "komt"),
+    and the Ster's revenue stood before the overhead the news was about (2026-12-07)."""
+
+    terms: Counter[str] = Counter()
+    for article in articles:
+        if article.is_international:
+            continue
+        terms.update({word: 3 for word in _passage_words(article.title or "")})
+        terms.update(_name_words(_article_text(article) or ""))
+    return terms
+
+
+def _passage_chunks(text: str) -> list[str]:
+    """The text in pieces of about DOCUMENT_CHUNK_CHARS, without the lines that repeat (the
+    letterhead and footer of every page of a letter)."""
+
+    lines = [" ".join(line.split()) for line in text.split("\n")]
+    counts = Counter(lines)
+    units: list[str] = []
+    for line in lines:
+        if not line or (counts[line] > 1 and len(line) < 200):
+            continue
+        if len(line) <= DOCUMENT_CHUNK_CHARS:
+            units.append(line)
+        else:
+            units.extend(s for s in re.split(r"(?<=[.!?;])\s+", line) if s)
+    chunks: list[str] = []
+    current = ""
+    for unit in units:
+        if current and len(current) + len(unit) + 1 > DOCUMENT_CHUNK_CHARS:
+            chunks.append(current)
+            current = unit
+        else:
+            current = f"{current} {unit}" if current else unit
+    if current:
+        chunks.append(current)
+    return [_clip_text(chunk, DOCUMENT_TEXT_CHARS // 2) for chunk in chunks]
+
+
+def document_passage(
+    text: str, terms: Mapping[str, int], limit: int = DOCUMENT_TEXT_CHARS
+) -> tuple[str, bool]:
+    """The text of a document as the analysis reads it, and whether it is cut. A long document
+    gives the pieces that share the most words with the articles, a word that is rare in the
+    document weighing more, in the document's order with […] where something is left out; its
+    start when no piece shares a word. The start of a Kamerbrief is its letterhead and the plan of
+    the letter: the overhead the news was about stood at character 16,383 (2026-12-07)."""
+
+    whole = " ".join(text.split())
+    if len(whole) <= limit:
+        return whole, False
+    chunks = _passage_chunks(text)
+    words = [_passage_words(chunk) for chunk in chunks]
+    spread = Counter(word for chunk_words in words for word in chunk_words)
+    count = len(chunks)
+    scores = [
+        sum(terms[word] * math.log(count / spread[word]) for word in chunk_words if word in terms)
+        for chunk_words in words
+    ]
+    chosen: set[int] = set()
+    used = 0
+    for index in sorted(range(count), key=lambda i: -scores[i]):
+        if scores[index] <= 0:
+            break
+        size = len(chunks[index]) + 4
+        if used + size <= limit:
+            chosen.add(index)
+            used += size
+    if not chosen:
+        return _clip_text(whole, limit), True
+    parts: list[str] = []
+    previous = -1
+    for index in sorted(chosen):
+        if index != previous + 1:
+            parts.append("[…]")
+        parts.append(chunks[index])
+        previous = index
+    if previous != count - 1:
+        parts.append("[…]")
+    return " ".join(parts), True
+
+
+def _with_passages(
+    documents: Sequence[DocumentCapsule], articles: Sequence[Article]
+) -> list[DocumentCapsule]:
+    terms = news_terms(articles)
+    for document in documents:
+        if document.kind == "Wetsartikel":
+            continue  # the article the link names, whole up to the limit
+        document.text, document.clipped = document_passage(document.text, terms)
+    return list(documents)
+
+
+def _document_capsule(row: Any, linked: Mapping[str, set[str]]) -> DocumentCapsule:
+    details = row.details if isinstance(row.details, Mapping) else {}
+    kamervragen = row.source == KAMERVRAGEN_SOURCE
+    askers = str(details.get("askers") or "").strip() if kamervragen else ""
+    cites = (
+        sorted(
+            {
+                str(cite["outlet"])
+                for cite in details.get("cites") or []
+                if isinstance(cite, Mapping) and cite.get("outlet")
+            }
+        )
+        if kamervragen
+        else []
+    )
+    writer = row.location if row.location not in PUBLISHERS_ONLY else None
+    sender = row.sender or askers or writer
+    return DocumentCapsule(
+        kind=row.doc_type or row.kind or ("Kamervragen" if kamervragen else "Stuk"),
+        title=" ".join((row.title or "").split()),
+        sender=sender,
+        publisher=None if sender else row.location,
+        url=row.url,
+        published_at=row.published_at,
+        text=row.text or "",
+        linked_by=sorted(linked.get(row.url, ())),
+        cites=cites,
+    )
+
+
+def _pick_documents(documents: Iterable[DocumentCapsule]) -> list[DocumentCapsule]:
+    """The one most outlets link to first, then Kamervragen, then the newest; one per text."""
+
+    def order(document: DocumentCapsule) -> tuple[int, bool, float]:
+        stamp = document.published_at.timestamp() if document.published_at else 0.0
+        return (-len(document.linked_by), document.kind != "Kamervragen", -stamp)
+
+    picked: list[DocumentCapsule] = []
+    for document in sorted((d for d in documents if d.text.strip()), key=order):
+        if any(document.text[:300] == other.text[:300] for other in picked):
+            continue
+        picked.append(document)
+        if len(picked) == DOCUMENTS_IN_PROMPT:
+            break
+    return picked
+
+
+def _first_dutch(articles: Sequence[Article]) -> datetime | None:
+    """When the first Dutch article of the news came out."""
+    times = [a.published_at for a in articles if a.published_at and not a.is_international]
+    return min(times, key=lambda t: t.replace(tzinfo=None)) if times else None
+
+
+def _dutch_day(moment: datetime) -> date:
+    """The day in the Netherlands: a Kamerbrief of 16 November is stored as 15 November 23:00
+    UTC, and the analysis wrote that the Kamer dated it a day before the article said
+    (2026-12-07)."""
+
+    aware = moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+    return aware.astimezone(DUTCH_TIME).date()
+
+
+def _day_side(published_at: datetime, first: datetime | None) -> str:
+    if first is None:
+        return ""
+    day, first_day = _dutch_day(published_at), _dutch_day(first)
+    if day < first_day:
+        return " (vóór het eerste artikel)"
+    if day > first_day:
+        return " (na het eerste artikel)"
+    return " (op de dag van het eerste artikel)"
+
+
+def _format_documents(documents: Sequence[DocumentCapsule], first: datetime | None) -> str:
+    """The note and per document what it is, who wrote it, its date, who links to it, its text."""
+    if not documents:
+        return ""
+    blocks = [DOCUMENT_NOTE]
+    for document in documents:
+        if document.kind == "Wetsartikel":
+            head = f'Wetsartikel uit "{document.title}"'
+        elif document.sender:
+            head = f'{document.kind} van {document.sender}: "{document.title}"'
+        else:
+            head = f'{document.kind}: "{document.title}"'
+        when = (
+            _dutch_day(document.published_at).isoformat() + _day_side(document.published_at, first)
+            if document.published_at
+            else "onbekend"
+        )
+        lines = [head, f"   Datum: {when}"]
+        if document.publisher and document.kind != "Wetsartikel":
+            lines.append(f"   Gepubliceerd door: {document.publisher}")
+        if document.linked_by:
+            lines.append(f"   Gelinkt door: {', '.join(document.linked_by)}")
+        if document.cites:
+            lines.append(f"   Noemt het artikel van: {', '.join(document.cites)}")
+        text = " ".join(document.text.split())
+        body = _clip_text(text, DOCUMENT_TEXT_CHARS)
+        clipped = document.clipped or body != text
+        lines.append(f"   Tekst{' (ingekort)' if clipped else ''}:\n{indent(body, '    ')}")
+        lines.append(f"   URL: {document.url}")
+        blocks.append("\n".join(lines))
+    return "\n\n".join(blocks)
+
+
+def _with_documents(
+    capsule_block: str, documents: Sequence[DocumentCapsule], first: datetime | None
+) -> str:
+    block = _format_documents(documents, first)
+    return f"{capsule_block}\n\n{block}" if block else capsule_block
+
+
+@dataclass(slots=True)
+class PostCapsule:
+    """A post on X or Bluesky about the news (Story 14.50)."""
+
+    platform: str
+    name: str
+    handle: str
+    url: str
+    published_at: datetime | None
+    text: str
+    bio: str | None = None
+    clipped: bool = False
+    # The post it reacts to: (writer, text)
+    quoted: tuple[str, str] | None = None
+
+
+def _post_capsule(
+    source: str, location: str | None, url: str, published_at: datetime | None, details: Any
+) -> PostCapsule:
+    body = details.get("post") if isinstance(details, Mapping) else None
+    body = body if isinstance(body, Mapping) else {}
+    quoted = body.get("quoted") if isinstance(body.get("quoted"), Mapping) else None
+    return PostCapsule(
+        platform=PLATFORM_NAMES.get(source, source),
+        name=str(body.get("name") or location or "").strip(),
+        handle=str(body.get("handle") or "").strip(),
+        url=url,
+        published_at=published_at,
+        text=str(body.get("text") or "").strip(),
+        bio=str(body.get("bio")).strip() if body.get("bio") else None,
+        clipped=bool(body.get("clipped")),
+        quoted=(
+            (str(quoted.get("name") or ""), str(quoted.get("text") or ""))
+            if quoted and quoted.get("text")
+            else None
+        ),
+    )
+
+
+def _pick_posts(posts: Iterable[PostCapsule]) -> list[PostCapsule]:
+    """Posts with a text and a writer, at most POSTS_IN_PROMPT."""
+    return [post for post in posts if post.text and post.name][:POSTS_IN_PROMPT]
+
+
+def _format_posts(posts: Sequence[PostCapsule]) -> str:
+    """The note and per post its writer, what the account says of itself, time and text."""
+    if not posts:
+        return ""
+    blocks = [POST_NOTE]
+    for post in posts:
+        who = f"{post.name} (@{post.handle})" if post.handle else post.name
+        when = post.published_at.isoformat() if post.published_at else "onbekend"
+        body = _clip_text(post.text, POST_TEXT_CHARS)
+        cut = post.clipped or len(body) < len(post.text)
+        lines = [f"Bericht op {post.platform} van {who}"]
+        if post.bio:
+            lines.append(f'   Profiel: "{" ".join(post.bio.split())}"')
+        lines.append(f"   Geplaatst: {when}")
+        if post.quoted:
+            lines.append(f'   Reageert op {post.quoted[0] or "een ander"}: "{post.quoted[1]}"')
+        lines.append(f"   Tekst{' (ingekort)' if cut else ''}:\n{indent(body, '    ')}")
+        lines.append(f"   URL: {post.url}")
+        blocks.append("\n".join(lines))
+    return "\n\n".join(blocks)
+
+
+def _with_posts(capsule_block: str, posts: Sequence[PostCapsule]) -> str:
+    block = _format_posts(posts)
     return f"{capsule_block}\n\n{block}" if block else capsule_block
 
 
@@ -1238,7 +1726,9 @@ def _order_spectra(grouped: Mapping[str, deque[ArticleCapsule]]) -> List[str]:
         return []
     ordering = sorted(
         grouped.keys(),
-        key=lambda spectrum: grouped[spectrum][0].reference_time if grouped[spectrum] else datetime.min,
+        key=lambda spectrum: (
+            grouped[spectrum][0].reference_time if grouped[spectrum] else datetime.min
+        ),
         reverse=True,
     )
     return ordering

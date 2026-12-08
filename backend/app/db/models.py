@@ -983,6 +983,46 @@ class ParliamentQuestionRead(Base):
     )
 
 
+class DocumentText(Base):
+    """The text of a government document the analysis reads (Story 14.51, migration 031).
+
+    A document an article of the news links to, or Kamervragen that cite an article
+    (``event_documents``), read once by the job "Achtergrondstukken". Local working database
+    only: the website shows the documents through ``event_documents``.
+    """
+
+    __tablename__ = "document_texts"
+
+    url: Mapped[str] = mapped_column(String(2048), primary_key=True)
+    # ok (text), none (nothing to read: a pdf, a whole law), failed (tried again later)
+    status: Mapped[str] = mapped_column(String(10), nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    # "Uitspraak", "Wetsartikel": when event_documents has no doc_type
+    kind: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    # "Rechtbank Den Haag": when the document names its sender better than event_documents
+    sender: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    read_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, server_default=func.now()
+    )
+
+
+class DocumentReanalysis(Base):
+    """A news item that got its one extra analysis for a document (Story 14.51, migration 031)."""
+
+    __tablename__ = "document_reanalyses"
+    __table_args__ = (Index("idx_document_reanalyses_at", "reanalysed_at"),)
+
+    event_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("events.id", ondelete="CASCADE", name="fk_document_reanalyses_event"),
+        primary_key=True,
+    )
+    reanalysed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, server_default=func.now()
+    )
+
+
 class PressRelease(Base):
     """A news release of the Rijksoverheid with its text (Story 14.34, migration 025).
 
