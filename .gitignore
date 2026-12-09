@@ -87,3 +87,7 @@ data/documents-measure/
 # measurement runs and the dry runs of the second look and the foreign search; the example stays
 data/event-assignment-measure/*
 !data/event-assignment-measure/cases.example.json
+
+# Atlas (Story 14.55): Stap 0 metingen, bevatten titels
+data/atlas-measure/
+data/atlas_state.json

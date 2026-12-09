@@ -16,6 +16,7 @@ from sqlalchemy import (
     Index,
     Integer,
     LargeBinary,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -455,6 +456,62 @@ class EventPlace(Base):
     event_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
     event_first_seen_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
+    )
+
+
+class AtlasTopic(Base):
+    """A topic (level 2) or an area (level 1) of the Atlas van het nieuws (Story 14.55, mig. 038).
+
+    Made once, checked and named by the LLM (step ``atlas_check``) and kept: the id never
+    changes (``services/event_atlas.py``). Published.
+    """
+
+    __tablename__ = "atlas_topics"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    level: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=2)
+    parent_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    label: Mapped[str] = mapped_column(Text, nullable=False)
+    kind: Mapped[str | None] = mapped_column(Text, nullable=True)
+    names: Mapped[list[str]] = mapped_column(JSONBType, nullable=False, default=list)
+    item_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    first_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    x: Mapped[float | None] = mapped_column(REAL, nullable=True)
+    y: Mapped[float | None] = mapped_column(REAL, nullable=True)
+    near: Mapped[list[dict[str, Any]]] = mapped_column(JSONBType, nullable=False, default=list)
+    stats: Mapped[dict[str, Any]] = mapped_column(JSONBType, nullable=False, default=dict)
+    computed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+
+
+class EventAtlas(Base):
+    """A news item on the map of the Atlas van het nieuws (Story 14.55, migration 038).
+
+    Its place (x, y in 0..1, fixed once given), its topic and area (empty = loose news) and the
+    display fields the map needs. No foreign key: the map keeps older news that left the website
+    (title, day, outlets). ``title`` is always the LLM title. Published.
+    """
+
+    __tablename__ = "event_atlas"
+    __table_args__ = (Index("idx_event_atlas_topic", "topic_id"),)
+
+    event_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    topic_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    area_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    x: Mapped[float] = mapped_column(REAL, nullable=False)
+    y: Mapped[float] = mapped_column(REAL, nullable=False)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    title_fold: Mapped[str] = mapped_column(Text, nullable=False)
+    slug: Mapped[str | None] = mapped_column(Text, nullable=True)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    outlets: Mapped[list[str]] = mapped_column(JSONBType, nullable=False, default=list)
+    outlet_count: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0)
+    event_type: Mapped[str | None] = mapped_column(Text, nullable=True)
+    follows_event_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    computed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
     )
 
 

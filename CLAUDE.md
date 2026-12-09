@@ -404,6 +404,28 @@ make clean             # Clean up generated files
   `research_requests.py`); such a round is extra, it neither ends nor counts as one of the item's own rounds.
   Not measured blind yet (gate: 90 % of 50 finds right) and never run against a live
   backend
+- **Onderwerpen (Story 14.55, 2026-12-09)**: `/onderwerpen` is a map of the news by topic (owner: "een overzicht
+  van vergelijkbare verhalen om patronen te kunnen ontdekken of om gewoon brede context te krijgen"). A topic is one
+  matter over weeks or months (a war with everything round it, a crisis, an affair). Made once and kept
+  (`backend/app/services/event_atlas.py`): a strict graph (each other's 30 nearest by centroid, cosine ≥ 0.6, and a
+  shared rare person, organisation, place or group; countries and names in > 2 % of items do not count), consensus
+  over 16 Louvain runs, only groups of 10+ items of hard news, then the LLM (step `atlas_check`,
+  `provider_atlas_check`, Haiku; `backend/app/llm/atlas_check.py`) names each and drops the titles about another
+  matter (fewer than five left = no topic); same name = one topic. New items join the topic most of their links go
+  to only when the LLM agrees (one call per topic); nothing that stands moves. Never recompute topics daily: another
+  seed keeps 72 % of items, a recompute after 11 days 73 %. Blind (two judges): without AI 43 % then 62 % of items
+  belonged; with Haiku 59/60, joined items 34/34, names 30/30; stability 98 % topics, 93 % areas. The price: 33
+  topics with 431 of 8,908 items, the rest is loose news (grey dots). Tables `atlas_topics`, `event_atlas`
+  (migration 038, published without window: the map keeps older news as a light archive, title, day, outlets);
+  the map is one request (`atlas_points()`), search `atlas_search(q)`. The switch `atlas` (Beheer, Nieuwsitems,
+  cost tokens; on since 2026-12-09, owner "doe alles") lets the exploration refresh add new items, and the daily
+  refresh makes new topics of loose news of 30 days (a group asked once is not asked again, `data/atlas_state.json`);
+  a build is by hand:
+  `scripts/atlas.py build [--keep-places] --publish` (about 55 Haiku calls) or `POST /admin/trigger/atlas?rebuild=true`.
+  The website: the page (map, search, time bar, the topic with "Het verloop", "Grootste items", "Ernaast"), "Onderwerpen" in the
+  masthead from tablet width when topics exist, "Alles over <onderwerp>" in "Dichtbij dit nieuws". Measure first:
+  `scripts/measure_atlas.py`, `scripts/measure_atlas_ai.py` (data in `data/atlas-measure/`, not in git). Spec:
+  `docs/stories/active/story-14-55-atlas-van-het-nieuws.md`
 - **Article text**: trafilatura reads the text from the page (`backend/app/ingestion/parser.py`). NU.nl is read
   from the page's own data instead (JSON-LD `articleBody`; `parser: page_data` in `source_profiles.yaml`,
   `page_data_text`, since 2026-11-19): the extraction returned a block of the page whenever one held enough text
@@ -649,6 +671,12 @@ curl -X DELETE "http://localhost:8000/admin/trigger/event-post/{event_id}?url=ht
 # Beoordelingskader (Story 14.49): who speaks where, numbers and form, of the last N days or of one news item
 curl -X POST "http://localhost:8000/admin/trigger/event-coverage?days=45&dry_run=true"
 curl -X POST "http://localhost:8000/admin/trigger/event-coverage/{event_id}"
+
+# Onderwerpen (Story 14.55): status, keep up to date (new items), make again (one LLM call per candidate topic),
+# take off the website. Without the backend: PYTHONPATH=. .venv/bin/python scripts/atlas.py status|build|refresh|publish
+curl "http://localhost:8000/admin/atlas/status"
+curl -X POST "http://localhost:8000/admin/trigger/atlas"
+curl -X POST "http://localhost:8000/admin/trigger/atlas?rebuild=true&relayout=false"
 
 # Kaart (Story 14.38): places of the news items of the last N days (dry_run=true only counts), or of one news item
 curl -X POST "http://localhost:8000/admin/trigger/event-places?days=45&dry_run=true"

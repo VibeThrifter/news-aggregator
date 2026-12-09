@@ -140,6 +140,10 @@ PUBLISHED_TABLES: tuple[PublishedTable, ...] = (
     # Doorzoeken in rondes (Story 14.53): what was looked up per open question
     PublishedTable("event_questions", window=_shown("t.event_id")),
     PublishedTable("outlet_patterns", key=("outlet",)),
+    # Atlas van het nieuws (Story 14.55): no window, the map keeps older news as a light archive
+    # (title, day, outlets; about 300 bytes an item)
+    PublishedTable("atlas_topics", key=("id",)),
+    PublishedTable("event_atlas", key=("event_id",)),
     PublishedTable("pm_entities"),
     PublishedTable("pm_relations"),
     PublishedTable("pm_sources"),
@@ -588,6 +592,31 @@ class PublishService:
                     refused=len(refused),
                     seconds=run["seconds"],
                 )
+            return run
+
+    async def publish_tables(self, names: Iterable[str]) -> dict[str, Any]:
+        """Compare these tables as a whole with Supabase and send what differs, without the
+        queue (a script for a new table while the running backend does not know it yet: its
+        publisher would drop the queued rows of a table it does not publish)."""
+
+        wanted = set(names)
+        async with self._lock:
+            run: dict[str, Any] = {"queued": 0, "upserted": {}, "deleted": {}, "unchanged": 0}
+            async with self._local()() as local:
+                plans = []
+                for table in self.tables:
+                    if table.name in wanted:
+                        plan = await self._plan(local, table, set(), True, run)
+                        if plan is not None:
+                            plans.append(plan)
+                refused = await self._send(plans, run)
+                for plan in plans:
+                    sent = [i for i in plan.upserts if (plan.table.name, i[0]) not in refused]
+                    gone = [k for k in plan.deletes if (plan.table.name, k) not in refused]
+                    await self._record(local, plan.table.name, sent, gone)
+                    await self._save_signature(local, plan.table.name, plan.columns)
+                await local.commit()
+            run["refused"] = len(refused)
             return run
 
     async def _sweep_window(self, run: dict[str, Any]) -> None:

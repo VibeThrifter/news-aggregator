@@ -974,6 +974,36 @@ async def trigger_event_coverage_event(event_id: int):
     return {"event_id": event_id, **result, **coverage}
 
 
+# Atlas van het nieuws (Story 14.55): topics on a map, checked and named by the LLM
+@router.post("/trigger/atlas")
+async def trigger_atlas(
+    rebuild: bool = False, relayout: bool = True, dry_run: bool = False, clear: bool = False
+):
+    """Keep the atlas up to date (new items, the exploration refresh does this too), make it
+    again (``rebuild``: one LLM call per candidate topic, keeps topic numbers; ``relayout=false``
+    keeps the places), or take it off the website (``clear``)."""
+
+    from backend.app.services.event_atlas import get_event_atlas_service
+
+    service = get_event_atlas_service()
+    if clear:
+        return await service.clear()
+    if rebuild:
+        if not dry_run and not await service.enabled():
+            raise HTTPException(status_code=409, detail="switch 'atlas' is off")
+        return await service.build(dry_run=dry_run, relayout=relayout)
+    return await service.refresh(dry_run=dry_run)
+
+
+@router.get("/atlas/status")
+async def atlas_status():
+    """How many items and topics the atlas holds and whether the switch is on."""
+
+    from backend.app.services.event_atlas import get_event_atlas_service
+
+    return await get_event_atlas_service().status()
+
+
 # Kaart (Epic 14, Story 14.38): where a news item takes place, without AI
 @router.post("/trigger/event-places")
 async def trigger_event_places(days: int = 45, dry_run: bool = False):
@@ -1443,9 +1473,7 @@ async def list_settings() -> dict[str, Any]:
 
     from backend.app.core import settings_registry
 
-    return settings_registry.describe(
-        await settings_registry.read_all(), get_scheduler().job_ids()
-    )
+    return settings_registry.describe(await settings_registry.read_all(), get_scheduler().job_ids())
 
 
 @router.patch("/settings/{key}")

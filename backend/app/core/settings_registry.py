@@ -167,6 +167,17 @@ SETTINGS: tuple[Setting, ...] = (
         maximum=72,
         advanced=True,
     ),
+    Setting(
+        "atlas",
+        "items",
+        "Onderwerpen (atlas van het nieuws)",
+        "Nieuws over dezelfde zaak (een oorlog, een crisis, een affaire) wordt een onderwerp op "
+        "de kaart Onderwerpen. Een klein AI-model (Haiku) keurt elk onderwerp, geeft het een naam "
+        "en zegt welk nieuw item erbij hoort: één aanroep per onderwerp, een paar per dag. Uit: "
+        "de kaart blijft zoals hij is en er komt niets bij.",
+        default=False,
+        cost="tokens",
+    ),
     _job(
         "event_second_look",
         "items",
@@ -377,6 +388,7 @@ SETTINGS: tuple[Setting, ...] = (
     ),
     _provider("event_assignment", "Model: hetzelfde nieuws?", "items"),
     _provider("classification", "Model: soort nieuws", "items"),
+    _provider("atlas_check", "Model: onderwerpen keuren en benoemen", "items"),
     _provider("factual", "Model: feitenanalyse"),
     _provider("critical", "Model: kritische analyse"),
     _provider("digest", "Model: kern van buitenlandse artikelen"),

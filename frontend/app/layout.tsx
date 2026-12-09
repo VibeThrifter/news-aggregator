@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { Inter, Merriweather } from "next/font/google";
+import { AtlasNavLink } from "@/components/atlas/AtlasNavLink";
 import { BuyMeACoffee } from "@/components/BuyMeACoffee";
 import { FollowOnGoogle } from "@/components/FollowOnGoogle";
 import { TodayDate } from "@/components/TodayDate";
@@ -49,6 +50,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
                 <span className="font-serif text-[28px] font-black leading-none tracking-tight text-ink-900 sm:text-[34px]">Pluriformiteit</span>
               </Link>
               <nav className="col-start-3 flex items-center gap-1 justify-self-end">
+                <AtlasNavLink className="hidden sm:inline-flex rounded-full px-3 py-2 text-sm font-medium text-ink-500 transition-colors hover:bg-paper-200 hover:text-ink-900" />
                 <Link
                   href="/kaart"
                   className="rounded-full px-3 py-2 text-sm font-medium text-ink-500 transition-colors hover:bg-paper-200 hover:text-ink-900"

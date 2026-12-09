@@ -224,6 +224,21 @@ class ExplorationService:
                 "loose_items_refresh_failed", error=str(exc), correlation_id=correlation_id
             )
 
+    async def _refresh_atlas(
+        self, event_ids: Sequence[int] | None, correlation_id: str | None
+    ) -> None:
+        """Atlas van het nieuws (Story 14.55): new items get a place and maybe a topic; never
+        raises. Off while the switch ``atlas`` is off (the service checks it)."""
+
+        if not self._loose_default:
+            return
+        try:
+            from backend.app.services.event_atlas import get_event_atlas_service
+
+            await get_event_atlas_service().refresh(event_ids)
+        except Exception as exc:  # the map may lag; the exploration goes on
+            logger.warning("atlas_refresh_failed", error=str(exc), correlation_id=correlation_id)
+
     def _disabled(self, **details: Any) -> dict[str, Any]:
         return {"skipped": True, "reason": "disabled", **details}
 
@@ -260,6 +275,7 @@ class ExplorationService:
                 relations = await self.related_service.refresh(
                     [event_id], refresh_cache=False, correlation_id=correlation_id
                 )
+                await self._refresh_atlas([event_id], correlation_id)
         except Exception as exc:
             self._record("event_refresh", started, started_at, success=False, error=str(exc))
             raise
@@ -300,6 +316,7 @@ class ExplorationService:
                 relations = await self.related_service.refresh(
                     active, refresh_cache=False, correlation_id=correlation_id
                 )
+                await self._refresh_atlas(None, correlation_id)
         except Exception as exc:
             self._record("refresh_active", started, started_at, success=False, error=str(exc))
             raise

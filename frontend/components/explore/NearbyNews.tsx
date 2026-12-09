@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ChevronDown, ChevronRight } from "lucide-react";
 
 import { getNearbyRelations } from "@/lib/api";
+import { fetchEventTopic } from "@/lib/atlas/data";
 import { newsStart, storyThread } from "@/lib/explore/chronology";
 import { nearbyNews, type NearbyItem } from "@/lib/explore/nearby";
 
@@ -29,6 +30,22 @@ export function NearbyNews() {
   const [loaded, setLoaded] = useState<Awaited<ReturnType<typeof getNearbyRelations>> | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [showFurther, setShowFurther] = useState(false);
+  const [topic, setTopic] = useState<{ id: number; label: string } | null>(null);
+
+  // Atlas (Story 14.55): the door to the whole topic this news belongs to
+  useEffect(() => {
+    if (input.event.isDemo) return;
+    let live = true;
+    setTopic(null);
+    fetchEventTopic(input.event.id)
+      .then((found) => {
+        if (live) setTopic(found);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [input.event.id, input.event.isDemo]);
 
   // This item and its story; what already stands on the page is left out
   const { eventIds, exclude, span } = useMemo(() => {
@@ -61,7 +78,19 @@ export function NearbyNews() {
 
   const nearby = useMemo(() => (loaded ? nearbyNews(loaded.relations, { exclude, span, existing: loaded.existing }) : null), [loaded, exclude, span]);
   const images = useEventImages(nearby ? [...nearby.near, ...nearby.further].map((item) => item.eventId) : []);
-  if (!nearby || (nearby.near.length === 0 && nearby.further.length === 0)) return null;
+  const empty = !nearby || (nearby.near.length === 0 && nearby.further.length === 0);
+  const door = topic ? (
+    <Link href={`/onderwerpen?onderwerp=${topic.id}&item=${input.event.id}`} className={PILL}>
+      Alles over {topic.label} <ChevronRight size={16} aria-hidden="true" />
+    </Link>
+  ) : null;
+  if (empty || !nearby) {
+    return door ? (
+      <section aria-label="Onderwerp" className="pt-1">
+        {door}
+      </section>
+    ) : null;
+  }
 
   const near = showAll ? nearby.near : nearby.near.slice(0, NEAR_SHOWN);
   const hiddenNear = nearby.near.length - near.length;
@@ -89,8 +118,9 @@ export function NearbyNews() {
           </ul>
         </>
       ) : null}
-      {hiddenNear > 0 || (nearby.further.length && !further.length) ? (
+      {hiddenNear > 0 || (nearby.further.length && !further.length) || door ? (
         <div className="flex flex-wrap gap-2 pt-1">
+          {door}
           {hiddenNear > 0 ? (
             <button type="button" aria-expanded={false} onClick={() => setShowAll(true)} className={PILL}>
               Nog {hiddenNear} <ChevronDown size={16} aria-hidden="true" />
