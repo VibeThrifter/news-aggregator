@@ -94,6 +94,18 @@ def test_a_skip_pattern_that_is_no_regular_expression_is_refused():
         ("parool_rss", "https://www.parool.nl/strips-en-puzzels/pukkels~b2/", "Pukkels", True),
         (
             "parool_rss",
+            "https://www.parool.nl/amsterdam-news/far-more-people-in-the-netherlands-are-homeless~b09eff73/",
+            "Far more people in the Netherlands are homeless than previously thought",
+            True,
+        ),
+        (
+            "parool_rss",
+            "https://www.parool.nl/amsterdam/veel-meer-mensen-in-nederland-zijn-dakloos~b1c9d0e2/",
+            "Veel meer mensen in Nederland zijn dakloos dan gedacht",
+            False,
+        ),
+        (
+            "parool_rss",
             "https://www.parool.nl/ps/zoek-de-verschillen-havenmeestersbrug-in-1967-en-2025~b8a5da04/",
             "Zoek de verschillen: Havenmeestersbrug in 1967 en 2025",
             True,

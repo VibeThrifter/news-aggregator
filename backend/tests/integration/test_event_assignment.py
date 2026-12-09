@@ -339,6 +339,7 @@ class _World:
         fetched_ago=timedelta(0),
         published_ago: timedelta | None = None,
         supplementary: bool = False,
+        locations: list[str] | None = None,
     ) -> int:
         async with self.session_factory() as session:
             article = Article(
@@ -346,6 +347,7 @@ class _World:
                 url=f"https://example.com/{guid}",
                 title=title,
                 content=f"{title}. Volledige tekst.",
+                extracted_locations=locations,
                 source_name=source,
                 source_metadata={"name": source, **({"supplementary": True} if supplementary else {})},
                 enriched_at=self.now - fetched_ago,
@@ -420,6 +422,176 @@ async def test_a_type_mismatch_is_left_to_the_llm(tmp_path: Path) -> None:
 
         assert llm.calls == 1
         assert result is not None and result.event_id == event_id
+
+
+@pytest.mark.asyncio
+async def test_sports_words_inside_other_words_do_not_keep_news_apart(tmp_path: Path) -> None:
+    """2026-12-09: "ijs" in "bewijs" was skating and "par" in "partij" golf, so NOS and NRC on
+    Stichting Lira against Meta were "different sports" and the NRC article never reached the
+    LLM."""
+    llm = StubLLM(answer="EVENT_1")
+    async with _World(tmp_path, llm) as world:
+        first = await world.article(
+            guid="nos-lira",
+            title="Lira klaagt Meta aan, bewijs van gebruik",
+            source="NOS",
+            event_type="legal",
+            **PROTEST,
+        )
+        event_id = await world.event(
+            title="Lira klaagt Meta aan", event_type="legal", articles=(first,), **PROTEST
+        )
+        article_id = await world.article(
+            guid="nrc-lira",
+            title="Lira daagt Meta, partij wil set afspraken",
+            source="NRC",
+            event_type="legal",
+            **PROTEST_OTHER_WORDS,
+        )
+        await world.index()
+
+        result = await world.service.assign_article(article_id)
+
+        assert llm.calls == 1
+        assert result is not None and result.event_id == event_id
+
+
+@pytest.mark.asyncio
+async def test_two_sports_stay_apart_without_asking(tmp_path: Path) -> None:
+    """The sports rule still holds for sports news: a skating report never joins a tennis match."""
+    llm = StubLLM(answer="EVENT_1")
+    async with _World(tmp_path, llm) as world:
+        first = await world.article(
+            guid="nos-schaatsen",
+            title="Schaatsen in Thialf: record op de 500 meter",
+            source="NOS",
+            event_type="sports",
+            **PROTEST,
+        )
+        event_id = await world.event(
+            title="Schaatsen in Thialf", event_type="sports", articles=(first,), **PROTEST
+        )
+        article_id = await world.article(
+            guid="nu-tennis",
+            title="Tennis: zege op Wimbledon na tiebreak",
+            source="NU.nl",
+            event_type="sports",
+            **PROTEST_OTHER_WORDS,
+        )
+        await world.index()
+
+        result = await world.service.assign_article(article_id)
+
+        assert llm.calls == 0
+        assert result is not None and result.event_id != event_id
+
+
+@pytest.mark.asyncio
+async def test_a_crime_article_without_a_place_still_reaches_the_llm(tmp_path: Path) -> None:
+    """2026-12-09: the NER found no place in the NOS article on the arrests for vote fraud in
+    Gorinchem, and a side without places then needed half of all names in common."""
+    llm = StubLLM(answer="EVENT_1")
+    async with _World(tmp_path, llm) as world:
+        first = await world.article(
+            guid="gs-gorinchem",
+            title="Raadsleden opgepakt voor stemfraude",
+            source="GeenStijl",
+            event_type="crime",
+            locations=["Gorinchem"],
+            **PROTEST,
+        )
+        event_id = await world.event(
+            title="Raadsleden opgepakt", event_type="crime", articles=(first,), **PROTEST
+        )
+        article_id = await world.article(
+            guid="nos-gorinchem",
+            title="Drie arrestaties in stemfraudezaak",
+            source="NOS",
+            event_type="crime",
+            **PROTEST_OTHER_WORDS,
+        )
+        await world.index()
+
+        result = await world.service.assign_article(article_id)
+
+        assert llm.calls == 1
+        assert result is not None and result.event_id == event_id
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("answer", "joins"), [("EVENT_1", True), ("NEW_EVENT", False)])
+async def test_crimes_in_two_places_are_left_to_the_llm(
+    tmp_path: Path, answer: str, joins: bool
+) -> None:
+    """2026-12-09: the NER writes one place in many ways ("Zuid-Hollandse Gorinchem", "gemeente
+    Gorinchem"), so places that differ no longer drop a candidate: the LLM's verdict decides."""
+    llm = StubLLM(answer=answer)
+    async with _World(tmp_path, llm) as world:
+        first = await world.article(
+            guid="rtl-gorinchem",
+            title="Raadsleden opgepakt voor stemfraude",
+            source="RTL Nieuws",
+            event_type="crime",
+            locations=["Zuid-Hollandse Gorinchem"],
+            **PROTEST,
+        )
+        event_id = await world.event(
+            title="Raadsleden opgepakt", event_type="crime", articles=(first,), **PROTEST
+        )
+        article_id = await world.article(
+            guid="nu-gorinchem",
+            title="Raadsleden opgepakt vanwege stemfraude",
+            source="NU.nl",
+            event_type="crime",
+            locations=["gemeente Gorinchem"],
+            **PROTEST_OTHER_WORDS,
+        )
+        await world.index()
+
+        result = await world.service.assign_article(article_id)
+
+        assert llm.calls == 1
+        assert result is not None and (result.event_id == event_id) is joins
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("place", "joins"), [("Utrecht", True), ("Groningen", False)])
+async def test_crimes_in_two_places_never_join_on_the_scores_alone(
+    tmp_path: Path, place: str, joins: bool
+) -> None:
+    """When the LLM cannot judge, the scores decide (the same text joins); across places that
+    differ they never join."""
+    llm = StubLLM(
+        error=LLMRateLimitError(
+            "Claude Code faalde: You've hit your session limit", provider="claude-code"
+        )
+    )
+    async with _World(tmp_path, llm) as world:
+        first = await world.article(
+            guid="ad-steek",
+            title="Steekpartij bij station",
+            source="AD",
+            event_type="crime",
+            locations=["Utrecht"],
+            **PROTEST,
+        )
+        event_id = await world.event(
+            title="Steekpartij bij station", event_type="crime", articles=(first,), **PROTEST
+        )
+        article_id = await world.article(
+            guid="nos-steek",
+            title="Steekpartij bij station",
+            source="NOS",
+            event_type="crime",
+            locations=[place],
+            **PROTEST,
+        )
+        await world.index()
+
+        await world.service.assign_article(article_id)
+
+        assert llm.calls == 1
+        assert (await world.event_of(article_id) == event_id) is joins
 
 
 @pytest.mark.asyncio

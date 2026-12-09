@@ -57,8 +57,11 @@ sources:
     parser: trafilatura
     requires_js: true
     cookie_ttl_minutes: 0
-    # No news: cartoons, comics and puzzles, "Zoek de verschillen"
-    skip_urls: ['/cartoons/', '/strips-en-puzzels/']
+    # No news: cartoons, comics and puzzles, "Zoek de verschillen". Also left out: the English
+    # translations of its own articles (/amsterdam-news/, in the feed since October 2026): with no
+    # word in common with the Dutch article, each one started a news item of its own (48 items held
+    # only such a translation on 2026-12-09)
+    skip_urls: ['/cartoons/', '/strips-en-puzzels/', '/amsterdam-news/']
     skip_titles: ['^Zoek de verschillen']
   anderekrant_rss:
     feed_url: https://deanderekrant.nl/feed/

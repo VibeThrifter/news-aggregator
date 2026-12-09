@@ -217,6 +217,17 @@ en teksten; er was geen tweede beoordelaar.
   blijft er minder te herstellen en vraagt de tweede blik vooral naar items in drukke verhalen; hoe goed hij
   dan is, is niet gemeten. Elke samenvoeging start een nieuwe analyse (tokens). Eerst een proef op live nieuws
   (`scripts/second_look.py`), dan aanzetten.
+- Proef op live nieuws (9 december 20:10, regel v3, vóór het samenvoegen met de hand; 40 AI-oproepen, het nieuwste
+  derde van het venster): 332 items in het venster, 111 bekeken, 78 zonder iets nieuws om te vragen, 16 items met
+  een verplaatsing, 23 krantenartikelen. Nagelopen: 21 goed, 2 grensgeval (de twee stukken van De Dagelijkse
+  Standaard over de AOW-opties van één rapport; de tweede zittingsdag van Overasselt bij het item van de eerste),
+  geen fout: strikt 21/23 = 91 %, met de grensgevallen 100 % (drempel 90 %). Van de vijf bekende splitsingen van
+  die dag vond hij Lira, Andrew Tate, Boer zoekt vrouw en het NOS-item over de daklozen; Parool's reportage lag
+  voorbij waar de oproepen op waren. Gorinchem ging van vijf naar twee items: hij verdeelde de artikelen over
+  twee items die zelf hetzelfde nieuws waren (13411 en 13359), en een item met meer dan drie krantenartikelen
+  bekijkt hij niet meer. Verder 9 samenvoegingen die met de hand niet gevonden waren (onder meer de lobbyreis
+  voor ASML, het afscheid van Senait, het staatsbezoek aan Qatar). Uitvoer: `scripts/second_look.py --out`, niet
+  in git.
 
 ### D. Buitenlandse kranten
 
@@ -308,10 +319,82 @@ het herstel). Opnieuw uitrekenen zonder AI:
 - Eén Telegraaf-artikel van 281 (111448) heeft de tekst van een ander artikel.
 - De regel "Key entities" in de sleutelwoordprompt is alfabetisch en begint met getallen; niet aangepast.
 
+## Eerste live ronde (2026-12-09)
+
+Sessie 0d haalde op 9 december met de hand het nieuws op (het nieuws staat nog op pauze): 349 artikelen, 103
+nieuwe items, 30 oordelen van de AI (20 nieuw, 10 erbij), één item dat op een ander volgt (13291 na 11353).
+Nagelopen op hetzelfde nieuws in twee items, met een herhaling van de kandidaatstap zonder AI (op een kopie van
+de vectorindex):
+
+- Stichting Lira tegen Meta (NOS 13218, NRC 13266) en de arrestaties voor stemfraude in Gorinchem (GeenStijl en
+  NRC 13197, NOS 13215; gelijkenis 0,87 en 0,85): twee oude harde regels lieten het andere item vallen voordat de
+  AI het zag.
+  - De sportregel zocht sportwoorden als letters waar ook in de tekst: "ijs" in "prijs" en "bewijs" was
+    schaatsen, "par" in "partij" golf, "set" tennis. Zo had bijna elk artikel een sport, en waren twee artikelen
+    over hetzelfde nieuws "verschillende sporten". In de 220 gelabelde gevallen vielen zo 3 van de 123 paren met
+    hetzelfde nieuws en 2 van de 28 paren met een vervolg weg, Krimbrug-paren erbij.
+  - De misdaadregel vroeg de helft van alle namen gemeen zodra één kant geen plaats had. De naamherkenning vond
+    "Gorinchem" niet in het NOS-artikel; de overlap was 0,18.
+  - Nu geldt de sportregel alleen voor sportnieuws (één kant sport, de andere sport of niet ingedeeld) en telt
+    hij hele woorden (`_sports_rule_applies`, `_detect_sport_category`). Een kant zonder plaats is geen reden
+    meer; twee verschillende plaatsen houden misdaadnieuws nog uit elkaar. In de gelabelde gevallen valt geen
+    paar meer weg. In de herhaling van deze ronde vielen met de oude regels 24 nabije items (gelijkenis ≥ 0,70)
+    weg bij 114 artikelen, met de nieuwe 1 bij 154 (de ronde liep nog): een oplichting in een andere plaats.
+    Werkt na een herstart van de backend.
+- Daklozen (NRC en GeenStijl 13199; NOS, NRC en DDS 13216): toen het NOS-artikel kwam, stond in 13199 alleen het
+  korte stuk van GeenStijl, met te weinig gemeen om de AI te vragen. Daarna kwam NRC erbij. Daar is de tweede
+  blik voor (staat uit).
+- Twee keer De Dagelijkse Standaard met stukken over hetzelfde dossier: AOW-opties uit het IBO-rapport (13231 en
+  13242) en de personeelskorting van 500 euro in de Senaat (13237 en 13246). De AI noemde het eerste paar twee
+  opties en dus ander nieuws, het tweede had te weinig gemeen. Grensgevallen, niet aangepast.
+- De drie items met hetzelfde nieuws zijn op 9 december met de hand samengevoegd (zie onder).
+
+### Na de herstart (catch-up van 0d, 67 artikelen)
+
+De nieuwe regels waren actief: 16 artikelen gingen op het oordeel van de AI bij een item, waarvan 2 die de oude
+filters hadden tegengehouden (RTL over de verdachten van Overasselt, met een tekst van 272 tekens; Parool over
+The Debut). Een vergelijking van alleen de koppen naar betekenis (zonder AI, de items van 30 uur) liet nog meer
+dubbel nieuws zien, met drie oorzaken:
+
+- Andrew Tate (Telegraaf tegenover AD, RTL en NU.nl), Boer zoekt vrouw (RTL tegenover AD) en Lira: gesplitst in
+  de poll van voor de herstart; met de huidige code is het andere item een kandidaat voor de AI.
+- Gorinchem stond in vijf items. De misdaadregel liet ook een kandidaat vallen als beide kanten een plaats
+  hadden en die verschilden, maar de naamherkenning schrijft één plaats op vele manieren ("Zuid-Hollandse
+  Gorinchem", "gemeente Gorinchem", "Turks-Gorinchemse gemeenschap", of "Turkse gemeenschap" als plaats). Nu
+  houdt een plaatsverschil alleen de scores tegen (`place_mismatch`): de AI oordeelt, en zonder oordeel van de
+  AI komen ze nooit samen. In de herhaling zijn alle vijf Gorinchem-items een kandidaat voor de AI.
+- Parool zet sinds oktober Engelse vertalingen van zijn eigen stukken in de feed (`/amsterdam-news/`, 10 à 24
+  per week). Zonder één gemeenschappelijk woord kwam de AI er nooit aan te pas: 48 items met alleen zo'n
+  vertaling. Ze worden niet meer ingelezen (`skip_urls` in `source_profiles.yaml`). Van de 48 items waren er
+  nog 18 actief; die zijn op 9 december gearchiveerd (zonder AI, geen lezer had er iets op gezocht of gedeeld).
+  In 13 items staat zo'n vertaling naast Nederlandse artikelen; die staan er nog.
+- Parool's eigen reportage over de daklozen (13519) kwam bij geen van beide daklozen-items: de tekst gaat over
+  mensen op straat en ligt naar betekenis dichter bij andere portretten (0,81–0,89) dan bij het nieuws (0,69),
+  en de kop deelt geen woorden in dezelfde vorm ("dakloos" tegenover "daklozen"). Een route op de betekenis van
+  de kop zou dit vangen; niet gebouwd, eerst meten.
+- Overasselt: de eerste zittingsdag (13367) en de bekentenis van de chauffeur een dag later (13223) zijn twee
+  items zonder verhaal ertussen. De catch-up werkt van nieuw naar oud, dus het latere item bestond eerst en
+  FOLLOWS (wat volgt dit op) kon de band niet leggen.
+
+### Hersteld (9 december, eigenaar: "ok")
+
+- Met de hand samengevoegd (`move-articles`, na de proef van de tweede blik): Lira in 13266, Gorinchem in 13411,
+  daklozen in 13199 (met Parool's reportage), Andrew Tate in 13305, Boer zoekt vrouw in 13356. Van 14 items naar
+  5; de lege items wijzen naar waar hun artikelen heen gingen. Elk van de vijf krijgt een nieuwe analyse.
+- De 18 actieve items met alleen een Engelse vertaling van Parool gearchiveerd.
+
 ## Open voor de eigenaar
 
-- Committen: niets van deze story is gecommit.
-- Tweede blik aanzetten: eerst een proef op live nieuws, dan `EVENT_SECOND_LOOK_ENABLED=true` in `.env`.
+- Pushen: de reparatie van de eerste live ronde is gecommit (9 december), niet gepusht.
+- Tweede blik aanzetten: de proef op live nieuws haalde de drempel (zie C). Aanzetten is
+  `EVENT_SECOND_LOOK_ENABLED=true` in `.env` en een herstart van de backend; hij loopt pas als het nieuws niet
+  op pauze staat. Elke samenvoeging start een nieuwe analyse.
+- De 9 samenvoegingen die de proef nog vond (13231, 13317, 13366, 13322, 13373, 13427, 13314, 13399, 13360) zijn
+  niet uitgevoerd: de tweede blik doet ze als hij aan staat.
+- De tweede blik verdeelt artikelen over twee items die zelf hetzelfde nieuws zijn en bekijkt een item met meer
+  dan drie krantenartikelen niet meer (Gorinchem bleef in de proef in twee items). Niet aangepast.
+- Een route op de betekenis van de kop (Parool's reportage over de daklozen): eerst meten wat hij vangt en
+  hoeveel AI-oproepen hij kost.
 - Het oude nieuws van 15–19 november buiten de Krimbrug is niet hersteld: ongeveer 700 AI-oproepen en 300 nieuwe
   analyses.
 - De 159 artikelen van 19 november zonder item: `POST /admin/trigger/assign-events?max_age_hours=…` als het

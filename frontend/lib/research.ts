@@ -150,9 +150,12 @@ const distinct = (values: readonly (string | null | undefined)[]): string[] =>
 export const hasFind = (question: Pick<EventQuestion, 'status'>): boolean =>
   question.status === 'gevonden' || question.status === 'beantwoord';
 
-/** The places a question was looked up, each once, in the order they were tried */
+/**
+ * The places a question was looked up, each once, in the order they were tried. A place that
+ * could not be searched (a day limit, a failure: it carries a note) is not one.
+ */
 export const routesTried = (question: Pick<EventQuestion, 'routes'>): string[] =>
-  distinct((question.routes ?? []).map((entry) => entry?.route));
+  distinct((question.routes ?? []).filter((entry) => !(entry as { note?: string } | null)?.note).map((entry) => entry?.route));
 
 /** What looking up a question brought, in one line; empty for a question that is still open. */
 export function researchLine(question: Pick<EventQuestion, 'status' | 'routes' | 'found'>): string {

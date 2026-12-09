@@ -346,6 +346,9 @@ class ResearchRoundsService:
         self._voice_search = voice_search
         self._analyse = analyse
         self.last_run: dict[str, Any] | None = None
+        # The items a round runs for now: a round takes minutes (the search for posts, a new
+        # analysis), and a second one next to it would look up the same questions
+        self._running: set[int] = set()
 
     def _sessions(self) -> async_sessionmaker[AsyncSession]:
         return self._session_factory or get_sessionmaker()
@@ -630,7 +633,8 @@ class ResearchRoundsService:
                     added=True,
                 )
             )
-        return finds, {"kept": len(outcome.candidates)}
+        web = (outcome.stats or {}).get("web") or {}
+        return finds, {"kept": len(outcome.candidates), "error": str(web.get("error") or "")}
 
     # --- one round ------------------------------------------------------------------------------
 
@@ -649,6 +653,25 @@ class ResearchRoundsService:
         chosen = LEVELS.get(level)
         if chosen is None:
             return {"event_id": event_id, "skipped": "level_off"}
+        if dry_run:
+            return await self._round(event_id, chosen, reason, dry_run, correlation_id, now)
+        if event_id in self._running:
+            return {"event_id": event_id, "skipped": "loopt_al"}
+        self._running.add(event_id)
+        try:
+            return await self._round(event_id, chosen, reason, dry_run, correlation_id, now)
+        finally:
+            self._running.discard(event_id)
+
+    async def _round(
+        self,
+        event_id: int,
+        chosen: Level,
+        reason: str,
+        dry_run: bool,
+        correlation_id: str | None,
+        now: datetime | None,
+    ) -> dict[str, Any]:
         now = now or datetime.now(timezone.utc)
         settings = await self._settings()
         today = await self._today(now)
@@ -718,6 +741,7 @@ class ResearchRoundsService:
         added = 0
         found_total = 0
         posts_note: dict[str, Any] | None = None
+        gemini_down = ""
         for question in picked:
             tried: list[dict[str, Any]] = []
             finds: list[Find] = []
@@ -750,8 +774,21 @@ class ResearchRoundsService:
                                 {"route": route, "found": 0, "at": at, "note": "dagbudget"}
                             )
                             continue
+                        if gemini_down:
+                            tried.append(
+                                {"route": route, "found": 0, "at": at, "note": gemini_down}
+                            )
+                            continue
                         cost["gemini"] += 1
-                        finds, _stats = await self.route_gemini(event_id, question)
+                        finds, stats = await self.route_gemini(event_id, question)
+                        if stats.get("error") and not finds:
+                            # Google refused (the free tier's day limit): not "nothing found",
+                            # and no use asking again this round
+                            limit = "429" in stats["error"] or "limiet" in stats["error"]
+                            note = "daglimiet" if limit else "mislukt"
+                            gemini_down = note if limit else ""
+                            tried.append({"route": route, "found": 0, "at": at, "note": note})
+                            continue
                 except Exception as exc:  # noqa: BLE001 - one route down: the next one goes on
                     logger.warning(
                         "research_route_failed",

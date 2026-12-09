@@ -129,6 +129,8 @@ class _Scored:
     type_mismatch: bool
     # Most distinctive words the article's title shares with the title of the event or one of its articles
     shared_title_words: int = 0
+    # Crime news whose places differ: only the LLM may join them, never the scores alone
+    place_mismatch: bool = False
 
 
 @dataclass(frozen=True)
@@ -421,26 +423,46 @@ SPORT_CATEGORIES = {
 }
 
 
+# A keyword counts as a whole word only. Until 2026-12-09 it counted anywhere in the text, so "ijs"
+# in "prijs" or "bewijs" was skating, "par" in "partij" golf and "set" tennis, nearly every article
+# had a sport and two articles on the same news were "different sports": Stichting Lira against
+# Meta (NOS and NRC) never reached the LLM, nor 3 of the 123 pairs on the same news among the
+# labelled cases of Story 14.54 (Krimbrug pairs among them)
+_SPORT_PATTERNS = {
+    sport: [re.compile(rf"(?<!\w){re.escape(keyword)}(?!\w)") for keyword in keywords]
+    for sport, keywords in SPORT_CATEGORIES.items()
+}
+
+
 def _detect_sport_category(text: str) -> set[str]:
-    """Detect which sport categories are present in text."""
+    """The sports whose keywords stand in ``text`` as whole words."""
     text_lower = text.lower()
-    detected = set()
-    for sport, keywords in SPORT_CATEGORIES.items():
-        for keyword in keywords:
-            if keyword in text_lower:
-                detected.add(sport)
-                break  # Found this sport, move to next
-    return detected
+    return {
+        sport
+        for sport, patterns in _SPORT_PATTERNS.items()
+        if any(pattern.search(text_lower) for pattern in patterns)
+    }
 
 
-def _are_different_sports(article: Article, event_articles: List[Article]) -> bool:
+def _sports_rule_applies(article_type: str | None, event_type: str | None) -> bool:
+    """The sports rule is for sports news: one side classified as sports and the other as sports
+    or not classified (a failed classification). Other news uses the keywords too ("tour",
+    "race", "circuit", "trainer", "Oranje"), and the LLM judges those candidates."""
+
+    types = {article_type or None, event_type or None}
+    return "sports" in types and types <= {"sports", None}
+
+
+def _are_different_sports(
+    article: Article, event_articles: List[Article], event_type: str | None = None
+) -> bool:
     """
     Check if article and event articles are about different sports.
 
     Returns True if we can definitively determine they are different sports,
-    False otherwise (including when we can't determine).
+    False otherwise (including when we can't determine, and for news that is not sports).
     """
-    if not event_articles:
+    if not event_articles or not _sports_rule_applies(article.event_type, event_type):
         return False
 
     # Extract text from article
@@ -1275,11 +1297,12 @@ class EventService:
                     note="Will evaluate score before deciding",
                 )
 
-            # SPORTS HARD CONSTRAINT: Different sports = different events
-            # Check for sport-specific keywords regardless of event_type classification
-            # (classification may fail or be inconsistent)
+            # SPORTS HARD CONSTRAINT: Different sports = different events, for sports news only
+            # (see _sports_rule_applies; an unclassified side still counts)
             event_articles_list = event_articles_map.get(event.id, [])
-            is_different_sport = _are_different_sports(article, event_articles_list)
+            is_different_sport = _are_different_sports(
+                article, event_articles_list, event.event_type
+            )
             if is_different_sport:
                 correlation_log.debug(
                     "sports_type_mismatch",
@@ -1289,7 +1312,8 @@ class EventService:
                 )
                 continue
 
-            # CRIME/ACCIDENT HARD CONSTRAINTS: Different locations or dates = different events
+            # CRIME/ACCIDENT CONSTRAINTS: Different locations or dates = different events
+            place_mismatch = False
             if article.event_type in ('crime',) and event.event_type in ('crime',):
                 event_articles_list = event_articles_map.get(event.id, [])
                 if event_articles_list:
@@ -1301,7 +1325,11 @@ class EventService:
                     for event_art in event_articles_list:
                         event_locs.update(loc.lower() for loc in (event_art.extracted_locations or []))
 
-                    # If both have locations but no overlap, skip this candidate
+                    # Places that differ keep the scores from joining them, and the LLM judges.
+                    # Until 2026-12-09 they dropped the candidate, but the NER writes one place in
+                    # many ways ("Zuid-Hollandse Gorinchem", "gemeente Gorinchem", "Turks-
+                    # Gorinchemse gemeenschap", or "Turkse gemeenschap" as a place), so the vote
+                    # fraud in Gorinchem stood in five items, each with articles of other outlets
                     if article_locs and event_locs and not article_locs.intersection(event_locs):
                         correlation_log.debug(
                             "crime_location_mismatch",
@@ -1309,44 +1337,15 @@ class EventService:
                             event_id=event.id,
                             article_locations=list(article_locs),
                             event_locations=list(event_locs),
+                            note="only the LLM may join them",
                         )
-                        continue
+                        place_mismatch = True
 
-                    # If one side has no locations, be very cautious
-                    # Require higher entity overlap (0.3+) to cluster
-                    if not article_locs or not event_locs:
-                        # Calculate entity overlap for this check
-                        # Extract entity texts from article
-                        article_entity_texts = set()
-                        if article.entities:
-                            article_entity_texts = {
-                                ent.get("text", "").lower()
-                                for ent in article.entities
-                                if ent.get("text")
-                            }
-
-                        # Extract entity texts from event articles
-                        event_entity_set = set()
-                        for event_art in event_articles_list:
-                            if event_art.entities:
-                                event_entity_set.update(
-                                    ent.get("text", "").lower()
-                                    for ent in event_art.entities
-                                    if ent.get("text")
-                                )
-
-                        if article_entity_texts and event_entity_set:
-                            entity_overlap = len(article_entity_texts.intersection(event_entity_set)) / len(article_entity_texts.union(event_entity_set))
-                            if entity_overlap < 0.5:
-                                correlation_log.debug(
-                                    "crime_missing_location_low_entity_overlap",
-                                    article_id=article.id,
-                                    event_id=event.id,
-                                    entity_overlap=entity_overlap,
-                                    has_article_locs=bool(article_locs),
-                                    has_event_locs=bool(event_locs),
-                                )
-                                continue
+                    # A side without places is no reason to skip (until 2026-12-09 it asked for
+                    # half of all names in common, which two outlets hardly ever have: NOS and
+                    # NRC on the arrests for vote fraud in Gorinchem, 0.85 apart, never reached
+                    # the LLM because the NER found no place in the NOS article). The candidate
+                    # goes on to the scores and, when worth asking, the LLM
 
                     # Check time constraint: crimes more than 2 days apart = likely different events
                     if article.published_at and event.last_updated_at:
@@ -1491,6 +1490,7 @@ class EventService:
                     date_boost=date_boost,
                     type_mismatch=has_type_mismatch,
                     shared_title_words=shared_title_words,
+                    place_mismatch=place_mismatch,
                 )
             )
 
@@ -1761,6 +1761,14 @@ class EventService:
         # alone. EXCEPTION: source affinity bypasses type mismatch for media commentary sources
         pool: List[_Scored] = []
         for candidate in scored:
+            if candidate.place_mismatch:
+                # Crime news at places that differ joins on the LLM's verdict only
+                correlation_log.debug(
+                    "crime_place_mismatch_needs_llm",
+                    event_id=candidate.event.id,
+                    score=candidate.score,
+                )
+                continue
             if candidate.type_mismatch:
                 # Confirm affinity if:
                 # 1. Entity match added extra boost (> 0.20 base), OR
