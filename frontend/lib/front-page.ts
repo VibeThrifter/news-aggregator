@@ -104,10 +104,42 @@ export function dayLabel(date: Date, now: Date = new Date()): string {
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
+/** A card under its day: a news item, and the other items of its story that day (Story 14.54) */
+export interface StoryEntry<T> {
+  event: T;
+  /** The other items of the same story on that day, in the day's order */
+  more: T[];
+}
+
 export interface NewsDay<T> {
   key: string;
   label: string;
+  /** Every news item of the day, in the day's order */
   events: T[];
+  /** One entry per story: its first item in the day's order, the others under it (`bundleStories`) */
+  entries: StoryEntry<T>[];
+}
+
+/**
+ * Items of one story (`story_id`, Story 14.54) become one entry: the first of them in the given
+ * order is the card, the others hang under it in their order. An item without a story is an entry
+ * of its own.
+ */
+export function bundleStories<T extends Partial<Pick<EventListItem, "story_id">>>(events: T[]): StoryEntry<T>[] {
+  const entries: StoryEntry<T>[] = [];
+  const byStory = new Map<number, StoryEntry<T>>();
+  for (const event of events) {
+    const story = typeof event.story_id === "number" ? event.story_id : null;
+    const entry = story === null ? undefined : byStory.get(story);
+    if (entry) {
+      entry.more.push(event);
+      continue;
+    }
+    const own: StoryEntry<T> = { event, more: [] };
+    entries.push(own);
+    if (story !== null) byStory.set(story, own);
+  }
+  return entries;
 }
 
 /** How the reader wants the news of a day sorted: newest first, or most sources first. */
@@ -150,9 +182,9 @@ export function outletWeight(event: Partial<Pick<EventListItem, "source_breakdow
 /**
  * The news per day, newest day first. Within a day the newest news first, or with `order`
  * "bronnen" the news with the most outlets first, a Dutch outlet counting more than a foreign one
- * (the newest first among equals).
+ * (the newest first among equals). Items of one story on the same day share one entry.
  */
-export function groupByDay<T extends Pick<EventListItem, "last_updated_at"> & Partial<Pick<EventListItem, "source_breakdown">>>(
+export function groupByDay<T extends Pick<EventListItem, "last_updated_at"> & Partial<Pick<EventListItem, "source_breakdown" | "story_id">>>(
   events: T[],
   now: Date = new Date(),
   order: FeedOrder = "tijd",
@@ -163,7 +195,7 @@ export function groupByDay<T extends Pick<EventListItem, "last_updated_at"> & Pa
     const key = date ? dayKey(date) : "onbekend";
     let day = days.find((item) => item.key === key);
     if (!day) {
-      day = { key, label: date ? dayLabel(date, now) : "Zonder datum", events: [] };
+      day = { key, label: date ? dayLabel(date, now) : "Zonder datum", events: [], entries: [] };
       days.push(day);
     }
     day.events.push(event);
@@ -172,6 +204,7 @@ export function groupByDay<T extends Pick<EventListItem, "last_updated_at"> & Pa
     // Array.sort is stable: news with as many outlets stays newest first
     for (const day of days) day.events.sort((a, b) => outletWeight(b) - outletWeight(a));
   }
+  for (const day of days) day.entries = bundleStories(day.events);
   return days;
 }
 

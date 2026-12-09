@@ -8,7 +8,7 @@ Decodes Google News redirect URLs to actual article URLs.
 import asyncio
 import re
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import quote_plus, urlencode
 
@@ -25,6 +25,20 @@ logger = structlog.get_logger(__name__)
 DEFAULT_RATE_LIMIT_DELAY = 1.0  # seconds between requests
 DEFAULT_MAX_RESULTS = 10
 
+# Google's description of a result holds no text of the article: it is the headline with the outlet,
+# and for a cluster of coverage a list of such lines, the other outlets' headlines under the
+# article's own. Stored whole, the analysis read that list as the article's text ("Via een pagina
+# van The New York Times meldt een Reuters-bericht ...", item 12088, 2026-12-09; 63 of the 1,005
+# foreign articles of that month): only the article's own line is kept.
+_DESCRIPTION_LINE = re.compile(r"<li\b[^>]*>(.*?)</li>", re.IGNORECASE | re.DOTALL)
+
+
+def own_description(html: str | None) -> str:
+    """The article's own line of a Google News description: the first one of a list, else all."""
+
+    lines = _DESCRIPTION_LINE.findall(html or "")
+    return lines[0] if lines else (html or "")
+
 
 @dataclass
 class GoogleNewsArticle:
@@ -38,6 +52,23 @@ class GoogleNewsArticle:
     summary: str | None = None
     is_international: bool = True
     google_url: str | None = None  # Original Google News URL (for debugging)
+
+
+@dataclass
+class GoogleNewsEntry:
+    """One search result as the RSS feed gives it, before its Google link is decoded.
+
+    Decoding a link costs a request per article (Story 14.54 D, 2026-12-08): the enrichment filters
+    on what the feed already says (headline, outlet, date) and decodes only what it keeps.
+    """
+
+    title: str  # headline without the " - Outlet" tail Google adds
+    feed_title: str  # as the feed gives it (what an article stored so far was called)
+    source_name: str
+    source_url: str | None  # the outlet's home page, from the RSS <source url="...">
+    published_at: datetime | None
+    google_url: str
+    summary: str | None = None
 
 
 class GoogleNewsReaderError(Exception):
@@ -119,15 +150,80 @@ class GoogleNewsReader:
             return []
 
         query = " ".join(keywords)
-        url = self._build_search_url(query)
 
         self.logger.info(
             "fetching_google_news",
             query=query,
-            url=url,
             max_results=max_results,
         )
 
+        feed = await self._fetch_feed(query)
+
+        # Process entries
+        articles = []
+        for entry in feed.entries[:max_results]:
+            try:
+                article = await self._parse_entry(entry)
+                articles.append(article)
+            except Exception as e:
+                self.logger.warning(
+                    "failed_to_parse_entry",
+                    entry_title=getattr(entry, "title", "unknown"),
+                    error=str(e),
+                )
+                continue
+
+        self.logger.info(
+            "google_news_fetch_complete",
+            total_entries=len(feed.entries),
+            parsed_articles=len(articles),
+        )
+
+        return articles
+
+    async def search_entries(self, query: str) -> list[GoogleNewsEntry]:
+        """Every result of one search as the feed gives it, without decoding a link (one request).
+
+        Raises:
+            GoogleNewsReaderError: When fetching fails
+        """
+        feed = await self._fetch_feed(query)
+        entries: list[GoogleNewsEntry] = []
+        for entry in feed.entries:
+            parsed = self._entry_from_feed(entry)
+            if parsed is not None:
+                entries.append(parsed)
+        self.logger.info(
+            "google_news_search_complete",
+            query=query,
+            total_entries=len(feed.entries),
+            entries=len(entries),
+        )
+        return entries
+
+    async def decode_entry(self, entry: GoogleNewsEntry) -> GoogleNewsArticle:
+        """The article behind a kept search result: its real address (one request) and the
+        country of that address's domain, as ``fetch_by_keywords`` gives it."""
+
+        real_url = await self._decode_google_url(entry.google_url)
+        return GoogleNewsArticle(
+            url=real_url,
+            title=entry.feed_title,
+            published_at=entry.published_at or datetime.now(timezone.utc),
+            source_name=entry.source_name,
+            source_country=get_country_from_url(real_url),
+            summary=entry.summary,
+            is_international=True,
+            google_url=entry.google_url,
+        )
+
+    async def _fetch_feed(self, query: str) -> Any:
+        """The parsed RSS feed of one search.
+
+        Raises:
+            GoogleNewsReaderError: When fetching fails
+        """
+        url = self._build_search_url(query)
         try:
             async with httpx.AsyncClient(
                 timeout=30.0,
@@ -142,37 +238,6 @@ class GoogleNewsReader:
                 response.raise_for_status()
                 content = response.content
 
-            # Parse RSS feed
-            feed = feedparser.parse(content)
-
-            if feed.bozo:
-                self.logger.warning(
-                    "rss_parsing_issues",
-                    bozo_exception=str(feed.bozo_exception),
-                )
-
-            # Process entries
-            articles = []
-            for entry in feed.entries[:max_results]:
-                try:
-                    article = await self._parse_entry(entry)
-                    articles.append(article)
-                except Exception as e:
-                    self.logger.warning(
-                        "failed_to_parse_entry",
-                        entry_title=getattr(entry, "title", "unknown"),
-                        error=str(e),
-                    )
-                    continue
-
-            self.logger.info(
-                "google_news_fetch_complete",
-                total_entries=len(feed.entries),
-                parsed_articles=len(articles),
-            )
-
-            return articles
-
         except httpx.RequestError as e:
             self.logger.error("network_error", error=str(e), url=url)
             raise GoogleNewsReaderError(f"Network error fetching Google News: {e}") from e
@@ -185,6 +250,44 @@ class GoogleNewsReader:
                 url=url,
             )
             raise GoogleNewsReaderError(f"HTTP error fetching Google News: {e}") from e
+
+        feed = feedparser.parse(content)
+        if feed.bozo:
+            self.logger.warning(
+                "rss_parsing_issues",
+                bozo_exception=str(feed.bozo_exception),
+            )
+        return feed
+
+    def _entry_from_feed(self, entry: Any) -> GoogleNewsEntry | None:
+        """A feed entry as a ``GoogleNewsEntry``; None without a headline or link."""
+
+        feed_title = (getattr(entry, "title", "") or "").strip()
+        google_url = getattr(entry, "link", "") or ""
+        if not feed_title or not google_url:
+            return None
+        source_name = self._extract_source_name(entry)
+        title = feed_title
+        if source_name and title.endswith(f" - {source_name}"):
+            title = title[: -len(f" - {source_name}")].strip() or feed_title
+        source_url = None
+        source = getattr(entry, "source", None)
+        if isinstance(source, dict):
+            source_url = source.get("href") or source.get("url") or None
+        summary = None
+        if hasattr(entry, "summary"):
+            summary = self._clean_html(own_description(entry.summary))
+        elif hasattr(entry, "description"):
+            summary = self._clean_html(own_description(entry.description))
+        return GoogleNewsEntry(
+            title=title,
+            feed_title=feed_title,
+            source_name=source_name,
+            source_url=source_url,
+            published_at=self._parse_date_or_none(entry),
+            google_url=google_url,
+            summary=summary,
+        )
 
     def _build_search_url(self, query: str) -> str:
         """
@@ -234,9 +337,9 @@ class GoogleNewsReader:
         # Extract summary if available
         summary = None
         if hasattr(entry, "summary"):
-            summary = self._clean_html(entry.summary)
+            summary = self._clean_html(own_description(entry.summary))
         elif hasattr(entry, "description"):
-            summary = self._clean_html(entry.description)
+            summary = self._clean_html(own_description(entry.description))
 
         # Set source_country based on TLD detection (not search country)
         # This correctly identifies the actual source country:
@@ -370,6 +473,18 @@ class GoogleNewsReader:
         Returns:
             datetime object
         """
+        parsed = self._parse_date_or_none(entry)
+        if parsed is not None:
+            return parsed
+
+        # Fallback to current time
+        self.logger.warning("no_publication_date_found")
+        return datetime.now()
+
+    def _parse_date_or_none(self, entry: Any) -> datetime | None:
+        """The entry's publication date; None when it has none (a search result without a date is
+        kept by the date window, Story 14.54 D, instead of counting as published now)."""
+
         date_fields = ["published", "updated", "created"]
 
         for field in date_fields:
@@ -377,7 +492,7 @@ class GoogleNewsReader:
                 date_str = getattr(entry, field)
                 try:
                     return date_parser.parse(date_str)
-                except (ValueError, TypeError):
+                except (ValueError, TypeError, OverflowError):
                     continue
 
         # Try parsed date
@@ -389,9 +504,7 @@ class GoogleNewsReader:
             except (ValueError, TypeError, OverflowError):
                 pass
 
-        # Fallback to current time
-        self.logger.warning("no_publication_date_found")
-        return datetime.now()
+        return None
 
     def _clean_html(self, text: str) -> str:
         """Remove HTML tags from text."""

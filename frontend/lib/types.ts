@@ -215,6 +215,8 @@ export interface EventListItem {
   featured_image_url?: string | null;
   /** "Klopt het?": the first claims without evidence of the analysis */
   claims?: ListClaim[] | null;
+  /** The story it belongs to (events.story_id, Story 14.54): the id of the story's first item */
+  story_id?: number | null;
 }
 
 /** A claim without evidence in the news list: who makes it, and the first question to ask */

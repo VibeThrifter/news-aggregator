@@ -1,0 +1,61 @@
+{
+ "cases": [
+  {
+   "id": "krim-111451",
+   "group": "krimbrug",
+   "article_id": 111451,
+   "candidates": [
+    {
+     "event_id": 12088,
+     "title": "Oekraïne valt Krimbrug voor tweede dag op rij aan",
+     "event_type": "international",
+     "article_ids": [111034, 111248, 111380],
+     "score": 0.71,
+     "label": "same"
+    },
+    {
+     "event_id": 11896,
+     "title": "Krimbrug opnieuw doelwit van Oekraïense aanval",
+     "event_type": "international",
+     "article_ids": [110345, 110232],
+     "label": "follows"
+    }
+   ]
+  },
+  {
+   "id": "icj-113145",
+   "group": "icj-myanmar",
+   "article_id": 113145,
+   "candidates": [
+    {
+     "event_id": 12967,
+     "title": "Historische uitspraak Gerechtshof: Myanmar schuldig aan genocide",
+     "event_type": "legal",
+     "article_ids": [113155, 113422, 113169],
+     "label": "same"
+    }
+   ]
+  },
+  {
+   "id": "destinus-112521",
+   "group": "krimbrug",
+   "article_id": 112521,
+   "candidates": [
+    {
+     "event_id": 12478,
+     "title": "Rusland beschuldigt Nederland na Krimbrug-aanval",
+     "event_type": "international",
+     "article_ids": [111743, 112316, 112379, 112503],
+     "label": "either"
+    },
+    {
+     "event_id": 12088,
+     "title": "Oekraïne valt Krimbrug voor tweede dag op rij aan",
+     "event_type": "international",
+     "article_ids": [111034, 111248, 111380],
+     "label": "other"
+    }
+   ]
+  }
+ ]
+}

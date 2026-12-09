@@ -9,18 +9,15 @@ import { getCategoryForEventType } from "@/lib/categories";
 import { newsStart, storyThread } from "@/lib/explore/chronology";
 import { useFocusStore } from "@/lib/explore/focus";
 import { useExploreStore } from "@/lib/explore/store";
-import { truncate } from "@/lib/explore/summary";
 import { formatEventTimeframe, getCountryFlag, getCountryName, outletsLine } from "@/lib/format";
 
 import { useExplore } from "./ExploreContext";
 import { EntityText } from "./entity/EntityText";
 import { ShareButton } from "./ShareButton";
+import { StoryStrip } from "./StoryStrip";
 import { FullStory } from "./summary/FullStory";
 import { Balloon } from "./ui/Balloon";
 import { PILL } from "./ui/primitives";
-
-/** Characters of the first paragraph shown before "Lees alles" */
-const TEASER_LENGTH = 320;
 
 export function ExploreHeader() {
   const { exploration, panel, dossierCount } = useExplore();
@@ -33,6 +30,9 @@ export function ExploreHeader() {
   const foreign = input.outlets.filter((outlet) => outlet.isInternational).length;
   const thread = useMemo(() => storyThread(input), [input]);
   const sameStory = thread.earlier.length + thread.alongside.length + thread.later.length;
+  // Its own story (Story 14.54): the items of the story under the title instead of the button
+  const storyItems = input.story ?? [];
+  const ownStory = storyItems.some((item) => item.eventId !== input.event.id);
   const first = exploration.findings.find((finding) => finding.body.type === "first");
   const countries = (input.insight?.involved_countries ?? []).filter((country) => country.iso_code);
   // From the first Dutch article: an old foreign article can make the event's own start far too early
@@ -41,7 +41,9 @@ export function ExploreHeader() {
 
   // "Lees alles" unfolds the whole summary here, downwards from the first paragraph
   const { firstParagraph, body } = input.summary;
-  const hasMore = firstParagraph.length > TEASER_LENGTH || body.split(/\n\s*\n/).filter((part) => part.trim()).length > 1;
+  // The whole first paragraph stands under the title (it was cut after 320 characters, mid-sentence, in
+  // four of five summaries); "Lees alles" unfolds the rest
+  const hasMore = body.split(/\n\s*\n/).filter((part) => part.trim()).length > 1;
   const [readAll, setReadAll] = useState(false);
   const teaser = useRef<HTMLDivElement | null>(null);
   const story = useRef<HTMLDivElement | null>(null);
@@ -102,7 +104,9 @@ export function ExploreHeader() {
 
       <h1 className="font-serif text-2xl font-bold leading-tight text-ink-900 sm:text-3xl">{input.event.title}</h1>
 
-      {sameStory ? (
+      {ownStory ? (
+        <StoryStrip story={storyItems} currentId={input.event.id} />
+      ) : sameStory ? (
         <button
           type="button"
           onClick={() => {
@@ -112,7 +116,7 @@ export function ExploreHeader() {
           }}
           className="inline-flex min-h-[36px] items-center rounded-full border border-paper-300 bg-paper-50 px-3 text-xs font-semibold text-ink-700 hover:bg-paper-100"
         >
-          Ook in {sameStory} {sameStory === 1 ? "ander nieuwsitem" : "andere nieuwsitems"} over dit verhaal ›
+          {sameStory} {sameStory === 1 ? "ander nieuwsitem" : "andere nieuwsitems"} over dit verhaal ›
         </button>
       ) : null}
 
@@ -132,7 +136,7 @@ export function ExploreHeader() {
           ) : (
             <div ref={teaser}>
               <p className="font-serif text-[17px] leading-relaxed text-ink-800">
-                <EntityText text={truncate(firstParagraph, TEASER_LENGTH)} />
+                <EntityText text={firstParagraph} />
               </p>
             </div>
           )}

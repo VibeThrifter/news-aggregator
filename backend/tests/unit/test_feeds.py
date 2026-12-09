@@ -7,7 +7,7 @@ according to Story 1.1 acceptance criteria.
 
 import asyncio
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 from pathlib import Path
 
@@ -406,6 +406,380 @@ class TestDagelijkseStandaardReader:
         assert "full_text_from_feed" not in item.source_metadata
 
 
+EW_FEED = b"""<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"
+    xmlns:content="http://purl.org/rss/1.0/modules/content/"
+    xmlns:dc="http://purl.org/dc/elements/1.1/"
+    xmlns:media="http://search.yahoo.com/mrss/"
+    xmlns:article="http://ewmagazine.nl/modules/article/">
+<channel>
+    <title>EW</title>
+    <link>https://www.ewmagazine.nl</link>
+    <item>
+        <title>Van Kaag tot Boekholt-O&#8217;Sullivan: D66 loopt vast</title>
+        <link>https://www.ewmagazine.nl/politiek/2026/12/d66-kamerdebat-democratie-1596092/</link>
+        <pubDate>Sun, 06 Dec 2026 15:00:00 +0000</pubDate>
+        <dc:creator><![CDATA[Afshin Ellian]]></dc:creator>
+        <category><![CDATA[Politiek]]></category>
+        <guid isPermaLink="false">https://www.ewmagazine.nl/?p=1596092</guid>
+        <article:type>free</article:type>
+        <description><![CDATA[Et in Arcadia ego, zal de minister hebben gedacht. [&#8230;]]]></description>
+        <content:encoded><![CDATA[<p>Een ontspoord begrotingsdebat legt een dieper probleem bloot.</p>
+<h2>Het paradijs</h2>
+<p>Et in Arcadia ego, zal de minister hebben gedacht.</p>
+]]></content:encoded>
+        <media:content type="image/jpeg" url="https://www.ewmagazine.nl/uploads/2026/12/download.jpeg">
+            <media:thumbnail url="https://www.ewmagazine.nl/uploads/2026/12/download.jpeg" />
+        </media:content>
+    </item>
+    <item>
+        <title>&#8216;Willem III was een meester in intrige&#8217;</title>
+        <link>https://www.ewmagazine.nl/kennis/2026/12/willem-iii-invasie-engeland-1688-1596046/</link>
+        <pubDate>Mon, 07 Dec 2026 06:00:00 +0000</pubDate>
+        <guid isPermaLink="false">https://www.ewmagazine.nl/?p=1596046</guid>
+        <article:type>premium</article:type>
+        <description><![CDATA[Alleen de eerste zin.]]></description>
+        <content:encoded><![CDATA[<p>Alleen de eerste zin.</p>]]></content:encoded>
+    </item>
+</channel>
+</rss>
+"""
+
+
+async def _fetch_magazine(reader_cls, feed: bytes):
+    """Run a magazine reader on a feed (backend/app/feeds/magazines.py)."""
+    from contextlib import asynccontextmanager
+
+    response = MagicMock()
+    response.content = feed
+    response.raise_for_status = MagicMock()
+    client = AsyncMock()
+    client.get = AsyncMock(return_value=response)
+
+    @asynccontextmanager
+    async def mock_http_client(*args, **kwargs):
+        yield client
+
+    reader = reader_cls(reader_cls.default_url)
+    with patch("backend.app.feeds.magazines.http_client", mock_http_client):
+        items = await reader.fetch()
+    client.get.assert_called_once_with(reader_cls.default_url)
+    return reader, items
+
+
+class TestMagazineReaders:
+    """The magazines (2026-12-07): supplementary sources; where their text comes from differs."""
+
+    @pytest.mark.asyncio
+    async def test_ew_free_items_come_with_their_text_and_premium_items_are_left_out(self):
+        from backend.app.feeds.magazines import EwMagazineRssReader
+
+        reader, items = await _fetch_magazine(EwMagazineRssReader, EW_FEED)
+
+        assert reader.id == "ewmagazine_rss"
+        assert [item.guid for item in items] == ["https://www.ewmagazine.nl/?p=1596092"]
+        item = items[0]
+        assert item.url == "https://www.ewmagazine.nl/politiek/2026/12/d66-kamerdebat-democratie-1596092/"
+        assert item.title == "Van Kaag tot Boekholt-O’Sullivan: D66 loopt vast"
+        assert item.summary == "Et in Arcadia ego, zal de minister hebben gedacht.…"
+        assert item.published_at == datetime(2026, 12, 6, 15, 0, 0, tzinfo=timezone.utc)
+        assert item.image_url == "https://www.ewmagazine.nl/uploads/2026/12/download.jpeg"
+        assert item.source_metadata["full_text_from_feed"] == (
+            "Een ontspoord begrotingsdebat legt een dieper probleem bloot.\n"
+            "Het paradijs\n"
+            "Et in Arcadia ego, zal de minister hebben gedacht."
+        )
+        assert item.source_metadata["name"] == "EW"
+        assert item.source_metadata["spectrum"] == 7
+        assert item.source_metadata["author"] == "Afshin Ellian"
+        assert item.source_metadata["categories"] == ["Politiek"]
+        # Joins news, never starts a news item (event_service.is_supplementary)
+        assert item.source_metadata["supplementary"] is True
+        assert "text_is_intro" not in item.source_metadata
+
+    @pytest.mark.asyncio
+    async def test_de_correspondent_gives_its_introduction_once_without_tracking(self):
+        from backend.app.feeds.magazines import DeCorrespondentRssReader
+
+        _, items = await _fetch_magazine(DeCorrespondentRssReader, CORRESPONDENT_FEED)
+
+        assert [item.url for item in items] == ["https://decorrespondent.nl/17439"]
+        item = items[0]
+        assert item.title == "De bitterzoete paradox van een suikertaks"
+        assert item.source_metadata["full_text_from_feed"] == (
+            "Een suikertaks werkt.\nMaar wie betaalt hem?"
+        )
+        assert item.source_metadata["text_is_intro"] is True
+        assert item.source_metadata["supplementary"] is True
+        assert item.source_metadata["name"] == "De Correspondent"
+
+    @pytest.mark.asyncio
+    async def test_de_groene_has_its_text_fetched_from_the_page(self):
+        from backend.app.feeds.magazines import DeGroeneRssReader
+
+        _, items = await _fetch_magazine(DeGroeneRssReader, GROENE_FEED)
+
+        item = items[0]
+        assert item.url == "https://www.groene.nl/artikel/een-bomgordel-van-karton"
+        assert item.summary == "Hoe kan het dat je veroordeeld wordt?"
+        assert item.published_at == datetime(2026, 12, 7, 0, 0, tzinfo=timezone(timedelta(hours=1)))
+        assert item.source_metadata["author"] == "Anouk Kootstra"
+        # No text from the feed: the ingest fetches the page
+        assert "full_text_from_feed" not in item.source_metadata
+
+    @pytest.mark.asyncio
+    async def test_nrc_is_a_main_source_whose_page_gives_the_text(self):
+        """Owner 2026-12-08: NRC a main source. Its articles start news items (not supplementary);
+        puzzles and The Economist in translation are no news of NRC's own."""
+        from backend.app.feeds.nrc import NrcRssReader
+        from backend.app.services.source_service import DEFAULT_MAIN_SOURCES
+
+        reader, items = await _fetch_magazine(NrcRssReader, NRC_FEED)
+
+        assert reader.id == "nrc_rss" and reader.id in DEFAULT_MAIN_SOURCES
+        assert [item.url for item in items] == ["https://www.nrc.nl/nieuws/2026/12/08/afder-ulrich-siegmund-a4943313"]
+        metadata = items[0].source_metadata
+        assert metadata["name"] == "NRC"
+        assert "supplementary" not in metadata
+        assert "full_text_from_feed" not in metadata
+
+    @pytest.mark.asyncio
+    async def test_reporters_online_ends_its_text_before_the_donation_form(self):
+        from backend.app.feeds.magazines import ReportersOnlineRssReader
+
+        reader, items = await _fetch_magazine(ReportersOnlineRssReader, REPORTERS_ONLINE_FEED)
+
+        assert reader.id == "reportersonline_rss"
+        metadata = items[0].source_metadata
+        assert metadata["full_text_from_feed"] == (
+            "Van de gevangenissen in Idlib tot de ministeries in Damascus.\n"
+            "De vrouwen mogen thuisblijven."
+        )
+        assert metadata["supplementary"] is True
+        assert metadata["author"] == "Domicela Heijmeriks"
+
+    def test_reporters_online_leaves_out_its_daily_round_up_of_american_news(self):
+        from backend.app.ingestion.profiles import load_source_profiles
+
+        load_source_profiles.cache_clear()
+        profile = load_source_profiles()["reportersonline_rss"]
+        assert profile.skip_rule(url=None, title="Trump dag 687: Trump dreigt stopzetting hulp")
+        assert not profile.skip_rule(url=None, title="Jihadist in een maatpak")
+
+    @pytest.mark.asyncio
+    async def test_the_nederlands_dagblad_gives_its_lead_for_the_free_start_of_the_page(self):
+        """Owner 2026-12-08: a supplementary source. An own article is for subscribers: the page
+        shows its first paragraphs, the feed the lead; ANP copy (/varia/) is left out."""
+        from backend.app.feeds.nd import NederlandsDagbladRssReader
+        from backend.app.ingestion.profiles import load_source_profiles
+
+        reader, items = await _fetch_magazine(NederlandsDagbladRssReader, ND_FEED)
+
+        assert reader.id == "nd_rss"
+        item = items[0]
+        assert item.title == "Ruime Kamermeerderheid akkoord met permanente terrorismewet"
+        assert item.image_url == "https://images.pubble.cloud/worker/jpg/default/840/854434/x"
+        metadata = item.source_metadata
+        assert metadata["name"] == "Nederlands Dagblad"
+        assert metadata["supplementary"] is True
+        assert metadata["text_is_intro"] is True
+        assert metadata["lead_from_feed"] == "De Tweede Kamer heeft dinsdag voor de terrorismewet gestemd."
+        # The ingest fetches the page
+        assert "full_text_from_feed" not in metadata
+
+        load_source_profiles.cache_clear()
+        profile = load_source_profiles()["nd_rss"]
+        assert profile.skip_rule(url=items[1].url, title=items[1].title) == "/varia/"
+        assert not profile.skip_rule(url=item.url, title=item.title)
+
+    @pytest.mark.asyncio
+    async def test_the_vredessite_is_read_from_the_blocks_of_its_news_menu(self):
+        """The Vredessite has no feed (2026-12-08): the menu gives title, day, lead and link."""
+        from contextlib import asynccontextmanager
+        from zoneinfo import ZoneInfo
+
+        from backend.app.feeds.vredessite import VredessiteReader
+
+        response = MagicMock()
+        response.content = VREDESSITE_MENU.encode("cp1252")
+        response.raise_for_status = MagicMock()
+        client = AsyncMock()
+        client.get = AsyncMock(return_value=response)
+
+        @asynccontextmanager
+        async def mock_http_client(*args, **kwargs):
+            yield client
+
+        reader = VredessiteReader(VredessiteReader.default_url)
+        with patch("backend.app.feeds.vredessite.http_client", mock_http_client):
+            items = await reader.fetch()
+
+        assert reader.id == "vredessite_html"
+        assert [item.url for item in items] == [
+            "https://www.vredessite.nl/nieuws/sipri_2686.html",
+            "https://www.vredessite.nl/nieuws/lavrov_2684.html",
+        ]
+        item = items[0]
+        assert item.title == "Wereldwijde omzet wapenindustrie stijgt met 7,7% naar recordhoogte"
+        assert item.summary == "In 2025 is de omzet van de 100 grootste wapenproducenten gestegen, meldt SIPRI."
+        assert item.source_metadata["name"] == "Vredessite"
+        assert item.source_metadata["supplementary"] is True
+        assert "full_text_from_feed" not in item.source_metadata
+        # Only the day: an earlier day is the end of that day in Amsterdam
+        assert items[1].published_at == datetime(2026, 12, 2, 23, 59, 59, tzinfo=ZoneInfo("Europe/Amsterdam"))
+
+    def test_a_vredessite_piece_of_today_gets_the_moment_it_is_first_seen(self):
+        from backend.app.feeds.vredessite import VredessiteReader
+
+        now = datetime(2026, 12, 8, 21, 30, tzinfo=timezone.utc)  # 22:30 in Amsterdam
+        assert VredessiteReader._published_at("8-12-2026", now=now) == now
+        late = datetime(2026, 12, 8, 23, 30, tzinfo=timezone.utc)  # already 9 December there
+        assert VredessiteReader._published_at("8-12-2026", now=late) < late
+        with pytest.raises(ValueError):
+            VredessiteReader._published_at("", now=now)
+
+    def test_every_magazine_has_a_profile(self):
+        """Without a profile a magazine has no min_words (paywalled pages would be stored)."""
+        from backend.app.feeds.magazines import MAGAZINE_READERS
+        from backend.app.feeds.nd import NederlandsDagbladRssReader
+        from backend.app.feeds.vredessite import VredessiteReader
+        from backend.app.ingestion.profiles import load_source_profiles
+
+        load_source_profiles.cache_clear()
+        profiles = load_source_profiles()
+        for reader_cls in (*MAGAZINE_READERS, NederlandsDagbladRssReader, VredessiteReader):
+            profile = profiles[reader_cls.reader_id]
+            assert str(profile.feed_url) == reader_cls.default_url
+            assert profile.min_words
+            assert (profile.parser == "rss_only") == (reader_cls.text_from != "page")
+
+
+CORRESPONDENT_FEED = b"""<?xml version="1.0" encoding="UTF-8"?><rss version="2.0">
+<channel>
+    <title>De Correspondent</title>
+    <link>https://decorrespondent.nl</link>
+    <item>
+        <title>De bitterzoete paradox van een suikertaks</title>
+        <link>https://decorrespondent.nl/17439?pk_campaign=rss-feed&amp;pk_medium=rss&amp;pk_source=publications</link>
+        <guid>https://decorrespondent.nl/17439</guid>
+        <author>Adriaan ter Braack</author>
+        <pubDate>Fri, 04 Dec 2026 04:45:06 +0000</pubDate>
+        <description><![CDATA[<p>Een suikertaks werkt.</p><p>Maar wie betaalt hem?</p>]]></description>
+    </item>
+    <item>
+        <title>De bitterzoete paradox van een suikertaks</title>
+        <link>https://decorrespondent.nl/17423?pk_campaign=rss-feed</link>
+        <guid>https://decorrespondent.nl/17423</guid>
+        <pubDate>Fri, 04 Dec 2026 04:45:00 +0000</pubDate>
+        <description><![CDATA[<p>Een suikertaks werkt.</p>]]></description>
+    </item>
+</channel>
+</rss>
+"""
+
+
+GROENE_FEED = b"""<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+    <title>De Groene Amsterdammer</title>
+    <link href="https://www.groene.nl"/>
+    <entry>
+        <title>Hoe kan het dat je veroordeeld wordt voor een terroristisch misdrijf?</title>
+        <link href="https://www.groene.nl/artikel/een-bomgordel-van-karton"/>
+        <id>https://www.groene.nl/artikel/een-bomgordel-van-karton</id>
+        <published>2026-12-07T00:00:00+01:00</published>
+        <updated>2026-12-07T00:00:00+01:00</updated>
+        <author><name>Anouk Kootstra</name></author>
+        <summary>Hoe kan het dat je veroordeeld wordt?</summary>
+    </entry>
+</feed>
+"""
+
+
+REPORTERS_ONLINE_FEED = b"""<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"
+    xmlns:content="http://purl.org/rss/1.0/modules/content/"
+    xmlns:dc="http://purl.org/dc/elements/1.1/">
+<channel>
+    <title>Reporters Online</title>
+    <link>https://reportersonline.nl</link>
+    <item>
+        <title>Jihadist in een maatpak</title>
+        <link>https://reportersonline.nl/jihadist-in-een-maatpak/</link>
+        <dc:creator><![CDATA[Domicela Heijmeriks]]></dc:creator>
+        <pubDate>Mon, 07 Dec 2026 07:00:00 +0000</pubDate>
+        <guid isPermaLink="false">https://reportersonline.nl/?p=1</guid>
+        <description><![CDATA[Van de gevangenissen in Idlib tot de ministeries in Damascus.]]></description>
+        <content:encoded><![CDATA[<p>Van de gevangenissen in Idlib tot de ministeries in Damascus.</p>
+<p>De vrouwen mogen thuisblijven.</p>
+<div class="donatieformlinks"><h2>Waardeer dit artikel!</h2>Dit artikel las je gratis.</div>
+<p>Steun de auteurs van Reporters Online</p>]]></content:encoded>
+    </item>
+</channel>
+</rss>
+"""
+
+
+ND_FEED = b"""<?xml version="1.0" encoding="utf-8"?><rss version="2.0">
+<channel>
+    <title>RSS feed nd.nl </title>
+    <link>https://www.nd.nl/</link>
+    <item>
+        <guid isPermaLink="true">https://www.nd.nl/nieuws/politiek/1341833/terrorismewet</guid>
+        <link>https://www.nd.nl/nieuws/politiek/1341833/terrorismewet</link>
+        <title>Ruime Kamermeerderheid akkoord met permanente terrorismewet</title>
+        <description>De Tweede Kamer heeft dinsdag voor de terrorismewet gestemd.</description>
+        <pubDate>Tue, 08 Dec 2026 21:25:53 Z</pubDate>
+        <enclosure type="image/jpeg" length="0" url="https://images.pubble.cloud/worker/jpg/default/840/854434/x"></enclosure>
+    </item>
+    <item>
+        <guid isPermaLink="true">https://www.nd.nl/varia/varia/1341848/afghanistan</guid>
+        <link>https://www.nd.nl/varia/varia/1341848/afghanistan</link>
+        <title>Afghanistan meldt aanvallen op Pakistaanse provincie</title>
+        <description>Het Afghaanse ministerie van Defensie zegt aanvallen te hebben uitgevoerd.</description>
+        <pubDate>Tue, 08 Dec 2026 21:46:29 Z</pubDate>
+    </item>
+</channel>
+</rss>
+"""
+
+
+VREDESSITE_MENU = """<html><head><meta http-equiv="Content-Type" content="text/html;charset=ISO-8859-1"></head>
+<body><div id="container"><article>
+<div class='item'><p><b>Wereldwijde omzet wapenindustrie stijgt met 7,7% naar recordhoogte</b></p><p><span class='datum'>8-12-2026</span> In 2025 is de omzet van de 100 grootste wapenproducenten gestegen, meldt SIPRI.<br /><small><b><a href=sipri_2686.html>meer lezen</a></b></small></p><div class='gelijk'></div></div>
+<div class='item'><p><b>De oorlog in Oekraïne escaleert. Begin met luisteren</b></p><p><span class='datum'>2-12-2026</span> Voor een diplomatieke oplossing is het nodig de standpunten te kennen.<br /><small><b><a href=lavrov_2684.html>meer lezen</a></b></small></p><div class='gelijk'></div></div>
+<div class='item'><p><b>Een blok zonder link</b></p><p><span class='datum'>1-12-2026</span> Geen link.</p></div>
+</article></div></body></html>
+"""
+
+
+NRC_FEED = b"""<?xml version="1.0" encoding="UTF-8"?><rss version="2.0">
+<channel>
+    <title>Nieuws, achtergronden en onderzoeksjournalistiek - NRC</title>
+    <link>https://www.nrc.nl</link>
+    <item>
+        <title>AfD'er Ulrich Siegmund verkozen tot eerste extreemrechtse deelstaatpremier</title>
+        <link>https://www.nrc.nl/nieuws/2026/12/08/afder-ulrich-siegmund-a4943313</link>
+        <guid>https://www.nrc.nl/nieuws/2026/12/08/afder-ulrich-siegmund-a4943313</guid>
+        <pubDate>Tue, 08 Dec 2026 12:45:00 +0100</pubDate>
+        <category>Vandaag</category>
+        <description><![CDATA[Ulrich Siegmund wordt de eerste minister-president namens de AfD.]]></description>
+    </item>
+    <item>
+        <title>Waarom Europa zijn defensie zelf moet betalen</title>
+        <link>https://www.nrc.nl/nieuws/2026/12/08/economist-defensie-a4943300</link>
+        <pubDate>Tue, 08 Dec 2026 10:00:00 +0100</pubDate>
+        <category>Uit The Economist</category>
+        <description><![CDATA[Een vertaald artikel.]]></description>
+    </item>
+    <item>
+        <title>De puzzels van dinsdag</title>
+        <link>https://www.nrc.nl/puzzels/2026/12/08/sudoku</link>
+        <pubDate>Tue, 08 Dec 2026 06:00:00 +0100</pubDate>
+        <category>De puzzels van vandaag</category>
+    </item>
+</channel>
+</rss>
+"""
+
+
 INDEPEN_FEED = b"""<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"
     xmlns:content="http://purl.org/rss/1.0/modules/content/"
     xmlns:dc="http://purl.org/dc/elements/1.1/">
@@ -564,7 +938,7 @@ class TestIngestService:
 
     def test_reader_registration(self):
         """Test that readers are properly registered."""
-        assert len(self.service.readers) == 15
+        assert len(self.service.readers) == 26
         assert "nos_rss" in self.service.readers
         assert "nunl_rss" in self.service.readers
         assert "ad_rss" in self.service.readers
@@ -579,12 +953,23 @@ class TestIngestService:
         assert "nieuwrechts_rss" in self.service.readers
         assert "dagelijksestandaard_rss" in self.service.readers
         assert "indepen_rss" in self.service.readers
+        assert "nrc_rss" in self.service.readers
+        assert "ewmagazine_rss" in self.service.readers
+        assert "wyniasweek_rss" in self.service.readers
+        assert "vrijnederland_rss" in self.service.readers
+        assert "degroene_atom" in self.service.readers
+        assert "ftm_rss" in self.service.readers
+        assert "oneworld_rss" in self.service.readers
+        assert "decorrespondent_rss" in self.service.readers
+        assert "reportersonline_rss" in self.service.readers
+        assert "nd_rss" in self.service.readers
+        assert "vredessite_html" in self.service.readers
         assert "eenblikopdenos_rss" in self.service.readers
 
     def test_get_reader_info(self):
         """Test reader info retrieval."""
         info = self.service.get_reader_info()
-        assert info["total_count"] == 15
+        assert info["total_count"] == 26
         assert "nos_rss" in info["readers"]
         assert "nunl_rss" in info["readers"]
         assert "ad_rss" in info["readers"]
@@ -599,6 +984,17 @@ class TestIngestService:
         assert "nieuwrechts_rss" in info["readers"]
         assert "dagelijksestandaard_rss" in info["readers"]
         assert "indepen_rss" in info["readers"]
+        assert "nrc_rss" in info["readers"]
+        assert "ewmagazine_rss" in info["readers"]
+        assert "wyniasweek_rss" in info["readers"]
+        assert "vrijnederland_rss" in info["readers"]
+        assert "degroene_atom" in info["readers"]
+        assert "ftm_rss" in info["readers"]
+        assert "oneworld_rss" in info["readers"]
+        assert "decorrespondent_rss" in info["readers"]
+        assert "reportersonline_rss" in info["readers"]
+        assert "nd_rss" in info["readers"]
+        assert "vredessite_html" in info["readers"]
         assert "eenblikopdenos_rss" in info["readers"]
 
         nos_info = info["readers"]["nos_rss"]
@@ -637,10 +1033,10 @@ class TestIngestService:
 
         # Verify results
         assert results["success"] is True
-        assert results["total_readers"] == 15
-        assert results["successful_readers"] == 15
+        assert results["total_readers"] == 26
+        assert results["successful_readers"] == 26
         assert results["failed_readers"] == 0
-        assert results["total_items"] == 15  # 1 item per reader
+        assert results["total_items"] == 26  # 1 item per reader
         assert len(results["errors"]) == 0
 
     @pytest.mark.asyncio
@@ -678,9 +1074,9 @@ class TestIngestService:
 
         # Verify results
         assert results["success"] is False
-        assert results["successful_readers"] == 14  # 14 out of 15 succeed
+        assert results["successful_readers"] == 25  # 25 out of 26 succeed
         assert results["failed_readers"] == 1
-        assert results["total_items"] == 14
+        assert results["total_items"] == 25
         assert len(results["errors"]) == 1
         assert "Test error" in results["errors"][0]["error"]
 
@@ -715,8 +1111,8 @@ class TestIngestService:
         results = await self.service.test_readers()
 
         # Verify all readers tested
-        assert len(results) == 15
-        for reader_id in ["nos_rss", "nunl_rss", "ad_rss", "rtl_rss", "telegraaf_rss", "volkskrant_rss", "parool_rss", "anderekrant_rss", "trouw_rss", "geenstijl_atom", "ninefornews_rss", "nieuwrechts_rss", "dagelijksestandaard_rss", "indepen_rss", "eenblikopdenos_rss"]:
+        assert len(results) == 26
+        for reader_id in ["nos_rss", "nunl_rss", "ad_rss", "rtl_rss", "telegraaf_rss", "volkskrant_rss", "parool_rss", "anderekrant_rss", "trouw_rss", "geenstijl_atom", "ninefornews_rss", "nieuwrechts_rss", "dagelijksestandaard_rss", "indepen_rss", "nrc_rss", "ewmagazine_rss", "wyniasweek_rss", "vrijnederland_rss", "degroene_atom", "ftm_rss", "oneworld_rss", "decorrespondent_rss", "reportersonline_rss", "nd_rss", "vredessite_html", "eenblikopdenos_rss"]:
             assert reader_id in results
             assert results[reader_id]["status"] == "ok"
 

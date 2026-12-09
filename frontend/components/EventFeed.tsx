@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import useSWR from "swr";
 import { ChevronDown, SlidersHorizontal } from "lucide-react";
 
+import { useLooseItems } from "@/lib/loose-items";
 import { ApiClientError, EventListFilters, listEvents, type EventListItem } from "@/lib/api";
 import { DEFAULT_CATEGORY, getCategoryLabel } from "@/lib/categories";
 import { feedOutlets, outletList, readForeignOutlets, storeForeignOutlets } from "@/lib/foreign-outlets";
@@ -209,6 +210,7 @@ function buildSwrKey(filters: EventListFilters): string {
   if (filters.searchAllPeriods) params.set("allPeriods", "true");
   if (filters.includeWithoutInsights) params.set("admin", "true");
   if (filters.foreignOutlets?.length) params.set("foreign", [...filters.foreignOutlets].sort().join("|"));
+  if (filters.looseOnly) params.set("loose", "true");
   return `/api/events?${params.toString()}`;
 }
 
@@ -237,6 +239,11 @@ export default function EventFeed() {
     setForeignOutlets(names);
     storeForeignOutlets(names);
   }, []);
+  // Nog niet in de krant (Story 14.52): only news no main source brings; the choice shows only
+  // while there is such news
+  const [looseOnly, setLooseOnly] = useState(false);
+  const looseItems = useLooseItems();
+  const hasLoose = (looseItems.data?.events?.length ?? 0) > 0;
   // The news of a day newest first or most outlets first: the reader's choice, kept on this device
   const [order, setOrder] = useState<FeedOrder>("tijd");
   useEffect(() => {
@@ -257,7 +264,8 @@ export default function EventFeed() {
     searchAllPeriods,
     includeWithoutInsights: adminMode,
     foreignOutlets,
-  }), [dateRange, activeCategory, minSources, searchQuery, searchAllPeriods, adminMode, foreignOutlets]);
+    looseOnly,
+  }), [dateRange, activeCategory, minSources, searchQuery, searchAllPeriods, adminMode, foreignOutlets, looseOnly]);
 
   // SWR key changes when filters change, triggering a new fetch
   const swrKey = useMemo(() => buildSwrKey(filters), [filters]);
@@ -359,6 +367,7 @@ export default function EventFeed() {
     order !== "tijd" ||
     minSources > 1 ||
     foreignOutlets.length > 0 ||
+    looseOnly ||
     adminMode ||
     // Per source in the news shown, so a search (fewer sources) does not count as a change
     availableSources.some((source) => selectedSources.has(source.name) === SOCIAL_MEDIA_SOURCES.has(source.name)) ||
@@ -471,6 +480,18 @@ export default function EventFeed() {
             ))}
           </div>
           <ForeignOutletFilter outlets={foreignOptions} chosen={foreignOutlets} onChange={chooseForeignOutlets} />
+          {hasLoose || looseOnly ? (
+            <button
+              type="button"
+              onClick={() => setLooseOnly((on) => !on)}
+              aria-pressed={looseOnly}
+              className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold transition-colors ${
+                looseOnly ? "border-ink-900 bg-ink-900 text-white" : "border-paper-300 bg-paper-50 text-ink-800 hover:bg-paper-200"
+              }`}
+            >
+              Alleen nog niet in de krant
+            </button>
+          ) : null}
           <SourceFilter
             sources={availableSources}
             selectedSources={selectedSources}
@@ -512,7 +533,12 @@ export default function EventFeed() {
           />
         ) : (
           <>
-            <FrontPage events={events} leadPool={leadPool} order={order} />
+            <FrontPage
+              events={events}
+              leadPool={leadPool}
+              order={order}
+              loose={!looseOnly && !searchQuery.trim() && !foreignOutlets.length && activeCategory === DEFAULT_CATEGORY}
+            />
             {hasMore ? (
               <div className="mt-12 flex flex-col items-center gap-2">
                 <button type="button" onClick={() => void loadMore()} disabled={loadingMore} className={`${PILL} disabled:opacity-60`}>

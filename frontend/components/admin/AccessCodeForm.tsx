@@ -38,7 +38,7 @@ export function AccessCodeForm() {
             {access.checking
               ? "Code controleren…"
               : access.role
-                ? `${ROLE_LABELS[access.role]} op dit apparaat${access.canSearch ? " · mag zoeken" : ""}${access.canAnalyzeBias ? " · gekleurde zinnen" : ""}`
+                ? `${ROLE_LABELS[access.role]} op dit apparaat${access.canSearch ? " · mag zoeken" : ""}${access.canAnalyzeBias ? " · gekleurde zinnen" : ""}${access.canSearchPosts ? " · berichten zoeken" : ""}${access.canResearch ? " · verder zoeken" : ""}`
                 : "Code onbekend of ingetrokken"}
           </span>
           <button type="button" onClick={() => saveAccessCode(null)} className={BUTTON_SECONDARY}>

@@ -25,8 +25,9 @@ import type {
   ListClaim,
 } from "@/lib/types";
 import { getSupabase } from "@/lib/supabase";
-import type { RawExploration, RawExploreArticle } from "@/lib/explore/input";
+import type { RawExploration, RawExploreArticle, RawStoryItem } from "@/lib/explore/input";
 import { stripMarkdown } from "@/lib/explore/summary";
+import type { SourcedRelation } from "@/lib/explore/nearby";
 import { createLocalPm, extendSlice, type PmSlice } from "@/lib/explore/pm-local";
 import {
   parseWikidataSitelink,
@@ -80,6 +81,8 @@ export interface EventListFilters {
   limit?: number;
   /** Buitenlandse blik (Story 9.8): only news one of these outlets writes about too */
   foreignOutlets?: string[];
+  /** Nog niet in de krant (Story 14.52): only news no main source brings (events.loose_since) */
+  looseOnly?: boolean;
 }
 
 /** Maximum events returned when searching all periods */
@@ -174,6 +177,8 @@ export async function listEvents(
 ): Promise<ApiResponse<EventListItem[]>> {
   const { startDate, endDate, category, minSources = 1, search, searchAllPeriods = false, includeWithoutInsights = false } = filters ?? {};
   const foreignOutlets = filters?.foreignOutlets ?? [];
+  // Nog niet in de krant: these items have no article of a main source by definition
+  const looseOnly = filters?.looseOnly ?? false;
 
   // Main sources: a news item is only shown with at least one article of an enabled main source.
   // - No sources configured at all (fresh system): show every news item.
@@ -205,6 +210,7 @@ export async function listEvents(
       last_updated_at,
       spectrum_distribution,
       archived_at,
+      story_id,
       llm_insights${includeWithoutInsights ? '' : '!inner'} (
         summary,
         claim0:unsubstantiated_claims->0->>claim,
@@ -216,7 +222,7 @@ export async function listEvents(
         claim1_question:unsubstantiated_claims->1->critical_questions->>0,
         claim1_as:unsubstantiated_claims->1->>presented_as
       ),
-      ${hasAnySourcesConfigured ? 'main:event_articles!inner ( articles!inner ( source_name ) ),' : ''}
+      ${hasAnySourcesConfigured && !looseOnly ? 'main:event_articles!inner ( articles!inner ( source_name ) ),' : ''}
       ${foreignOutlets.length ? 'picked:event_articles!inner ( articles!inner ( source_name ) ),' : ''}
       event_articles (
         articles (
@@ -238,8 +244,11 @@ export async function listEvents(
   // The main sources filter in the database ("main" is the same join, only for this filter; the
   // event_articles above keep every outlet). Filtering here instead of afterwards fetched up to
   // 1000 news items (3 MB) to show fewer than 100, and the query ran into the statement timeout.
-  if (hasAnySourcesConfigured) {
+  if (hasAnySourcesConfigured && !looseOnly) {
     query = query.in('main.articles.source_name', mainSourceNames);
+  }
+  if (looseOnly) {
+    query = query.not('loose_since', 'is', null);
   }
   // Buitenlandse blik (Story 9.8): the same way, a second join on the outlets the reader picked
   if (foreignOutlets.length) {
@@ -368,6 +377,8 @@ export async function listEvents(
       event_type: event.event_type || null,
       featured_image_url,
       claims,
+      // Story 14.54: items of one story on the same day share one card
+      story_id: typeof event.story_id === 'number' ? event.story_id : null,
     };
   });
 
@@ -842,6 +853,42 @@ async function getTalkshowPieces(ids: number[]): Promise<Map<number, string>> {
   );
 }
 
+/** News items of one story shown on an item's page (Story 14.54) */
+const STORY_ITEMS_LIMIT = 40;
+
+/**
+ * The news items of a story (events.story_id, Story 14.54): the ones with articles (an item emptied
+ * by a merge has none), oldest first, each with its newest analysis for the title. An error leaves
+ * the story out; the page works without it.
+ */
+async function getStoryItems(storyId: unknown): Promise<RawStoryItem[]> {
+  if (typeof storyId !== 'number') return [];
+  try {
+    const { data, error } = await getSupabase()
+      .from('events')
+      .select('id, slug, first_seen_at, article_count, llm_insights ( summary, generated_at )')
+      .eq('story_id', storyId)
+      .gt('article_count', 0)
+      .order('first_seen_at', { ascending: true })
+      .order('generated_at', { referencedTable: 'llm_insights', ascending: false })
+      .limit(1, { referencedTable: 'llm_insights' })
+      .limit(STORY_ITEMS_LIMIT);
+    if (error || !data) return [];
+    return (data as any[]).map((item) => {
+      const insight = Array.isArray(item.llm_insights) ? item.llm_insights[0] : item.llm_insights;
+      return {
+        id: item.id,
+        slug: item.slug ?? null,
+        first_seen_at: item.first_seen_at ?? null,
+        article_count: item.article_count ?? null,
+        summary: typeof insight?.summary === 'string' ? insight.summary : null,
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Everything the Onderzoeksmodus needs for one event:
  * 1 round trip for event + articles + latest insight, then entities, relations and bias in parallel.
@@ -855,6 +902,7 @@ export async function getExploration(identifier: string | number): Promise<RawEx
     .from('events')
     .select(`
       id, slug, event_type, article_count, first_seen_at, last_updated_at, archived_at,
+      story_id, merged_into_event_id,
       event_articles (
         found:scoring_breakdown->found_voice,
         copy:scoring_breakdown->copy,
@@ -904,7 +952,7 @@ export async function getExploration(identifier: string | number): Promise<RawEx
     }));
   const insightRow = Array.isArray(row.llm_insights) ? row.llm_insights[0] : row.llm_insights;
 
-  const [entities, relations, documents, bias, pieces, coverage] = await Promise.all([
+  const [entities, relations, documents, bias, pieces, coverage, story] = await Promise.all([
     getEventEntities(row.id),
     getSupabase()
       .from('event_relations')
@@ -924,6 +972,8 @@ export async function getExploration(identifier: string | number): Promise<RawEx
     getTalkshowPieces(articles.filter((article) => article.talkshow).map((article) => article.id)),
     // Story 14.49: who speaks where, numbers per outlet and the form per article, read without AI
     getSupabase().from('event_coverage').select('voices, details, articles').eq('event_id', row.id).maybeSingle(),
+    // Story 14.54: the other news items of its story
+    getStoryItems(row.story_id),
   ]);
   for (const article of articles) {
     if (pieces.has(article.id)) article.summary = pieces.get(article.id);
@@ -938,7 +988,10 @@ export async function getExploration(identifier: string | number): Promise<RawEx
       first_seen_at: row.first_seen_at ?? null,
       last_updated_at: row.last_updated_at ?? null,
       archived_at: row.archived_at ?? null,
+      story_id: row.story_id ?? null,
+      merged_into_event_id: row.merged_into_event_id ?? null,
     },
+    story,
     articles,
     insight: insightRow ? mapInsightRow(insightRow) : null,
     entities: entities.error ? [] : ((entities.data ?? []) as unknown as EventEntity[]),
@@ -1340,3 +1393,202 @@ export async function getEntityCooccurrence(
 }
 
 export type { EventFeedMeta, EventListItem } from "@/lib/types";
+
+// Instellingen (INFRA-4): every setting of the backend from one register, and one list of all sources
+
+export type AdminSettingKind = "switch" | "number" | "choice" | "value";
+export type AdminSettingCost = "gratis" | "tokens" | "geld";
+export type AdminSettingValue = boolean | number | string;
+
+export interface AdminSetting {
+  key: string;
+  label: string;
+  description: string;
+  kind: AdminSettingKind;
+  cost: AdminSettingCost;
+  value: AdminSettingValue;
+  default: AdminSettingValue;
+  editable: boolean;
+  advanced: boolean;
+  note?: string | null;
+  minimum?: number | null;
+  maximum?: number | null;
+  integer?: boolean;
+  choices?: string[];
+}
+
+export interface AdminSettingsGroup {
+  key: string;
+  title: string;
+  subtitle?: string | null;
+  settings: AdminSetting[];
+}
+
+export interface AdminSettingsResponse {
+  groups: AdminSettingsGroup[];
+}
+
+export type SourceListKind = "outlet" | "persbericht" | "talkshow" | "platform";
+
+export interface SourceListItem {
+  key: string;
+  kind: SourceListKind;
+  kind_label: string;
+  name: string;
+  enabled: boolean;
+  is_main_source: boolean | null;
+  counts_loose: boolean;
+  spectrum: string | number | null;
+  feed_url: string | null;
+}
+
+export interface SourceListResponse {
+  sources: SourceListItem[];
+  total: number;
+}
+
+export interface SourceListUpdate {
+  enabled?: boolean;
+  is_main_source?: boolean;
+  counts_loose?: boolean;
+}
+
+/** The backend's own message of a refused change (422 `detail`), when it gives one. */
+async function adminErrorDetail(response: Response): Promise<string | null> {
+  try {
+    const body: unknown = await response.json();
+    const detail = body && typeof body === "object" ? (body as { detail?: unknown }).detail : null;
+    return typeof detail === "string" && detail.trim() ? detail : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function getAdminSettings(): Promise<AdminSettingsResponse> {
+  const response = await fetch(buildUrl('/admin/settings'), {
+    method: 'GET',
+    headers: { 'Accept': 'application/json' },
+  });
+
+  if (!response.ok) {
+    throw new ApiClientError('Failed to load the settings', response.status);
+  }
+
+  return response.json();
+}
+
+/** Throws an ApiClientError whose `payload.message` is the backend's Dutch message when the value does not fit. */
+export async function updateAdminSetting(key: string, value: AdminSettingValue): Promise<{ key: string; value: AdminSettingValue }> {
+  const response = await fetch(buildUrl(`/admin/settings/${encodeURIComponent(key)}`), {
+    method: 'PATCH',
+    headers: {
+      'Accept': 'application/json',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ value }),
+  });
+
+  if (!response.ok) {
+    const detail = await adminErrorDetail(response);
+    throw new ApiClientError('Failed to update the setting', response.status, detail ? { code: 'setting_refused', message: detail } : undefined);
+  }
+
+  return response.json();
+}
+
+export async function getSourceList(): Promise<SourceListResponse> {
+  const response = await fetch(buildUrl('/admin/source-list'), {
+    method: 'GET',
+    headers: { 'Accept': 'application/json' },
+  });
+
+  if (!response.ok) {
+    throw new ApiClientError('Failed to load the source list', response.status);
+  }
+
+  return response.json();
+}
+
+export async function updateSourceListItem(key: string, update: SourceListUpdate): Promise<SourceListItem> {
+  const response = await fetch(buildUrl(`/admin/source-list/${encodeURIComponent(key)}`), {
+    method: 'PATCH',
+    headers: {
+      'Accept': 'application/json',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(update),
+  });
+
+  if (!response.ok) {
+    const detail = await adminErrorDetail(response);
+    throw new ApiClientError('Failed to update the source', response.status, detail ? { code: 'source_refused', message: detail } : undefined);
+  }
+
+  return response.json();
+}
+
+/**
+ * Dichtbij dit nieuws: the related events of these news items (this one and its story) and which of
+ * them can be opened (published, not merged into another item). Read in the browser after the page.
+ */
+export async function getNearbyRelations(eventIds: number[]): Promise<{ relations: SourcedRelation[]; existing: Set<number> }> {
+  const empty = { relations: [] as SourcedRelation[], existing: new Set<number>() };
+  if (!eventIds.length) return empty;
+  try {
+    const { data, error } = await getSupabase()
+      .from('event_relations')
+      .select('event_id, related_event_id, score, reasons, related_slug, related_title, related_event_type, related_article_count, related_first_seen_at, related_last_updated_at')
+      .in('event_id', eventIds.slice(0, 30))
+      .order('score', { ascending: false })
+      .limit(400);
+    if (error || !data) return empty;
+    const relations = data as unknown as SourcedRelation[];
+    const ids = Array.from(new Set(relations.map((relation) => relation.related_event_id)));
+    if (!ids.length) return empty;
+    const found = await getSupabase()
+      .from('events')
+      .select('id, merged_into_event_id, article_count')
+      .in('id', ids.slice(0, 300));
+    if (found.error || !found.data) return empty;
+    const existing = new Set<number>(
+      (found.data as any[]).filter((row) => !row.merged_into_event_id && (row.article_count ?? 0) > 0).map((row) => row.id as number),
+    );
+    return { relations, existing };
+  } catch {
+    return empty;
+  }
+}
+
+/**
+ * One picture per news item, like the front page (the first article with an image), the earliest
+ * Dutch article first: for "Dit verhaal" and "Dichtbij dit nieuws". Read in the browser.
+ */
+export async function getEventImages(eventIds: number[]): Promise<Map<number, string>> {
+  const images = new Map<number, string>();
+  const ids = Array.from(new Set(eventIds)).slice(0, 60);
+  if (!ids.length) return images;
+  try {
+    const { data, error } = await getSupabase()
+      .from('event_articles')
+      .select('event_id, articles!inner ( image_url, is_international, published_at )')
+      .in('event_id', ids)
+      .not('articles.image_url', 'is', null)
+      .limit(1000);
+    if (error || !data) return images;
+    const best = new Map<number, { url: string; rank: number }>();
+    for (const row of data as any[]) {
+      const article = Array.isArray(row.articles) ? row.articles[0] : row.articles;
+      const url = typeof article?.image_url === 'string' ? article.image_url.trim() : '';
+      if (!/^https?:\/\//.test(url)) continue;
+      const t = article.published_at ? Date.parse(article.published_at) : Number.NaN;
+      // Dutch before foreign, then the earliest
+      const rank = (article.is_international ? 1e15 : 0) + (Number.isNaN(t) ? 1e14 : t);
+      const current = best.get(row.event_id);
+      if (!current || rank < current.rank) best.set(row.event_id, { url, rank });
+    }
+    best.forEach((value, id) => images.set(id, value.url));
+    return images;
+  } catch {
+    return images;
+  }
+}

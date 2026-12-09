@@ -10,6 +10,7 @@ text is not stored (database size) and never shown (copyright). When the text ca
 from __future__ import annotations
 
 import asyncio
+import re
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -53,6 +54,73 @@ FETCH_TIMEOUT_SECONDS = 20
 MAX_FAILURES = 2
 
 
+# A gist from the headline alone sometimes ended with a sentence about the missing text ("Meer dan
+# de kop is niet beschikbaar, omdat de tekst niet kon worden opgehaald": 59 of 750 such gists on
+# 2026-12-09, the prompt said so itself). The reader's balloon is what the outlet reports, never
+# how we read it. "Kop" is also a head and a lead, hence the second word a remark needs
+_HEADLINE_ONLY = re.compile(
+    r"\bmeer dan de kop\b|\b(?:alleen|slechts|enkel) (?:de |als |een )?kop\b|\balles wat de kop\b",
+    re.IGNORECASE,
+)
+_UNAVAILABLE = re.compile(
+    r"\b(?:beschikbaar|opgehaald|bekend|weergegeven|vermeldt|op te maken|op te halen|te melden)\b"
+    r"|\bmeldt de bron\b",
+    re.IGNORECASE,
+)
+_TEXT_MISSING = re.compile(
+    r"\b(?:de|meer|verdere) tekst(?: van het artikel)? "
+    r"(?:niet (?:kon|was|is|kan)|(?:kon|was|is|kan) niet)\b[^.!?]*?"
+    r"\b(?:opgehaald|beschikbaar|op te halen|toegankelijk)\b"
+    r"|\bbevat (?:verder )?geen tekst\b",
+    re.IGNORECASE,
+)
+_HEADLINE_LEAD_IN = re.compile(r"^kop(?: van het artikel)?$", re.IGNORECASE)
+_SENTENCE_END = re.compile(r"(?<=[.!?][\"'”’»])\s+|(?<=[.!?])\s+")
+_QUOTE_PAIRS = {'"': '"', "'": "'", "“": "”", "‘": "’", "«": "»"}
+
+
+def _is_text_remark(sentence: str) -> bool:
+    """Whether a sentence says that only the headline could be read."""
+
+    if _TEXT_MISSING.search(sentence):
+        return True
+    return bool(_HEADLINE_ONLY.search(sentence) and _UNAVAILABLE.search(sentence))
+
+
+def _unquoted(sentence: str) -> str:
+    """A sentence that is one quoted headline, without the quotation marks around it."""
+
+    closing = _QUOTE_PAIRS.get(sentence[:1])
+    body = sentence.rstrip(".")
+    if not closing or len(body) < 3 or not body.endswith(closing):
+        return sentence
+    inner = body[1:-1]
+    if sentence[0] in inner or closing in inner:
+        return sentence
+    inner = inner.strip()
+    return inner if inner[-1:] in ".!?" else f"{inner}."
+
+
+def without_text_remark(gist: str) -> str:
+    """The gist of a headline without what it says about the text that could not be read.
+
+    Later sentences that only say so are dropped; the first sentence is the news and loses only
+    such a start before a colon ("Alleen de kop is beschikbaar: …", "Kop van het artikel: …"). A
+    gist with nothing else in it comes back as it was.
+    """
+
+    sentences = [part for part in _SENTENCE_END.split(gist.strip()) if part]
+    if not sentences:
+        return gist
+    first = sentences[0]
+    lead_in, colon, rest = first.partition(":")
+    if colon and rest.strip() and (_is_text_remark(lead_in) or _HEADLINE_LEAD_IN.match(lead_in)):
+        first = _unquoted(rest.strip())
+        first = first[:1].upper() + first[1:]
+    kept = [first] + [sentence for sentence in sentences[1:] if not _is_text_remark(sentence)]
+    return " ".join(kept).strip() or gist
+
+
 def is_provider_problem(exc: Exception) -> bool:
     """Rate limits, quota, timeouts, outages and credentials: not the article's fault."""
 
@@ -78,11 +146,7 @@ def fetch_article_text(url: str) -> str | None:
 def build_digest_prompt(template: str, *, source_name: str, title: str, text: str | None) -> str:
     """Fill the template. The article text goes in last: it is never searched for placeholders."""
 
-    text_block = (
-        f"TEKST (mogelijk ingekort):\n{text}"
-        if text
-        else "Er is alleen een kop; de tekst kon niet worden opgehaald."
-    )
+    text_block = f"TEKST (mogelijk ingekort):\n{text}" if text else "Er is alleen een kop."
     return (
         template.replace("{source_name}", source_name)
         .replace("{title}", title)
@@ -189,7 +253,7 @@ class ArticleDigestService:
             raise
 
         digest = {
-            "nl": result.payload.kern,
+            "nl": result.payload.kern if text else without_text_remark(result.payload.kern),
             "basis": "text" if text else "title",
             "provider": result.provider,
             "model": result.model,

@@ -5,17 +5,19 @@ from __future__ import annotations
 from array import array
 import asyncio
 import re
-from dataclasses import dataclass
+from collections import Counter
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Dict, Iterable, List, Mapping, Optional, Sequence, TYPE_CHECKING
+from zoneinfo import ZoneInfo
 
-from sqlalchemy import exists, func, select, text
+from sqlalchemy import and_, exists, func, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from backend.app.core.config import get_settings
 from backend.app.core.logging import get_logger
-from backend.app.db.models import Article, Event, EventArticle
+from backend.app.db.models import Article, Event, EventArticle, EventDocument, EventSecondLook
 from backend.app.db.session import get_sessionmaker
 from backend.app.db.supabase import get_frontend_sessionmaker
 from backend.app.events.scoring import (
@@ -25,10 +27,15 @@ from backend.app.events.scoring import (
     ScoreParameters,
     compute_hybrid_score,
 )
-from backend.app.events.maintenance import refresh_centroid
+from backend.app.events.maintenance import first_moment, refresh_centroid, refresh_seed_text
 from backend.app.repositories import EventRepository, InsightRepository
+from backend.app.services.event_stories import link_follows, mark_merged
 from backend.app.services.insight_service import INSIGHT_REFRESH_TTL, InsightService
-from backend.app.services.talkshow_flags import is_talkshow_article, reanalyse_on
+from backend.app.services.talkshow_flags import (
+    TALKSHOW_MEDIA_TYPE,
+    is_talkshow_article,
+    reanalyse_on,
+)
 from backend.app.llm.client import BaseLLMClient, LLMResponse
 from backend.app.llm.providers import NEWS_PIPELINE_PRIORITY, StepLLMClient
 
@@ -66,6 +73,19 @@ LLM_ASK_MIN_TITLE_WORDS = 2
 LLM_ASK_TITLE_WORDS_ALONE = 3
 # An item that holds such an article of the last two days is a candidate, also when it is not among
 # the nearest items by embedding (a week with fifteen items on Oranje-Duitsland fills those)
+# A supplementary source (the magazines, backend/app/feeds/magazines.py, 2026-12-07) joins news
+# that is there and never starts a news item: on its own it would be an item without a main
+# source, which the front page never shows but which still costs an analysis. Without news to
+# join, the catch-up asks again after this many hours (a scoop the newspapers take over later),
+# while the article is current news; not every 15 minutes, which would ask the LLM each time
+SUPPLEMENTARY_RETRY_HOURS = 6
+
+
+def is_supplementary(article: Article) -> bool:
+    """True for an article of a source that only joins news (its reader sets ``supplementary``)."""
+    return bool((article.source_metadata or {}).get("supplementary"))
+
+
 TITLE_CANDIDATE_WINDOW = timedelta(hours=48)
 TITLE_CANDIDATE_LIMIT = 5
 TITLE_STOPWORDS = frozenset(
@@ -87,6 +107,8 @@ class LLMEventDecision:
 
     event_id: int | None = None
     new_event: bool = False
+    # On a new event: the candidate whose story it continues with a new occurrence (FOLLOWS)
+    follows_event_id: int | None = None
 
     @property
     def decided(self) -> bool:
@@ -118,12 +140,26 @@ class _Decision:
     score: float = 0.0
     location_boost: float = 0.0
     date_boost: float = 0.0
+    # The LLM's verdict decided (a join, or a new event)
     by_llm: bool = False
     defer: bool = False
     threshold: float = 0.0
+    # A new event that continues the story of this item (the LLM's FOLLOWS, Story 14.54)
+    follows_event_id: int | None = None
+    # The candidates the LLM was shown, per item its id and number of articles; empty when the
+    # LLM was not asked. A new item keeps it on its seed link, so the second look only asks again
+    # when there is something new to show (Story 14.54)
+    asked: list[dict] = field(default_factory=list)
 
     @classmethod
-    def join(cls, candidate: _Scored, *, threshold: float, by_llm: bool) -> "_Decision":
+    def join(
+        cls,
+        candidate: _Scored,
+        *,
+        threshold: float,
+        by_llm: bool,
+        asked: list[dict] | None = None,
+    ) -> "_Decision":
         return cls(
             event=candidate.event,
             breakdown=candidate.breakdown,
@@ -132,7 +168,52 @@ class _Decision:
             date_boost=candidate.date_boost,
             by_llm=by_llm,
             threshold=threshold,
+            asked=list(asked or []),
         )
+
+    def asked_note(self, llm_enabled: bool) -> list[dict] | None:
+        """What a new item notes of its candidates: those the LLM was shown when its verdict
+        started the item, none ([]) when nothing was worth showing, and no note (None) when the
+        LLM was asked and gave no verdict (it judged nothing) or there is no LLM."""
+
+        if self.by_llm:
+            return list(self.asked)
+        if not self.asked and llm_enabled:
+            return []
+        return None
+
+
+@dataclass(frozen=True)
+class _Candidates:
+    """An article's candidate items before the LLM's verdict (``EventService._candidates``)."""
+
+    scored: list[_Scored]
+    # Those the LLM should judge (see LLM_ASK_*), and the ones it is shown (EVENT_LLM_TOP_N)
+    worth_asking: list[_Scored]
+    shortlist: list[_Scored]
+    event_articles_map: dict[int, list[Article]]
+
+    def shown(self) -> list[dict]:
+        return [
+            {"event_id": c.event.id, "articles": len(self.event_articles_map.get(c.event.id, []))}
+            for c in self.shortlist
+        ]
+
+    def nothing_new_since(self, note: Sequence[Mapping]) -> bool:
+        """Whether every candidate worth asking now was shown then (``note``, see
+        ``_Decision.asked``) and has no more articles than then: the LLM would see what it saw."""
+
+        seen: dict[int, int] = {}
+        for entry in note:
+            if isinstance(entry, Mapping) and entry.get("event_id") is not None:
+                seen[int(entry["event_id"])] = int(entry.get("articles") or 0)
+        for candidate in self.worth_asking:
+            event_id = candidate.event.id
+            if event_id not in seen:
+                return False
+            if len(self.event_articles_map.get(event_id, [])) > seen[event_id]:
+                return False
+        return True
 
 
 @dataclass(frozen=True)
@@ -145,6 +226,116 @@ class EventAssignmentResult:
     score: float
     threshold: float
     breakdown: Dict[str, float]
+
+
+# --- The second look (Story 14.54) ---------------------------------------------------------------
+
+
+def _newspaper(international: bool | None, metadata: Mapping | None) -> bool:
+    metadata = metadata if isinstance(metadata, Mapping) else {}
+    talkshow = metadata.get("media_type") == TALKSHOW_MEDIA_TYPE or bool(metadata.get("talkshow"))
+    return not international and not talkshow and not metadata.get("supplementary")
+
+
+def is_newspaper_article(article: Article) -> bool:
+    """A Dutch article of a newspaper, broadcaster or site: no foreign article, no talk show
+    piece, no supplementary source. The second look counts and judges these; the others move
+    along with them."""
+
+    return _newspaper(article.is_international, article.source_metadata)
+
+
+def second_look_moment(value: str | None) -> datetime | None:
+    """A moment given to the second look (admin route, CLI): a date (its midnight) or an ISO
+    time; without a zone, Amsterdam's (the news's days). Raises ValueError."""
+
+    if value is None or not value.strip():
+        return None
+    moment = datetime.fromisoformat(value.strip())
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=PROMPT_TIMEZONE)
+    return moment.astimezone(timezone.utc)
+
+
+@dataclass(frozen=True)
+class _LookItem:
+    """An item the second look may judge."""
+
+    event_id: int
+    title: str | None
+    first_seen_at: datetime
+
+
+@dataclass
+class _LookPlan:
+    """What the second look decided about one item (``EventService._second_look_plan``)."""
+
+    outcome: str | None = None  # None: not judged now (gone meanwhile, or the round stops)
+    stop: str | None = None  # why the round stops (llm_unavailable, max_asks)
+    reason: str | None = None  # why kept_unchanged or skipped
+    calls: int = 0  # LLM calls
+    # Per newspaper article (earliest first) the item its verdict puts it in, None: it stays
+    verdicts: list[tuple[int, int | None]] = field(default_factory=list)
+    rest: list[int] = field(default_factory=list)  # the other articles of the item
+    follows: int | None = None  # the item a kept item now follows in its story
+    lines: dict[int, dict] = field(default_factory=dict)  # per article what the report shows
+    targets: dict[int, dict] = field(default_factory=dict)  # per target item what it shows
+    report: dict = field(default_factory=dict)
+
+    @property
+    def main_target(self) -> int | None:
+        """When every newspaper article leaves: the item that got the most (on a tie the
+        earliest article's), which gets the rest too. None when one stays."""
+
+        chosen = [target_id for _, target_id in self.verdicts]
+        if not chosen or any(target_id is None for target_id in chosen):
+            return None
+        counts = Counter(chosen)
+        return max(counts, key=lambda target_id: (counts[target_id], -chosen.index(target_id)))
+
+    def move(self, from_event: int, article_id: int, target_id: int) -> dict:
+        line = self.lines.get(article_id, {})
+        return {
+            "article_id": article_id,
+            "source": line.get("source"),
+            "title": line.get("title"),
+            "from_event": from_event,
+            "to_event": target_id,
+            "to_title": self.targets.get(target_id, {}).get("title"),
+        }
+
+    def moves(self, from_event: int) -> list[dict]:
+        """The moves of the plan (what a dry run lists)."""
+
+        planned = [
+            self.move(from_event, article_id, target_id)
+            for article_id, target_id in self.verdicts
+            if target_id is not None
+        ]
+        main = self.main_target
+        if main is not None:
+            planned += [self.move(from_event, article_id, main) for article_id in self.rest]
+        return planned
+
+
+def _article_line(article: Article) -> dict:
+    return {
+        "article_id": article.id,
+        "source": article.source_name,
+        "title": article.title,
+        "published_at": _article_moment(article).isoformat(),
+        "to": "stays",
+    }
+
+
+def _look_target(decision: _Decision) -> Event | None:
+    """The item a verdict of the second look puts an article in: an active one, never archived
+    (the candidates of Een Blik op de NOS may be)."""
+
+    event = decision.event
+    if event is None or decision.breakdown is None or event.archived_at is not None:
+        return None
+    return event
 
 
 def _deserialize_embedding(payload: bytes | memoryview | None) -> List[float]:
@@ -288,13 +479,32 @@ def _are_different_sports(article: Article, event_articles: List[Article]) -> bo
 # - the reason first with the rules in the prompt below (an event is one piece of news; a later
 #   development or someone else's statement on another day is other news): 49 of 50, and 3 of 31.
 # Measure again before changing the prompt or the model
+# 2026-12-08 (Story 14.54): rules v3 (ASSIGNMENT_RULES below) with a third line, FOLLOWS. The rule
+# "a later development is other news" split one meeting of an hour (Trump, Xi and Poetin on 19
+# November) into its start, its end, its images and an analysis of it; the owner's unit is one
+# occurrence with everything the outlets publish about it in the day or two around it, and a new
+# occurrence in the same story is a new item that follows the one before. Measured with
+# scripts/measure_event_assignment.py; the prompt of Een Blik op de NOS keeps the two lines
 VERDICT_FORMAT = (
     "Answer in exactly two lines:\n"
     "REASON: one short sentence: what the new article reports, and whether a candidate event "
     "reports that same news.\n"
     'VERDICT: "EVENT_1" or "EVENT_2" or "EVENT_3" or "NEW_EVENT"'
 )
+VERDICT_FORMAT_FOLLOWS = (
+    "Answer in exactly three lines:\n"
+    "REASON: one short sentence: what the new article is about, and whether a candidate event is "
+    "about that same occurrence.\n"
+    'VERDICT: "EVENT_1" or "EVENT_2" or "EVENT_3" or "EVENT_4" or "NEW_EVENT"\n'
+    'FOLLOWS: only when the verdict is NEW_EVENT: the candidate ("EVENT_1" ...) whose story this '
+    "article continues with a new occurrence (the next attack, the reply, the sequel in the same "
+    'case, about the same people and matter), else "NONE". A shared theme, country, war or kind '
+    "of occurrence is not the same story."
+)
 _VERDICT = r"NEW[_ ]EVENT|EVENT[_ ](\d+)"
+# The FOLLOWS label: at the start of a line or followed by a colon. Not the word in the reason
+# ("this article follows event 1 ..."), which says nothing about the label
+_FOLLOWS_LABEL = r"(?:^[^\w\n]*FOLLOWS\b|FOLLOWS[\s*]*:)"
 
 
 def _parse_verdict(answer: str) -> int | None:
@@ -302,16 +512,51 @@ def _parse_verdict(answer: str) -> int | None:
 
     The verdict after "VERDICT:" counts (the reason before it names the candidates). An answer
     without that word is a bare verdict, perhaps with an explanation after it that names the other
-    candidates ("NEW_EVENT ... EVENT 1 is about ..."): there the first one counts.
+    candidates ("NEW_EVENT ... EVENT 1 is about ..."): there the first one counts, before a
+    FOLLOWS line (which names a candidate too).
     """
 
     labelled = re.findall(r"VERDICT\W{0,6}(" + _VERDICT + ")", answer)
-    found = re.search(_VERDICT, labelled[-1][0]) if labelled else re.search(_VERDICT, answer)
+    if labelled:
+        found = re.search(_VERDICT, labelled[-1][0])
+    else:
+        head = re.split(_FOLLOWS_LABEL, answer, maxsplit=1, flags=re.MULTILINE)[0]
+        found = re.search(_VERDICT, head)
     if found is None:
         return None
     if found.group(1) is None:
         return 0
     return int(found.group(1)) or None  # "EVENT_0" is no candidate
+
+
+def _parse_follows(answer: str) -> int | None:
+    """The candidate a new event follows in an (upper-cased) answer: the number after the last
+    FOLLOWS label; None for NONE, for an answer without that line and for "EVENT_0"."""
+
+    found = re.findall(
+        _FOLLOWS_LABEL + r"[^\w\n]{0,6}(NONE|EVENT[_ ](\d+))", answer, flags=re.MULTILINE
+    )
+    if not found or not found[-1][1]:
+        return None
+    return int(found[-1][1]) or None
+
+
+def parse_assignment(answer: str, n_candidates: int) -> tuple[int | None, int | None]:
+    """Verdict and FOLLOWS of an answer about ``n_candidates`` candidates.
+
+    The verdict is 0 for a new event, k for candidate k, None when the answer is unclear or names
+    a candidate that was not shown. FOLLOWS is k only on a new event and only for a candidate that
+    was shown: on a join it means nothing.
+    """
+
+    upper = answer.upper()
+    verdict = _parse_verdict(upper)
+    if verdict is not None and verdict > n_candidates:
+        verdict = None
+    follows = _parse_follows(upper) if verdict == 0 else None
+    if follows is not None and not 1 <= follows <= n_candidates:
+        follows = None
+    return verdict, follows
 
 
 def _title_words(title: str | None) -> set[str]:
@@ -339,6 +584,226 @@ def _sample_articles(
         return (-shared, -(moment.timestamp() if moment else 0.0))
 
     return sorted(event_articles, key=order)[:limit]
+
+
+@dataclass(frozen=True)
+class AssignmentRules:
+    """One version of the text of the event assignment prompt, so that the measure script
+    (scripts/measure_event_assignment.py) can compare versions on the same cases."""
+
+    name: str
+    intro: str
+    rules: str  # From "DECISION RULES:" to the last remark, before the answer format
+    answer_format: str
+    # The article's time, the span of each candidate's articles and the time and outlet of each
+    # sample article (v3); without: the article's date and the candidate's last update (v1)
+    show_times: bool
+
+
+# The rules of 2026-11-18 to 2026-12-08 (see VERDICT_FORMAT)
+RULES_V1 = AssignmentRules(
+    name="v1",
+    intro=(
+        "You cluster Dutch news articles into events. An event is ONE piece of news that several "
+        "outlets report. Decide: does this article report the news of an existing event, or is it "
+        "NEW_EVENT?"
+    ),
+    rules="""DECISION RULES:
+
+SAME EVENT = the same news:
+• Another outlet on the same occurrence: the same statement, decision, verdict, match, accident, study or announcement (often the same press agency text under another headline)
+• The same occurrence from another angle or with more details (a plan and the criticism it gets that day; a higher toll; a live blog)
+
+NEW_EVENT = other news, also inside the same larger story:
+• A new occurrence in that story: a later development, a side story, or a new statement of someone else on another day (the crash ≠ the minister's visit a day later; the election result ≠ a column about it)
+• Different people/victims (even if same crime type)
+• Different cities (even if same topic)
+• Different sport (voetbal ≠ schaatsen ≠ wielrennen ≠ F1 ≠ tennis)
+• Different competition or match (WK voetbal ≠ World Cup schaatsen)
+• Same topic but separate incidents
+
+EXAMPLES:
+• "Rechter legt X taakstraf op" vs "Taakstraf voor X na mishandeling" → SAME EVENT (the same verdict)
+• "WK voetbal loting" vs "World Cup schaatsen Heerenveen" → NEW_EVENT (different sports!)
+• "Ajax wint van PSV" vs "Feyenoord verliest" → NEW_EVENT (different matches)
+• "Steekpartij Amsterdam" vs "Steekpartij Rotterdam" → NEW_EVENT (different cities)
+
+WARNING: "World Cup" / "WK" appears in MANY different sports. Always check WHICH sport by reading the article content snippets!
+
+IMPORTANT: Read the sample article content snippets carefully - they reveal the actual topic (e.g., "schaatsen", "voetbal", "wielrennen").""",
+    answer_format=VERDICT_FORMAT,
+    show_times=False,
+)
+
+# Story 14.54 (2026-12-08/09): an event is one occurrence with everything published about it in the
+# day or two around it; a new occurrence in the same story is a new event that FOLLOWS it. Measured
+# on 220 hand-labelled cases with four candidates in view (scripts/measure_event_assignment.py; the
+# numbers per version are in the story file): v1 joined 77.5 % of the articles whose news had an
+# item, these rules 93.1 % and 96.1 % (two passes); kept apart what is other news: 96.6 % against
+# 95.8 % and 94.1 %. Two more versions were measured and not kept, no better within the difference
+# between two passes: v2 (without the run-up to an occurrence and the dates to compare; it split a
+# match from its preview) and v4 (the next day of a conference or tournament is a new item).
+# Measure again before changing the rules, the number of candidates or the model
+RULES_V3 = AssignmentRules(
+    name="v3",
+    intro=(
+        "You cluster Dutch news articles into events. An event is ONE occurrence, with everything "
+        "the outlets publish about it in the day or two around it. Decide: is this article about "
+        "the occurrence of an existing event, or is it NEW_EVENT?"
+    ),
+    rules="""DECISION RULES:
+
+SAME EVENT = the article is about the same occurrence as the event:
+• Another outlet on it: the same attack, meeting, verdict, statement, decision, match, accident, study or announcement (often the same press agency text under another headline)
+• Another moment or side of that occurrence: the run-up to it (the preview of a match, the reviews before a release, the day before a verdict or a summit), how it started, went on, ended or turned out; a higher toll; the images of it; a live blog
+• An explainer, analysis, column, profile or background piece about that occurrence, and what people say about it in the day or two after (the criticism a plan gets, the reactions to a verdict or an attack)
+
+NEW_EVENT = the article's news is another occurrence, also when it belongs to the same larger story:
+• Something new that happened or came out: a new attack, a new decision or step, a new revelation or claim that changes the story (the attack on a bridge ≠ the next attack two days later ≠ the company that says its missiles were used)
+• The same kind of occurrence with other people or in another place (different cities, victims, clubs, matches, sports, competitions)
+• A look back, a sequel or a late reaction more than two days after the event's newest article (compare the dates)
+
+EXAMPLES:
+• "Rechter legt X taakstraf op" vs "Taakstraf voor X na mishandeling" → SAME EVENT (the same verdict)
+• "Top van A en B begonnen" vs "Top voorbij: dit spraken A en B af" vs "De lichaamstaal op de top" → SAME EVENT (one meeting: its start, its end, an analysis of it)
+• "Brug deels ingestort na aanval" vs "Beelden van de verwoeste brug" vs "Uitleg: waarom deze brug telt" → SAME EVENT
+• "Brug aangevallen" (Monday) vs "Brug opnieuw aangevallen" (Wednesday) → NEW_EVENT (a new attack)
+• "Ajax wint van PSV" vs "Feyenoord verliest" → NEW_EVENT (different matches)
+• "Steekpartij Amsterdam" vs "Steekpartij Rotterdam" → NEW_EVENT (different cities)
+• "WK voetbal loting" vs "World Cup schaatsen Heerenveen" → NEW_EVENT (different sports!)
+
+WARNING: "World Cup" / "WK" appears in MANY different sports. Always check WHICH sport by reading the article content snippets!
+
+IMPORTANT: Read the sample article content snippets carefully - they reveal the actual topic (e.g., "schaatsen", "voetbal", "wielrennen").""",
+    answer_format=VERDICT_FORMAT_FOLLOWS,
+    show_times=True,
+)
+
+ASSIGNMENT_RULES = RULES_V3
+RULES_BY_NAME = {"v1": RULES_V1, "v3": RULES_V3}
+
+# The time the LLM sees is the reader's: Dutch news happens on Dutch days
+PROMPT_TIMEZONE = ZoneInfo("Europe/Amsterdam")
+
+
+def _as_utc(moment: datetime) -> datetime:
+    """A stored time with its zone; a naive one is UTC (as the feeds' times are stored)."""
+
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+def _article_moment(article: Article) -> datetime:
+    """When an article came out (published, else fetched), with its zone."""
+
+    moment = article.published_at or article.fetched_at
+    return _as_utc(moment) if moment is not None else datetime.min.replace(tzinfo=timezone.utc)
+
+
+def _prompt_time(moment: datetime | None) -> str:
+    """``YYYY-MM-DD HH:MM`` in Amsterdam, or "unknown"."""
+
+    if moment is None:
+        return "unknown"
+    return _as_utc(moment).astimezone(PROMPT_TIMEZONE).strftime("%Y-%m-%d %H:%M")
+
+
+def _prompt_article_text(article: Article) -> str:
+    return f"{article.title}\n\n{article.content[:1200] if article.content else ''}"
+
+
+def _prompt_candidates(
+    article: Article,
+    candidates: Sequence[tuple[Event, float]],
+    event_articles_map: Mapping[int, Sequence[Article]] | None,
+    *,
+    show_times: bool,
+) -> str:
+    """The block of candidate events: title, summary, type, sample articles and their time."""
+
+    event_articles_map = event_articles_map or {}
+    blocks = []
+    for idx, (event, score) in enumerate(candidates, 1):
+        block = f"EVENT {idx} (score={score:.2f}):\n"
+        block += f"  Title: {event.title}\n"
+        if event.description:
+            block += f"  Summary: {event.description[:200]}\n"
+        block += f"  Type: {event.event_type or 'unknown'}\n"
+
+        # Sample article titles AND content snippets: they tell similar topics apart
+        event_articles = event_articles_map.get(event.id, [])
+        samples = []
+        for sample in _sample_articles(article, event_articles):
+            if not sample.title:
+                continue
+            snippet = ""
+            if sample.content:
+                snippet = sample.content[:150].replace("\n", " ").strip()
+                if len(sample.content) > 150:
+                    snippet += "..."
+            line = f"'{sample.title}'" + (f" ({snippet})" if snippet else "")
+            if show_times:
+                moment = _prompt_time(sample.published_at or sample.fetched_at)
+                line = f"{moment} {sample.source_name or 'unknown'}: {line}"
+            samples.append(line)
+        if samples:
+            block += "  Sample articles:\n"
+            block += "".join(f"    - {sample}\n" for sample in samples)
+
+        if show_times:
+            # When the item's news came out: a meeting of an hour ago, or an attack of two days ago
+            moments = [
+                _as_utc(moment)
+                for moment in (a.published_at or a.fetched_at for a in event_articles)
+                if moment is not None
+            ]
+            if moments:
+                first, last = _prompt_time(min(moments)), _prompt_time(max(moments))
+                block += f"  Articles from {first} to {last}\n"
+        else:
+            updated = (
+                event.last_updated_at.strftime("%Y-%m-%d") if event.last_updated_at else "unknown"
+            )
+            block += f"  Last updated: {updated}\n"
+        blocks.append(block)
+    return "\n".join(blocks)
+
+
+def assignment_prompt(
+    article: Article,
+    candidates: Sequence[tuple[Event, float]],
+    event_articles_map: Mapping[int, Sequence[Article]] | None,
+    *,
+    rules: AssignmentRules = ASSIGNMENT_RULES,
+) -> str:
+    """The prompt that asks whether ``article`` reports the news of one of ``candidates`` (event
+    and score) or is a new event.
+
+    Pure: it reads only the attributes it prints, so the measure script can pass stand-ins for
+    the events of a frozen case. ``event_articles_map`` holds each candidate's articles by id.
+    """
+
+    if rules.show_times:
+        moment = f"Published: {_prompt_time(article.published_at or article.fetched_at)}"
+    else:
+        moment = "Date: " + (
+            article.published_at.strftime("%Y-%m-%d") if article.published_at else "unknown"
+        )
+    locations = ", ".join(article.extracted_locations or ["unknown"])
+    candidates_text = _prompt_candidates(
+        article, candidates, event_articles_map, show_times=rules.show_times
+    )
+    return (
+        f"{rules.intro}\n\n"
+        "NEW ARTICLE:\n"
+        f"Type: {article.event_type or 'unknown'}\n"
+        f"Location: {locations}\n"
+        f"{moment}\n"
+        f"Text: {_prompt_article_text(article)}\n\n"
+        "CANDIDATE EVENTS:\n"
+        f"{candidates_text}\n\n"
+        f"{rules.rules}\n\n"
+        f"{rules.answer_format}"
+    )
 
 
 def _article_to_features(article: Article) -> tuple[ArticleFeatures, List[Dict[str, Optional[str]]]]:
@@ -458,6 +923,10 @@ class EventService:
         if max_age_hours is not None:
             cutoff = datetime.now(timezone.utc) - timedelta(hours=max_age_hours)
             stmt = stmt.where(func.coalesce(Article.published_at, Article.fetched_at) >= cutoff)
+        # A supplementary article that found no news to join waits SUPPLEMENTARY_RETRY_HOURS
+        checked = Article.source_metadata["supplementary_checked_at"].as_string()
+        retry_after = datetime.now(timezone.utc) - timedelta(hours=SUPPLEMENTARY_RETRY_HOURS)
+        stmt = stmt.where(~and_(checked.is_not(None), checked >= retry_after.isoformat()))
         if limit is not None:
             stmt = stmt.limit(limit)
         async with self.session_factory() as session:
@@ -570,6 +1039,18 @@ class EventService:
                 correlation_log.info("event_assignment_deferred", reason="llm_unavailable")
                 return None
 
+            if is_supplementary(article):
+                # Joins news, never starts it; the catch-up asks again (SUPPLEMENTARY_RETRY_HOURS)
+                article.source_metadata = {
+                    **(article.source_metadata or {}),
+                    "supplementary_checked_at": now.isoformat(),
+                }
+                await session.commit()
+                correlation_log.info(
+                    "event_assignment_supplementary_waits", source=article.source_name
+                )
+                return None
+
             result = await self._seed_new_event(
                 session=session,
                 repo=repo,
@@ -579,6 +1060,8 @@ class EventService:
                 timestamp=now,
                 correlation_id=correlation_id,
                 schedule_insights=schedule_insights,
+                asked=decision.asked_note(self.llm_client is not None),
+                follows_event_id=decision.follows_event_id,
             )
             correlation_log.info(
                 "event_assignment_created",
@@ -588,7 +1071,7 @@ class EventService:
             )
             return result
 
-    async def _decide(
+    async def _candidates(
         self,
         *,
         session: AsyncSession,
@@ -596,24 +1079,33 @@ class EventService:
         features: ArticleFeatures,
         now: datetime,
         correlation_log,
-        correlation_id: str | None,
         exclude_event_ids: frozenset[int] = frozenset(),
-        llm_only: bool = False,
-    ) -> _Decision:
-        """Decide which event the article belongs to (none: a new one), without writing anything.
+        as_of: datetime | None = None,
+    ) -> _Candidates:
+        """The candidate items of an article with its scores against them, and those the LLM
+        should judge and is shown; nothing is asked or written (the first step of ``_decide``,
+        apart so that the second look can see what the LLM would be shown).
 
         exclude_event_ids: events that are no candidate (the article's own, when it is decided
         again).
-        llm_only: join an event only on the LLM's verdict, never on the scores alone.
+        as_of: judge as at that moment (a backfill of the second look): items first seen after it
+        are no candidates and their articles after it are left out. ``now`` is that moment then.
         """
 
         repo = EventRepository(session)
         params = self._score_parameters()
 
-        candidates = await self.vector_index.query_candidates(features.embedding)
+        if as_of is None:
+            candidates = await self.vector_index.query_candidates(features.embedding)
+        else:
+            candidates = await self._nearest_as_of(session, features, as_of)
         candidates.extend(
             await self._title_candidates(
-                session, article, known={candidate.event_id for candidate in candidates}, now=now
+                session,
+                article,
+                known={candidate.event_id for candidate in candidates},
+                now=now,
+                as_of=as_of,
             )
         )
 
@@ -723,6 +1215,8 @@ class EventService:
             [candidate.event_id for candidate in candidates if candidate.event_id not in exclude_event_ids],
             include_archived=include_archived,
         )
+        if as_of is not None:
+            existing_events = [e for e in existing_events if _as_utc(e.first_seen_at) <= as_of]
         event_map = {event.id: event for event in existing_events}
 
         event_ids = [e.id for e in existing_events]
@@ -735,6 +1229,8 @@ class EventService:
             event_articles_result = await session.execute(event_articles_stmt)
             event_articles_map: Dict[int, List[Article]] = {}
             for event_id, event_article in event_articles_result.all():
+                if as_of is not None and _article_moment(event_article) > as_of:
+                    continue
                 if event_id not in event_articles_map:
                     event_articles_map[event_id] = []
                 event_articles_map[event_id].append(event_article)
@@ -1000,18 +1496,66 @@ class EventService:
 
         # Sort candidates by boosted score (highest first)
         scored.sort(key=lambda candidate: candidate.score, reverse=True)
-        threshold = self.settings.event_score_threshold
 
         # The LLM judges every candidate that may be the same news, and its verdict decides
         worth_asking = [c for c in scored if self._worth_asking(c)]
-        llm_candidates = self._shortlist(worth_asking)
+        return _Candidates(
+            scored=scored,
+            worth_asking=worth_asking,
+            shortlist=self._shortlist(worth_asking),
+            event_articles_map=event_articles_map,
+        )
+
+    async def _decide(
+        self,
+        *,
+        session: AsyncSession,
+        article: Article,
+        features: ArticleFeatures,
+        now: datetime,
+        correlation_log,
+        correlation_id: str | None,
+        exclude_event_ids: frozenset[int] = frozenset(),
+        llm_only: bool = False,
+        as_of: datetime | None = None,
+        found: _Candidates | None = None,
+    ) -> _Decision:
+        """Decide which event the article belongs to (none: a new one), without writing anything.
+
+        exclude_event_ids: events that are no candidate (the article's own, when it is decided
+        again).
+        llm_only: join an event only on the LLM's verdict, never on the scores alone.
+        as_of: judge as at that moment (see ``_candidates``).
+        found: the candidates when the caller looked them up already (same arguments).
+        """
+
+        if found is None:
+            found = await self._candidates(
+                session=session,
+                article=article,
+                features=features,
+                now=now,
+                correlation_log=correlation_log,
+                exclude_event_ids=exclude_event_ids,
+                as_of=as_of,
+            )
+        scored = found.scored
+        worth_asking = found.worth_asking
+        llm_candidates = found.shortlist
+        event_articles_map = found.event_articles_map
+        threshold = self.settings.event_score_threshold
+
         decision = LLMEventDecision()
+        asked: list[dict] = []
         if self.llm_client is not None and llm_candidates:
+            asked = found.shown()
             correlation_log.debug("using_llm_for_decision", candidates_count=len(llm_candidates))
             if len(worth_asking) > len(llm_candidates):
-                # The LLM sees EVENT_LLM_TOP_N items. On 2026-11-19 the item with the same news
-                # was the third of three (the AD on a stock market debut, RTL's item left out):
-                # count how often an item with the same headline is left out before raising it
+                # The LLM sees EVENT_LLM_TOP_N items (4 since 2026-12-08, Story 14.54: with 2,
+                # candidates stayed out of view in 50 of 221 verdicts). On 2026-11-19 the item with
+                # the same news was the third of three (the AD on a stock market debut, RTL's item
+                # left out): count how often an item with the same headline is left out before
+                # raising it further
                 shown = {c.event.id for c in llm_candidates}
                 correlation_log.info(
                     "llm_candidates_left_out",
@@ -1038,7 +1582,7 @@ class EventService:
                         event_id=chosen.event.id,
                         score=chosen.score,
                     )
-                    return _Decision.join(chosen, threshold=threshold, by_llm=True)
+                    return _Decision.join(chosen, threshold=threshold, by_llm=True, asked=asked)
             elif decision.new_event:
                 # LLM was called and decided NEW_EVENT - respect this decision
                 correlation_log.info(
@@ -1046,7 +1590,12 @@ class EventService:
                     article_id=article.id,
                     candidates_count=len(llm_candidates),
                 )
-                return _Decision(threshold=threshold)
+                return _Decision(
+                    threshold=threshold,
+                    by_llm=True,
+                    follows_event_id=decision.follows_event_id,
+                    asked=asked,
+                )
             else:
                 # The call failed or the answer was unclear: that is no verdict, so the
                 # scores decide (a provider outage must not split every story)
@@ -1058,14 +1607,16 @@ class EventService:
 
         llm_failed = self.llm_client is not None and bool(llm_candidates) and not decision.decided
         if llm_only:
-            return _Decision(threshold=threshold, defer=llm_failed)
+            return _Decision(threshold=threshold, defer=llm_failed, asked=asked)
 
         chosen = self._join_on_scores(article, scored, correlation_log)
         if chosen is not None:
             # Use lower threshold for entity-matched source affinity candidates
             chosen_threshold = 0.35 if chosen.affinity > 0.25 else threshold
             if chosen.score >= chosen_threshold:
-                return _Decision.join(chosen, threshold=chosen_threshold, by_llm=False)
+                return _Decision.join(
+                    chosen, threshold=chosen_threshold, by_llm=False, asked=asked
+                )
 
         # The LLM had to judge this article and could not: rather wait for the next round than
         # start an event of its own (on 2026-10-07 the session limit split 285 stories that way)
@@ -1073,7 +1624,7 @@ class EventService:
         if news_time is not None and news_time.tzinfo is None:
             news_time = news_time.replace(tzinfo=timezone.utc)
         young = news_time is None or now - news_time <= DEFER_MAX_AGE
-        return _Decision(threshold=threshold, defer=llm_failed and young)
+        return _Decision(threshold=threshold, defer=llm_failed and young, asked=asked)
 
     def _score_parameters(self) -> ScoreParameters:
         return ScoreParameters(
@@ -1132,9 +1683,11 @@ class EventService:
         *,
         known: set[int],
         now: datetime,
+        as_of: datetime | None = None,
     ) -> list[VectorCandidate]:
         """Items that hold a recent article whose title shares words with this one's (see
-        LLM_ASK_TITLE_WORDS_ALONE), and that the embeddings did not bring up."""
+        LLM_ASK_TITLE_WORDS_ALONE), and that the embeddings did not bring up. ``as_of``: only
+        items and articles that were there at that moment (see ``_candidates``)."""
 
         from backend.app.services.vector_index import VectorCandidate
 
@@ -1144,17 +1697,18 @@ class EventService:
         news_time = article.published_at or article.fetched_at or now
         if news_time.tzinfo is None:
             news_time = news_time.replace(tzinfo=timezone.utc)
-        rows = await session.execute(
+        published = func.coalesce(Article.published_at, Article.fetched_at)
+        statement = (
             select(EventArticle.event_id, Article.title, Event.last_updated_at)
             .join(Article, Article.id == EventArticle.article_id)
             .join(Event, Event.id == EventArticle.event_id)
             .where(Event.archived_at.is_(None))
             .where(Article.id != article.id)
-            .where(
-                func.coalesce(Article.published_at, Article.fetched_at)
-                >= min(news_time, now) - TITLE_CANDIDATE_WINDOW
-            )
+            .where(published >= min(news_time, now) - TITLE_CANDIDATE_WINDOW)
         )
+        if as_of is not None:
+            statement = statement.where(published <= as_of).where(Event.first_seen_at <= as_of)
+        rows = await session.execute(statement)
         best: dict[int, tuple[int, datetime]] = {}
         for event_id, title, last_updated_at in rows:
             if event_id in known:
@@ -1169,6 +1723,30 @@ class EventService:
             )
             for event_id, (_, updated) in ranked
         ]
+
+    async def _nearest_as_of(
+        self, session: AsyncSession, features: ArticleFeatures, as_of: datetime
+    ) -> list[VectorCandidate]:
+        """The nearest items as the index would have given them at ``as_of`` (a backfill of the
+        second look): items first seen later took places among the nearest, so look three times
+        as far and keep the nearest that were there. The centroids are today's."""
+
+        top_k = self.vector_index.default_top_k
+        found = await self.vector_index.query_candidates(
+            features.embedding, top_k=top_k * 3, now=as_of
+        )
+        if not found:
+            return []
+        there = set(
+            (
+                await session.execute(
+                    select(Event.id)
+                    .where(Event.id.in_([candidate.event_id for candidate in found]))
+                    .where(Event.first_seen_at <= as_of)
+                )
+            ).scalars()
+        )
+        return [candidate for candidate in found if candidate.event_id in there][:top_k]
 
     def _join_on_scores(
         self,
@@ -1428,10 +2006,449 @@ class EventService:
             )
             event.archived_at = now
             event.article_count = 0
+            documents = await self._merge_into(session, event, target)
             await session.commit()
             await self.vector_index.remove(event_id)
-            correlation_log.info("split_event_merged", to_event=target.id)
+            correlation_log.info(
+                "split_event_merged", to_event=target.id, documents_moved=documents
+            )
             return "merged", move
+
+    async def second_look(
+        self,
+        *,
+        limit: int | None = None,
+        dry_run: bool = False,
+        since: datetime | None = None,
+        until: datetime | None = None,
+        correlation_id: str | None = None,
+    ) -> Dict[str, object]:
+        """Judge again the news items of a few Dutch newspaper articles (Story 14.54, "tweede
+        blik"): what still got split comes together a few hours later.
+
+        Active items first seen 2 to 30 hours ago (EVENT_SECOND_LOOK_*; ``since``/``until``: that
+        window instead, a backfill or the measurement) with 1 to 3 Dutch newspaper articles, each
+        once (``event_second_looks``), newest first. The item's earliest newspaper article is
+        decided again without the item, on the LLM's verdict only (as ``merge_split_events``):
+        - another item: every other newspaper article of the item is asked the same and goes
+          where its own verdict puts it (a NEW_EVENT keeps it in the item). When all leave, the
+          rest (foreign articles, talk show pieces, supplementary sources) moves along to the
+          item that got the most, and ``move_articles`` archives the emptied item and points it
+          there;
+        - NEW_EVENT: kept; the item joins the story its FOLLOWS names when it has none yet;
+        - no verdict (the LLM cannot judge): the round stops, nothing is noted for the item.
+        The LLM is only asked again when the item's seed link notes the candidates it saw then
+        and there is something new to show (``kept_unchanged`` otherwise), at most
+        EVENT_SECOND_LOOK_MAX_ASKS calls a run. Never starts an item (a supplementary article
+        never starts one) and never moves into an archived item; an item that got articles in
+        this round is judged in a later one. ``dry_run`` writes nothing and lists what would
+        happen.
+
+        A backfill judges an item as the live job would have at its first_seen_at plus the
+        maximum age (or a later article's own moment): items first seen later are no candidates,
+        their articles after that moment are left out, and the windows count from it.
+        """
+
+        settings = self.settings
+        log = self.log.bind(correlation_id=correlation_id, job="event_second_look")
+        now = datetime.now(timezone.utc)
+        backfill = since is not None or until is not None
+        max_age = timedelta(hours=settings.event_second_look_max_age_hours)
+        stats: Dict[str, object] = {
+            "dry_run": dry_run,
+            "since": since.isoformat() if since else None,
+            "until": until.isoformat() if until else None,
+            "items_in_window": 0,
+            "looked": 0,
+            "kept": 0,
+            "kept_unchanged": 0,
+            "merged": 0,
+            "partly": 0,
+            "skipped": 0,
+            "left_for_later": 0,
+            "asked": 0,
+            "stopped": None,
+            "moves": [],
+            "items": [],
+        }
+        if self.llm_client is None:
+            stats["stopped"] = "llm_disabled"
+            return stats
+
+        items = await self._second_look_items(now=now, since=since, until=until)
+        stats["items_in_window"] = len(items)
+        moves: list[dict] = []
+        reports: list[dict] = []
+        targets: set[int] = set()  # items that got articles in this round
+        gone: set[int] = set()  # items emptied in this round (a dry run leaves them there)
+        for item in items:
+            if limit is not None and int(stats["looked"]) >= limit:
+                break
+            if item.event_id in targets or item.event_id in gone:
+                stats["left_for_later"] = int(stats["left_for_later"]) + 1
+                continue
+            as_of = None
+            if backfill and _as_utc(item.first_seen_at) + max_age < now:
+                as_of = _as_utc(item.first_seen_at) + max_age
+            async with self._assignment_lock:
+                plan = await self._second_look_plan(
+                    item,
+                    as_of=as_of,
+                    exclude=frozenset(gone | {item.event_id}),
+                    asks_left=settings.event_second_look_max_asks - int(stats["asked"]),
+                    correlation_id=correlation_id,
+                )
+            stats["asked"] = int(stats["asked"]) + plan.calls
+            if plan.stop is not None:
+                stats["stopped"] = plan.stop
+                break
+            if plan.outcome is None:  # archived or emptied meanwhile
+                stats["left_for_later"] = int(stats["left_for_later"]) + 1
+                continue
+
+            outcome = plan.outcome
+            item_moves: list[dict] = []
+            if outcome in ("merged", "partly"):
+                if dry_run:
+                    item_moves = plan.moves(item.event_id)
+                else:
+                    outcome, item_moves = await self._second_look_moves(
+                        item, plan, correlation_id=correlation_id
+                    )
+                targets.update(int(move["to_event"]) for move in item_moves)
+                if outcome == "merged":
+                    gone.add(item.event_id)
+            if not dry_run:
+                await self._record_second_look(item, outcome, plan, correlation_id=correlation_id)
+            stats[outcome] = int(stats[outcome]) + 1
+            stats["looked"] = int(stats["looked"]) + 1
+            moves.extend(item_moves)
+            reports.append({"outcome": outcome, **plan.report})
+            log.info(
+                "event_second_look_item",
+                event_id=item.event_id,
+                outcome=outcome,
+                reason=plan.reason,
+                calls=plan.calls,
+                moved=[move["article_id"] for move in item_moves],
+                follows=plan.follows,
+                as_of=as_of.isoformat() if as_of else None,
+                dry_run=dry_run,
+            )
+
+        stats["moves"] = moves
+        stats["items"] = reports
+        log.info(
+            "event_second_look_done",
+            **{key: value for key, value in stats.items() if key not in ("moves", "items")},
+            moves_count=len(moves),
+        )
+        return stats
+
+    async def _second_look_items(
+        self, *, now: datetime, since: datetime | None, until: datetime | None
+    ) -> list[_LookItem]:
+        """The items the second look may judge, newest first (see ``second_look``)."""
+
+        settings = self.settings
+        min_age = timedelta(hours=settings.event_second_look_min_age_hours)
+        if since is None and until is None:
+            lower: datetime | None = now - timedelta(hours=settings.event_second_look_max_age_hours)
+            upper = now - min_age
+        else:
+            lower, upper = since, until or now - min_age
+        statement = (
+            select(Event.id, Event.title, Event.first_seen_at)
+            .where(Event.archived_at.is_(None))
+            .where(Event.first_seen_at < upper)
+            .where(~exists().where(EventSecondLook.event_id == Event.id))
+            .order_by(Event.first_seen_at.desc(), Event.id.desc())
+        )
+        if lower is not None:
+            statement = statement.where(Event.first_seen_at >= lower)
+        counts: dict[int, int] = {}
+        async with self.session_factory() as session:
+            events = (await session.execute(statement)).all()
+            ids = [event_id for event_id, _, _ in events]
+            for start in range(0, len(ids), 500):
+                rows = await session.execute(
+                    select(EventArticle.event_id, Article.is_international, Article.source_metadata)
+                    .join(Article, Article.id == EventArticle.article_id)
+                    .where(EventArticle.event_id.in_(ids[start : start + 500]))
+                )
+                for event_id, international, metadata in rows:
+                    if _newspaper(international, metadata):
+                        counts[event_id] = counts.get(event_id, 0) + 1
+        most = settings.event_second_look_max_articles
+        return [
+            _LookItem(event_id=event_id, title=title, first_seen_at=first_seen_at)
+            for event_id, title, first_seen_at in events
+            if 1 <= counts.get(event_id, 0) <= most
+        ]
+
+    async def _second_look_plan(
+        self,
+        item: _LookItem,
+        *,
+        as_of: datetime | None,
+        exclude: frozenset[int],
+        asks_left: int,
+        correlation_id: str | None,
+    ) -> _LookPlan:
+        """Decide where the newspaper articles of ``item`` belong, without writing anything (the
+        caller holds the assignment lock). See ``second_look``."""
+
+        log = self.log.bind(correlation_id=correlation_id, event_id=item.event_id)
+        plan = _LookPlan(
+            report={
+                "event_id": item.event_id,
+                "title": item.title,
+                "first_seen_at": _as_utc(item.first_seen_at).isoformat(),
+                "as_of": as_of.isoformat() if as_of else None,
+            }
+        )
+        async with self.session_factory() as session:
+            event = await session.get(Event, item.event_id)
+            if event is None or event.archived_at is not None:
+                return plan
+            rows = await session.execute(
+                select(Article, EventArticle.scoring_breakdown)
+                .join(EventArticle, EventArticle.article_id == Article.id)
+                .where(EventArticle.event_id == item.event_id)
+            )
+            articles: list[Article] = []
+            breakdowns: dict[int, Mapping] = {}
+            for article, breakdown in rows:
+                articles.append(article)
+                breakdowns[article.id] = breakdown if isinstance(breakdown, Mapping) else {}
+            papers = sorted(
+                (a for a in articles if is_newspaper_article(a)),
+                key=lambda a: (_article_moment(a), a.id),
+            )
+            others = [a for a in articles if not is_newspaper_article(a)]
+            plan.rest = [a.id for a in others]
+            plan.lines = {a.id: _article_line(a) for a in articles}
+            plan.report["articles"] = [plan.lines[a.id] for a in papers]
+            plan.report["rest"] = [plan.lines[a.id] for a in others]
+            plan.report["follows"] = None
+            if not papers:
+                return plan
+            first = papers[0]
+            features, _ = _article_to_features(first)
+            if not features.embedding:
+                plan.outcome, plan.reason = "skipped", "no_embedding"
+                return plan
+
+            await self.vector_index.ensure_ready(session)
+            found = await self._candidates(
+                session=session,
+                article=first,
+                features=features,
+                now=self._look_now(first, as_of),
+                correlation_log=log,
+                exclude_event_ids=exclude,
+                as_of=self._look_as_of(first, as_of),
+            )
+            seed = breakdowns.get(first.id, {})
+            note = seed.get("asked") if seed.get("decision") == "seed" else None
+            if not found.worth_asking:
+                plan.outcome, plan.reason = "kept_unchanged", "no_candidates"
+                return plan
+            if isinstance(note, list) and found.nothing_new_since(note):
+                plan.outcome, plan.reason = "kept_unchanged", "nothing_new"
+                return plan
+            if asks_left < len(papers):  # room for every newspaper article of the item
+                plan.stop = "max_asks"
+                return plan
+            if await self._has_reader_content(item.event_id):
+                plan.outcome, plan.reason = "skipped", "reader_content"
+                return plan
+
+            decision = await self._decide(
+                session=session,
+                article=first,
+                features=features,
+                now=self._look_now(first, as_of),
+                correlation_log=log,
+                correlation_id=correlation_id,
+                exclude_event_ids=exclude,
+                llm_only=True,
+                as_of=self._look_as_of(first, as_of),
+                found=found,
+            )
+            plan.calls += 1 if decision.asked else 0
+            if decision.defer:
+                plan.stop = "llm_unavailable"
+                return plan
+            target = _look_target(decision)
+            if target is None:
+                plan.outcome = "kept"
+                plan.verdicts = [(first.id, None)]
+                follows = decision.follows_event_id
+                if follows is not None and event.story_id is None:
+                    plan.follows = follows
+                    followed = await session.get(Event, follows)
+                    plan.report["follows"] = {
+                        "event_id": follows,
+                        "title": followed.title if followed is not None else None,
+                    }
+                return plan
+
+            found_targets = {target.id: target}
+            verdicts: list[tuple[int, int | None]] = [(first.id, target.id)]
+            for other in papers[1:]:
+                other_features, _ = _article_to_features(other)
+                if not other_features.embedding:
+                    verdicts.append((other.id, None))
+                    continue
+                other_decision = await self._decide(
+                    session=session,
+                    article=other,
+                    features=other_features,
+                    now=self._look_now(other, as_of),
+                    correlation_log=log.bind(article_id=other.id),
+                    correlation_id=correlation_id,
+                    exclude_event_ids=exclude,
+                    llm_only=True,
+                    as_of=self._look_as_of(other, as_of),
+                )
+                plan.calls += 1 if other_decision.asked else 0
+                if other_decision.defer:
+                    plan.stop = "llm_unavailable"
+                    return plan
+                other_target = _look_target(other_decision)
+                if other_target is not None:
+                    found_targets[other_target.id] = other_target
+                verdicts.append((other.id, other_target.id if other_target else None))
+
+            plan.verdicts = verdicts
+            plan.outcome = "merged" if plan.main_target is not None else "partly"
+            for target_id, found_target in found_targets.items():
+                plan.targets[target_id] = {
+                    "event_id": target_id,
+                    "title": found_target.title,
+                    "headlines": await self._dutch_headlines(session, target_id),
+                }
+            for article_id, target_id in verdicts:
+                if target_id is not None:
+                    plan.lines[article_id]["to"] = plan.targets[target_id]
+            if plan.main_target is not None:
+                for article_id in plan.rest:
+                    plan.lines[article_id]["to"] = plan.targets[plan.main_target]
+            return plan
+
+    def _look_as_of(self, article: Article, as_of: datetime | None) -> datetime | None:
+        """The moment a backfill judges ``article`` at: the item's (see ``second_look``), or the
+        article's own when it came later; None (the real now) when that is not past."""
+
+        if as_of is None:
+            return None
+        moment = max(as_of, _article_moment(article))
+        return moment if moment < datetime.now(timezone.utc) else None
+
+    def _look_now(self, article: Article, as_of: datetime | None) -> datetime:
+        return self._look_as_of(article, as_of) or datetime.now(timezone.utc)
+
+    async def _dutch_headlines(self, session: AsyncSession, event_id: int) -> list[str]:
+        """The first three Dutch headlines of an item (what the dry run shows of a target)."""
+
+        rows = await session.execute(
+            select(Article.title)
+            .join(EventArticle, EventArticle.article_id == Article.id)
+            .where(EventArticle.event_id == event_id)
+            .where(Article.is_international.is_(False))
+            .order_by(func.coalesce(Article.published_at, Article.fetched_at), Article.id)
+            .limit(3)
+        )
+        return [title for title in rows.scalars() if title]
+
+    async def _second_look_moves(
+        self, item: _LookItem, plan: _LookPlan, *, correlation_id: str | None
+    ) -> tuple[str, list[dict]]:
+        """Move the articles of ``item`` as ``plan`` says, through ``move_articles`` (centroids,
+        index, archive, story, new analyses). The item that gets the rest goes last, so the move
+        that empties the item points it there. Returns the outcome and the moves."""
+
+        groups: dict[int, list[int]] = {}
+        for article_id, target_id in plan.verdicts:
+            if target_id is not None:
+                groups.setdefault(target_id, []).append(article_id)
+        main = plan.main_target
+        if main is not None:
+            groups[main] = groups[main] + plan.rest
+        order = [target_id for target_id in groups if target_id != main]
+        if main is not None:
+            order.append(main)
+
+        moves: list[dict] = []
+        archived = False
+        for number, target_id in enumerate(order, 1):
+            try:
+                result = await self.move_articles(
+                    groups[target_id],
+                    target_id,
+                    correlation_id=correlation_id,
+                    # The item is analysed again once, after its last move (none when emptied)
+                    analyse_left=number == len(order),
+                )
+            except ValueError as exc:  # the item went away meanwhile
+                self.log.warning(
+                    "event_second_look_move_failed", event_id=item.event_id, error=str(exc)
+                )
+                break
+            if item.event_id in result["kept_for_readers"]:
+                plan.reason = "reader_content"
+                break
+            moves.extend(
+                plan.move(item.event_id, int(article_id), target_id)
+                for article_id in result["moved"]
+            )
+            archived = archived or item.event_id in result["archived_events"]
+        if archived:
+            return "merged", moves
+        return ("partly" if moves else "skipped"), moves
+
+    async def _record_second_look(
+        self, item: _LookItem, outcome: str, plan: _LookPlan, *, correlation_id: str | None
+    ) -> None:
+        """Note the outcome (the item is judged once) and, for an item kept apart, its story."""
+
+        details = {
+            "articles": [
+                {"article_id": article_id, "to_event": target_id}
+                for article_id, target_id in plan.verdicts
+            ],
+            "rest_to": plan.main_target if outcome == "merged" else None,
+            "follows": plan.follows,
+            "asked": plan.calls,
+            "as_of": plan.report.get("as_of"),
+            "reason": plan.reason,
+        }
+        story = None
+        async with self.session_factory() as session:
+            if outcome == "kept" and plan.follows is not None:
+                event = await session.get(Event, item.event_id)
+                earlier = await session.get(Event, plan.follows)
+                if event is not None and earlier is not None:
+                    story = await link_follows(session, event, earlier)
+            await session.merge(
+                EventSecondLook(
+                    event_id=item.event_id,
+                    looked_at=datetime.now(timezone.utc),
+                    outcome=outcome,
+                    details=details,
+                )
+            )
+            await session.commit()
+        if story is not None:
+            self.log.info(
+                "event_story_linked",
+                event_id=item.event_id,
+                follows=plan.follows,
+                story=story,
+                correlation_id=correlation_id,
+                by="second_look",
+            )
 
     async def move_articles(
         self,
@@ -1440,6 +2457,7 @@ class EventService:
         *,
         from_event_id: int | None = None,
         correlation_id: str | None = None,
+        analyse_left: bool = True,
     ) -> dict[str, object]:
         """Put articles in another news item (admin): the repair for news that stands in two
         items, or for an article that stands in the wrong one. ``from_event_id`` adds all
@@ -1448,8 +2466,9 @@ class EventService:
         An item that loses its last article is archived, unless readers searched or shared
         something on it: then its articles stay where they are. An item that keeps articles gets
         its centroids from those. The item the articles go to and every item that keeps articles
-        are analysed again: an analysis describes the articles of its item. Raises ValueError
-        when the item the articles go to does not exist.
+        are analysed again: an analysis describes the articles of its item (``analyse_left``
+        False: only the item they go to, when a next move changes the others again). Raises
+        ValueError when the item the articles go to does not exist.
         """
 
         log = self.log.bind(correlation_id=correlation_id, to_event=to_event_id)
@@ -1495,6 +2514,7 @@ class EventService:
 
                 moved: list[int] = []
                 skipped: list[int] = []
+                departed: dict[int, list[Article]] = {}  # per item the articles that left it
                 for article_id in wanted:
                     article = await session.get(Article, article_id)
                     link = links.get(article_id)
@@ -1504,6 +2524,7 @@ class EventService:
                         continue
                     features, entity_payload = _article_to_features(article)
                     if link is not None:
+                        departed.setdefault(link.event_id, []).append(article)
                         await session.delete(link)
                         await session.flush()
                     breakdown = compute_hybrid_score(
@@ -1525,13 +2546,21 @@ class EventService:
 
                 if moved:
                     target.archived_at = None
-                    # The news started with its earliest article (the front page sorts on this)
+                    # An item that was merged away and gets articles again stops redirecting
+                    # (moving them back would else make two items point to each other)
+                    target.merged_into_event_id = None
+                    # The news started with its earliest article (the front page sorts on this):
+                    # its earliest Dutch one, also when an earlier foreign article left (Story
+                    # 14.54, item 12478)
                     refreshed_at = target.last_updated_at
-                    refresh_centroid(target, await remaining(to_event_id))
+                    of_target = await remaining(to_event_id)
+                    refresh_centroid(target, of_target)
+                    target.first_seen_at = first_moment(of_target) or target.first_seen_at
                     target.last_updated_at = refreshed_at
 
                 archived: list[int] = []
                 left: list[Event] = []
+                documents_moved = 0
                 for event_id in sorted(sources - kept_for_readers):
                     event = await session.get(Event, event_id)
                     if event is None:
@@ -1539,11 +2568,18 @@ class EventService:
                     rest = await remaining(event_id)
                     if rest:
                         refresh_centroid(event, rest)
+                        event.first_seen_at = first_moment(rest) or event.first_seen_at
+                        # Its summary (and headline title) must not stay that of an article
+                        # that left: the assignment shows them with this item as a candidate
+                        refresh_seed_text(event, departed.get(event_id, []), rest)
                         left.append(event)
                     else:
                         event.archived_at = now
                         event.article_count = 0
                         archived.append(event_id)
+                        # Its page redirects to where its articles went, and what hangs on it
+                        # (posts, documents) goes along
+                        documents_moved += await self._merge_into(session, event, target)
                 await session.commit()
 
                 for event_id in archived:
@@ -1556,20 +2592,66 @@ class EventService:
                             event.last_updated_at,
                             session=session,
                         )
-                changed = ([to_event_id] if moved else []) + [event.id for event in left]
+                changed = ([to_event_id] if moved else []) + (
+                    [event.id for event in left] if analyse_left else []
+                )
 
         for event_id in changed:
             await self._maybe_schedule_insight_generation(
                 event_id, None, correlation_id, changed=True
             )
-        log.info("articles_moved", moved=moved, skipped=skipped, archived=archived)
+        log.info(
+            "articles_moved",
+            moved=moved,
+            skipped=skipped,
+            archived=archived,
+            documents_moved=documents_moved,
+        )
         return {
             "to_event": to_event_id,
             "moved": moved,
             "skipped": skipped,
             "archived_events": archived,
             "kept_for_readers": sorted(kept_for_readers),
+            # The archived items now point to ``to_event`` (merged_into_event_id, Story 14.54)
+            "merged": archived,
+            "documents_moved": documents_moved,
         }
+
+    async def _merge_into(self, session: AsyncSession, source: Event, target: Event) -> int:
+        """``source`` lost all its articles to ``target``: point it there in its story (its page
+        redirects there) and move its documents (posts on X, Bluesky and Mastodon, background
+        documents, Kamervragen, press releases) along, except those ``target`` already has (one
+        document per item and address, ``uq_event_documents_event_url``). Returns how many moved;
+        does not commit."""
+
+        await mark_merged(session, source, target)
+        documents = list(
+            (
+                await session.execute(
+                    select(EventDocument).where(EventDocument.event_id == source.id)
+                )
+            ).scalars()
+        )
+        if not documents:
+            return 0
+        there = set(
+            (
+                await session.execute(
+                    select(EventDocument.url).where(EventDocument.event_id == target.id)
+                )
+            ).scalars()
+        )
+        moved = 0
+        for document in documents:
+            if document.url in there:
+                continue  # it stays with the archived item
+            document.event_id = target.id
+            there.add(document.url)
+            moved += 1
+        if moved:
+            await session.flush()
+        return moved
 
     async def _has_reader_content(self, event_id: int) -> bool:
         """Whether readers searched or shared something on this event (then it is never merged)."""
@@ -1661,7 +2743,14 @@ class EventService:
         timestamp: datetime,
         correlation_id: str | None,
         schedule_insights: bool = True,
+        asked: list[dict] | None = None,
+        follows_event_id: int | None = None,
     ) -> EventAssignmentResult:
+        """Start a news item with this article. ``asked``: the candidates the LLM saw when its
+        verdict started the item (``_Decision.asked_note``), kept on the seed link for the second
+        look. ``follows_event_id``: the item whose story it continues (the LLM's FOLLOWS), linked
+        in the same transaction when that item is still there (Story 14.54)."""
+
         event = await repo.create_event_skeleton(
             article=article,
             centroid_embedding=features.embedding,
@@ -1672,6 +2761,8 @@ class EventService:
         seed_breakdown = _default_seed_breakdown(bool(features.entity_texts))
         scoring_payload = seed_breakdown.as_dict()
         scoring_payload["decision"] = "seed"
+        if asked is not None:
+            scoring_payload["asked"] = asked
         event_article_link = await repo.append_article_to_event(
             event=event,
             article=article,
@@ -1682,6 +2773,22 @@ class EventService:
             scoring_breakdown=scoring_payload,
             timestamp=timestamp,
         )
+        if follows_event_id is not None:
+            earlier = await session.get(Event, follows_event_id)
+            # Only an item that is there: active, or merged into an active one
+            story = (
+                await link_follows(session, event, earlier, active_only=True)
+                if earlier is not None
+                else None
+            )
+            if story is not None:
+                self.log.info(
+                    "event_story_linked",
+                    event_id=event.id,
+                    follows=event.follows_event_id,
+                    story=story,
+                    correlation_id=correlation_id,
+                )
         await session.commit()
         if event.centroid_embedding:
             await self.vector_index.upsert(
@@ -1764,51 +2871,23 @@ class EventService:
             return LLMEventDecision()
 
         event_articles_map = event_articles_map or {}
-
-        # Build prompt with article and candidate events
-        article_text = f"{article.title}\n\n{article.content[:1200] if article.content else ''}"
-        article_locations = ", ".join(article.extracted_locations or ['unknown'])
-        article_date = article.published_at.strftime('%Y-%m-%d') if article.published_at else 'unknown'
-
-        candidates_text = []
-        for idx, (event, score) in enumerate(candidates, 1):
-            event_desc = f"EVENT {idx} (score={score:.2f}):\n"
-            event_desc += f"  Title: {event.title}\n"
-            if event.description:
-                event_desc += f"  Summary: {event.description[:200]}\n"
-            event_desc += f"  Type: {event.event_type or 'unknown'}\n"
-
-            # Include sample article titles AND content snippets for better context
-            event_articles = event_articles_map.get(event.id, [])
-            if event_articles:
-                sample_articles = []
-                for a in _sample_articles(article, event_articles):
-                    if a.title:
-                        # Include first 150 chars of content to help distinguish similar topics
-                        snippet = ""
-                        if a.content:
-                            snippet = a.content[:150].replace('\n', ' ').strip()
-                            if len(a.content) > 150:
-                                snippet += "..."
-                        sample_articles.append(f"'{a.title}'" + (f" ({snippet})" if snippet else ""))
-                if sample_articles:
-                    event_desc += f"  Sample articles:\n"
-                    for sample in sample_articles:
-                        event_desc += f"    - {sample}\n"
-
-            event_desc += f"  Last updated: {event.last_updated_at.strftime('%Y-%m-%d') if event.last_updated_at else 'unknown'}\n"
-            candidates_text.append(event_desc)
+        rules = ASSIGNMENT_RULES
 
         # Use specialized prompt for Een Blik op de NOS (media commentary: its videos, before 2026-10
         # its tweets)
         if article.source_name == "Een Blik op de NOS":
+            rules_name = "een_blik"
+            article_text = _prompt_article_text(article)
+            candidates_text = _prompt_candidates(
+                article, candidates, event_articles_map, show_times=False
+            )
             prompt = f"""Je beoordeelt of een bericht van Een Blik op de NOS (kritiek op de NOS) hoort bij een NOS nieuwsbericht.
 
 BERICHT VAN EEN BLIK OP DE NOS:
 {article_text}
 
 KANDIDAAT NOS ARTIKELEN:
-{chr(10).join(candidates_text)}
+{candidates_text}
 
 BESLISREGELS:
 
@@ -1830,52 +2909,20 @@ VOORBEELD:
 
 {VERDICT_FORMAT}"""
         else:
-            prompt = f"""You cluster Dutch news articles into events. An event is ONE piece of news that several outlets report. Decide: does this article report the news of an existing event, or is it NEW_EVENT?
-
-NEW ARTICLE:
-Type: {article.event_type or 'unknown'}
-Location: {article_locations}
-Date: {article_date}
-Text: {article_text}
-
-CANDIDATE EVENTS:
-{chr(10).join(candidates_text)}
-
-DECISION RULES:
-
-SAME EVENT = the same news:
-• Another outlet on the same occurrence: the same statement, decision, verdict, match, accident, study or announcement (often the same press agency text under another headline)
-• The same occurrence from another angle or with more details (a plan and the criticism it gets that day; a higher toll; a live blog)
-
-NEW_EVENT = other news, also inside the same larger story:
-• A new occurrence in that story: a later development, a side story, or a new statement of someone else on another day (the crash ≠ the minister's visit a day later; the election result ≠ a column about it)
-• Different people/victims (even if same crime type)
-• Different cities (even if same topic)
-• Different sport (voetbal ≠ schaatsen ≠ wielrennen ≠ F1 ≠ tennis)
-• Different competition or match (WK voetbal ≠ World Cup schaatsen)
-• Same topic but separate incidents
-
-EXAMPLES:
-• "Rechter legt X taakstraf op" vs "Taakstraf voor X na mishandeling" → SAME EVENT (the same verdict)
-• "WK voetbal loting" vs "World Cup schaatsen Heerenveen" → NEW_EVENT (different sports!)
-• "Ajax wint van PSV" vs "Feyenoord verliest" → NEW_EVENT (different matches)
-• "Steekpartij Amsterdam" vs "Steekpartij Rotterdam" → NEW_EVENT (different cities)
-
-WARNING: "World Cup" / "WK" appears in MANY different sports. Always check WHICH sport by reading the article content snippets!
-
-IMPORTANT: Read the sample article content snippets carefully - they reveal the actual topic (e.g., "schaatsen", "voetbal", "wielrennen").
-
-{VERDICT_FORMAT}"""
+            rules_name = rules.name
+            prompt = assignment_prompt(article, candidates, event_articles_map, rules=rules)
 
         try:
             response: LLMResponse = await self.llm_client.generate_text(
                 prompt=prompt,
                 temperature=0.1,
-                max_tokens=200,
+                # Room for the reason, the verdict and the FOLLOWS line (Story 14.54)
+                max_tokens=260,
             )
 
             decision = response.content.strip().upper()
-            choice = _parse_verdict(decision)
+            choice, follows = parse_assignment(decision, len(candidates))
+            follows_event_id = candidates[follows - 1][0].id if follows else None
             self.log.info(
                 "llm_event_decision",
                 article_id=article.id,
@@ -1883,14 +2930,16 @@ IMPORTANT: Read the sample article content snippets carefully - they reveal the 
                     decision[:80] if choice is None else f"EVENT_{choice}" if choice else "NEW_EVENT"
                 ),
                 reason=response.content.strip()[:200],
+                follows=follows_event_id,
+                rules=rules_name,
                 candidates=[event.id for event, _ in candidates],
                 candidates_count=len(candidates),
                 correlation_id=correlation_id,
             )
 
             if choice == 0:
-                return LLMEventDecision(new_event=True)
-            if choice is not None and choice <= len(candidates):
+                return LLMEventDecision(new_event=True, follows_event_id=follows_event_id)
+            if choice is not None:
                 return LLMEventDecision(event_id=candidates[choice - 1][0].id)
 
             # Default to None if unclear

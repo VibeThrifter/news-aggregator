@@ -22,6 +22,40 @@ def unescape_literal_escapes(text: str) -> str:
     return _LITERAL_ESCAPE.sub(lambda m: _LITERAL_ESCAPE_VALUES[m.group(1)], text)
 
 
+# A Google News query of the keyword step (Story 14.54 D, 2026-12-08): a few words, never a
+# sentence. All English keywords in one query found nothing for the Crimean bridge in Ukraine or
+# Russia; "Кримський міст атака" found 100
+SEARCH_QUERY_MAX_CHARS = 60
+WORLD_QUERY_LANGUAGES = ("en", "de", "fr")
+
+
+def short_search_query(value: object) -> str | None:
+    """Single spaces, at most ``SEARCH_QUERY_MAX_CHARS`` characters (cut after a whole word);
+    empty or not a string = None."""
+
+    if not isinstance(value, str):
+        return None
+    text = " ".join(value.split())
+    if len(text) > SEARCH_QUERY_MAX_CHARS:
+        cut = text[: SEARCH_QUERY_MAX_CHARS + 1]
+        text = cut.rsplit(" ", 1)[0] if " " in cut else text[:SEARCH_QUERY_MAX_CHARS]
+    return text.strip() or None
+
+
+def clean_world_queries(value: object) -> dict[str, str]:
+    """Language → query for the world press: only en, de and fr, short, empty ones dropped."""
+
+    if not isinstance(value, dict):
+        return {}
+    kept: dict[str, str] = {}
+    for key, query in value.items():
+        language = str(key).strip().lower()
+        text = short_search_query(query)
+        if language in WORLD_QUERY_LANGUAGES and text:
+            kept[language] = text
+    return kept
+
+
 class InvolvedCountry(BaseModel):
     """A country involved in the news event, detected by LLM analysis."""
 
@@ -37,6 +71,17 @@ class InvolvedCountry(BaseModel):
         min_length=1,
         description="Brief explanation of how this country is involved"
     )
+    # Only the keyword step asks for it (Story 14.54 D); the factual payload leaves it out
+    search_query: str | None = Field(
+        default=None,
+        description="2-4 words in the main language and script of that country, as its media "
+        "name this news",
+    )
+
+    @field_validator("search_query", mode="before")
+    @classmethod
+    def tidy_search_query(cls, value: object) -> str | None:
+        return short_search_query(value)
 
 
 class InsightTimelineItem(BaseModel):
@@ -422,6 +467,17 @@ class KeywordExtractionPayload(BaseModel):
         default_factory=list,
         description="Countries involved in this news event (excluding NL/BE)"
     )
+    # The world press (Story 14.54 D): the US/British editions read "en", the German "de", the
+    # French "fr"; any other key is dropped
+    world_queries: dict[str, str] = Field(
+        default_factory=dict,
+        description="2-4 words per language (en, de, fr): name or place plus what happened",
+    )
+
+    @field_validator("world_queries", mode="before")
+    @classmethod
+    def keep_world_languages(cls, value: object) -> dict[str, str]:
+        return clean_world_queries(value)
 
 
 class FactualPayload(BaseModel):

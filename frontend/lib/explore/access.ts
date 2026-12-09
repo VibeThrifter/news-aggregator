@@ -39,6 +39,10 @@ export interface Access {
   canSearch: boolean;
   /** May let AI look for coloured sentences in the articles of a news item (admin, pro) */
   canAnalyzeBias: boolean;
+  /** May start the search for posts on X, Bluesky and Mastodon about a news item (admin, pro) */
+  canSearchPosts: boolean;
+  /** May let the backend look up what the analysis of a news item leaves open (admin, pro) */
+  canResearch: boolean;
   checking: boolean;
 }
 
@@ -66,6 +70,8 @@ export function useAccess(): Access {
     role: data?.role ?? null,
     canSearch: Boolean(code && data?.can_search),
     canAnalyzeBias: Boolean(code && data?.can_analyze_bias),
+    canSearchPosts: Boolean(code && data?.can_search_posts),
+    canResearch: Boolean(code && data?.can_research),
     checking: Boolean(code) && isLoading,
   };
 }

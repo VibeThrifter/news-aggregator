@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -241,6 +242,11 @@ class CaptionLine:
     text: str
 
 
+# Hand-made captions may carry a region: Lubach's are "nl-NL" (2026-12-08; with "nl" alone the
+# episode had "no captions"). The library prefers hand-made over automatic within a code
+DUTCH_CODES = ["nl", "nl-NL", "nl-BE"]
+
+
 def fetch_transcript(video_id: str) -> list[CaptionLine]:
     """The Dutch captions of a video as lines with their time. Blocking (run in a thread).
 
@@ -256,7 +262,7 @@ def fetch_transcript(video_id: str) -> list[CaptionLine]:
     )
 
     try:
-        fetched = YouTubeTranscriptApi().list(video_id).find_transcript(["nl"]).fetch()
+        fetched = YouTubeTranscriptApi().list(video_id).find_transcript(DUTCH_CODES).fetch()
     except RequestBlocked as exc:  # also IpBlocked
         raise TranscriptBlockedError(str(exc).splitlines()[0] if str(exc) else "blocked") from exc
     except YouTubeRequestFailed as exc:
@@ -266,12 +272,146 @@ def fetch_transcript(video_id: str) -> list[CaptionLine]:
     except CouldNotRetrieveTranscript as exc:
         raise TranscriptUnavailableError(type(exc).__name__) from exc
     lines = [
-        CaptionLine(start=float(s.start), duration=float(s.duration), text=s.text.strip())
+        CaptionLine(start=float(s.start), duration=float(s.duration), text=caption_text(s.text))
         for s in fetched
         if s.text and s.text.strip()
     ]
     if not lines:
         raise TranscriptUnavailableError("empty")
+    return lines
+
+
+def caption_text(text: str) -> str:
+    """One caption as plain text. Hand-made captions break lines inside a caption and glue two
+    speakers' sentences together ("Goedenavond.Welkom bij 'Lubach'.")."""
+
+    flat = " ".join((text or "").split())
+    return re.sub(r"(?<=[a-z][.!?])(?=[A-Z'‘\"])", " ", flat)
+
+
+# --- Captions from Gemini (when YouTube refuses or the captions are off) --------------------
+#
+# Owner 2026-12-07: "we moeten wel de transcripts hebben", "het moet wel gratis zijn". YouTube
+# refused this address after 12 videos on 2026-12-06 and after 21 on 2026-12-07, for hours, also in
+# a real browser ("Sorry..." on the timedtext request). Gemini reads a YouTube link itself (the
+# official API, free tier): a 12-minute fragment took 40 s, a 25-minute episode 91 s (138,000 video
+# tokens at low resolution). The answer is the spoken text with times, without speakers: who speaks
+# comes, as with YouTube's captions, only from the title, the description or being addressed
+# (allowed_speaker), never from a model's guess.
+
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+GEMINI_TIMEOUT_SECONDS = 300.0
+GEMINI_TRANSCRIPT_PROMPT = (
+    "Schrijf woord voor woord uit wat er in deze video gezegd wordt, in de taal waarin het "
+    "gezegd wordt. Eén regel per zin of korte passage. Elke regel begint met de tijd waarop die "
+    "begint, als [mm:ss] (na een uur [u:mm:ss]), en daarna alleen de gesproken tekst: geen naam "
+    "of rol van de spreker, geen beschrijving van beeld of geluid. Niets samenvatten, niets "
+    "weglaten, niets toevoegen."
+)
+_TIMED_LINE = re.compile(r"^\s*\[?((?:\d{1,2}:)?\d{1,2}:\d{2})\]?\s*[-–:]?\s*(.*)$")
+# A speaker in front of the text despite the prompt ("Presentator:", "Ruud Koopmans:"): left out,
+# so a name the model guessed never reaches the split (allowed_speaker reads the captions)
+_SPEAKER_LABEL = re.compile(
+    r"^(?:Spreker \d+|Presentator|Presentatrice|Voice-over|Stem"
+    r"|[A-ZÀ-Þ][\w.'’-]*(?: (?:van|de|der|den|het|ten|ter|el|[A-ZÀ-Þ][\w.'’-]*)){0,4}):\s+"
+)
+_SOUND = re.compile(r"[\[(][^\])]{0,40}[\])]")
+
+
+class GeminiLimitError(RuntimeError):
+    """Gemini cannot now (free tier used up, overloaded, no answer): no fallback this round."""
+
+
+def parse_timed_text(text: str) -> list[CaptionLine]:
+    """Lines "[mm:ss] text" (or "mm:ss text") as caption lines; a line lasts until the next."""
+
+    rows: list[tuple[int, str]] = []
+    for raw in (text or "").splitlines():
+        match = _TIMED_LINE.match(raw)
+        if not match:
+            continue
+        start = parse_clock(match.group(1))
+        body = _SOUND.sub("", _SPEAKER_LABEL.sub("", match.group(2).strip(), count=1)).strip()
+        if start is None or not re.search(r"\w", body):
+            continue
+        if rows and start < rows[-1][0]:
+            start = rows[-1][0]
+        rows.append((start, body))
+    lines: list[CaptionLine] = []
+    for index, (start, body) in enumerate(rows):
+        end = rows[index + 1][0] if index + 1 < len(rows) else start + 5
+        duration = float(max(end - start, 1))
+        lines.append(CaptionLine(start=float(start), duration=duration, text=body))
+    return lines
+
+
+def gemini_transcript(
+    video_id: str,
+    *,
+    api_key: str,
+    model: str,
+    max_seconds: int,
+    timeout: float = GEMINI_TIMEOUT_SECONDS,
+) -> list[CaptionLine]:
+    """The spoken text of a video from Gemini, read up to a minute past ``max_seconds`` (a longer
+    video then shows as too long without paying for all of it). Blocking (run in a thread).
+
+    Raises ``GeminiLimitError`` when Gemini cannot now (429, 5xx, timeout) and
+    ``TranscriptUnavailableError`` when it cannot read this video.
+    """
+
+    from backend.app.llm.usage import note_llm_call
+
+    body = {
+        "contents": [
+            {
+                "parts": [
+                    {
+                        "file_data": {"file_uri": f"https://www.youtube.com/watch?v={video_id}"},
+                        "video_metadata": {"end_offset": f"{max_seconds + 60}s"},
+                    },
+                    {"text": GEMINI_TRANSCRIPT_PROMPT},
+                ]
+            }
+        ],
+        "generationConfig": {
+            "mediaResolution": "MEDIA_RESOLUTION_LOW",
+            "temperature": 0,
+            "thinkingConfig": {"thinkingLevel": "minimal"},
+        },
+    }
+    started = datetime.now(timezone.utc)
+    try:
+        # The key goes in a header, so it never shows in a logged URL
+        response = httpx.post(
+            GEMINI_URL.format(model=model),
+            headers={"x-goog-api-key": api_key},
+            json=body,
+            timeout=timeout,
+        )
+    except httpx.HTTPError as exc:
+        raise GeminiLimitError(type(exc).__name__) from exc
+    try:
+        data = response.json()
+    except ValueError:
+        data = {}
+    if response.status_code in (200, 429):
+        note_llm_call(
+            provider="gemini",
+            model=model,
+            usage=data.get("usageMetadata"),
+            step="talkshow_transcript",
+            ok=response.status_code == 200,
+            duration_ms=int((datetime.now(timezone.utc) - started).total_seconds() * 1000),
+        )
+    if response.status_code == 429 or response.status_code >= 500:
+        raise GeminiLimitError(f"HTTP {response.status_code}")
+    if response.status_code != 200:
+        raise TranscriptUnavailableError(f"gemini HTTP {response.status_code}")
+    parts = ((data.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
+    lines = parse_timed_text("".join(part.get("text", "") for part in parts))
+    if not lines:
+        raise TranscriptUnavailableError("gemini empty")
     return lines
 
 
@@ -365,9 +505,126 @@ def text_between(lines: list[CaptionLine], start: int, end: int) -> str:
     return " ".join(line.text for line in lines if start <= line.start <= end)
 
 
+# --- A video that repeats one read before (2026-12-09) --------------------------------------
+#
+# Lighthouse TV puts the whole episode online (18 November 18:00, 5096 s, read in sections) and the
+# next day clips of it (922, 1103, 1127 and 1019 s); each was read as a new video, so the same
+# conversation stood twice in item 12088. Captions are compared word for word, no AI. Measured on
+# the 64 stored videos (285 pairs of one programme within 7 days, runs of 5 words): the four clips
+# share 71-81 % of their 5-word runs with the episode, a 139 s promo 37-61 % with several videos
+# (the same promo inside episodes), all 277 other pairs at most 4.1 % (median 0).
+
+REPEAT_WORDS = 5  # so many words in a row, the same in both videos
+REPEAT_LINE_SHARE = 0.6  # of a caption line's words inside such a run: the line was said before
+# Lines in between that differ (recognition errors: "4 jaar" / "vier jaar") stay in the span
+REPEAT_GAP_SECONDS = 30
+REPEAT_MIN_SECONDS = 60  # a shorter span stays in (a jingle, a sponsor line, a greeting)
+REPEAT_DAYS = 7
+
+# Letters and digits; punctuation and hyphens split words ("VVD-leider" = "VVD leider"), as the
+# two videos' captions may punctuate one sentence differently
+_RUN_WORD = re.compile(r"[^\W_]+", re.UNICODE)
+
+
+def _line_words(line: CaptionLine) -> list[str]:
+    return _RUN_WORD.findall(line.text.casefold())
+
+
+def _word_runs(lines: Sequence[CaptionLine]) -> set[tuple[str, ...]]:
+    """Every REPEAT_WORDS words in a row of the captions (runs go over line ends)."""
+
+    words = [word for line in lines for word in _line_words(line)]
+    return {tuple(words[i : i + REPEAT_WORDS]) for i in range(len(words) - REPEAT_WORDS + 1)}
+
+
+def repeated_spans(
+    lines: Sequence[CaptionLine], earlier: Iterable[Sequence[CaptionLine]]
+) -> list[tuple[float, float]]:
+    """The stretches of ``lines`` (start, end in seconds) that were said in one of the videos of
+    ``earlier`` too: sorted, not overlapping, each at least REPEAT_MIN_SECONDS long.
+
+    A word is covered when it lies in a run of REPEAT_WORDS words that stands in an earlier
+    video; a line when REPEAT_LINE_SHARE of its words are (a line without words neither starts
+    nor breaks a stretch); covered stretches less than REPEAT_GAP_SECONDS apart are one span.
+    A span runs from its first line's start to its last line's end, but not past the start of
+    the next line: automatic captions overlap (a line lasts until the one after the next), and
+    the new line right after a span is not said before. A span holds the moments from its start
+    up to, not including, its end."""
+
+    seen: set[tuple[str, ...]] = set()
+    for other in earlier:
+        seen |= _word_runs(other)
+    if not seen:
+        return []
+    words: list[str] = []
+    owner: list[int] = []
+    for index, line in enumerate(lines):
+        for word in _line_words(line):
+            words.append(word)
+            owner.append(index)
+    # One pass: a run that matches covers its words up to ``until``
+    total = [0] * len(lines)
+    covered = [0] * len(lines)
+    until = 0
+    for i, line_index in enumerate(owner):
+        if i + REPEAT_WORDS <= len(words) and tuple(words[i : i + REPEAT_WORDS]) in seen:
+            until = i + REPEAT_WORDS
+        total[line_index] += 1
+        covered[line_index] += i < until
+    stretches: list[list[float]] = []
+    open_stretch = False
+    for index, line in enumerate(lines):
+        if not total[index]:
+            continue
+        if covered[index] / total[index] < REPEAT_LINE_SHARE:
+            open_stretch = False
+            continue
+        end = line.start + line.duration
+        if index + 1 < len(lines) and lines[index + 1].start > line.start:
+            end = min(end, lines[index + 1].start)
+        if open_stretch:
+            stretches[-1][1] = max(stretches[-1][1], end)
+        else:
+            stretches.append([line.start, end])
+            open_stretch = True
+    spans: list[list[float]] = []
+    for start, end in stretches:
+        if spans and start - spans[-1][1] < REPEAT_GAP_SECONDS:
+            spans[-1][1] = max(spans[-1][1], end)
+        else:
+            spans.append([start, end])
+    return [(start, end) for start, end in spans if end - start >= REPEAT_MIN_SECONDS]
+
+
+def _in_spans(moment: float, spans: Sequence[tuple[float, float]]) -> bool:
+    return any(start <= moment < end for start, end in spans)
+
+
+def repeated_share(lines: Sequence[CaptionLine], spans: Sequence[tuple[float, float]]) -> float:
+    """The share of the words of ``lines`` that stand in lines inside ``spans``."""
+
+    total = inside = 0
+    for line in lines:
+        count = len(_line_words(line))
+        total += count
+        if _in_spans(line.start, spans):
+            inside += count
+    return inside / total if total else 0.0
+
+
+def without_spans(
+    lines: Sequence[CaptionLine], spans: Sequence[tuple[float, float]]
+) -> list[CaptionLine]:
+    """The lines whose start is in none of ``spans``: what was not said before."""
+
+    return [line for line in lines if not _in_spans(line.start, spans)]
+
+
 __all__ = [
     "CaptionLine",
     "DUTCH_WINDOW",
+    "GeminiLimitError",
+    "REPEAT_DAYS",
     "SHOWS_FILE",
     "Talkshow",
     "TalkshowFeedReader",
@@ -376,10 +633,15 @@ __all__ = [
     "clock",
     "duration_of",
     "fetch_transcript",
+    "gemini_transcript",
     "load_talkshows",
     "marked_text",
     "parse_clock",
+    "parse_timed_text",
+    "repeated_share",
+    "repeated_spans",
     "sections",
     "text_between",
     "video_url",
+    "without_spans",
 ]

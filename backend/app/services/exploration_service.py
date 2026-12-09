@@ -101,8 +101,13 @@ class ExplorationService:
         country_mapping: CountryMapping | CountryIndex | None = None,
         places_service: EventPlacesService | None = None,
         coverage_service: EventCoverageService | None = None,
+        loose_service: Any | None = None,
     ) -> None:
         self.settings = settings or get_settings()
+        # Nog niet in de krant (Story 14.52): the service of the working database, unless this one
+        # was built on another database (a test) and none was given
+        self._loose_service = loose_service
+        self._loose_default = write_session_factory is None
         self._read = read_session_factory or _default_read_factory
         self._write = write_session_factory or _default_write_factory
         self.entity_service = entity_service or EventEntityService(
@@ -200,6 +205,25 @@ class ExplorationService:
             return 0
         return result.rows_inserted + result.rows_updated + result.rows_deleted
 
+    async def _refresh_loose(
+        self, event_ids: Sequence[int] | None, correlation_id: str | None
+    ) -> None:
+        """Nog niet in de krant (Story 14.52): which news no main source brings; never raises."""
+
+        try:
+            service = self._loose_service
+            if service is None:
+                if not self._loose_default:
+                    return
+                from backend.app.services.loose_items import get_loose_items_service
+
+                service = get_loose_items_service()
+            await service.refresh(event_ids)
+        except Exception as exc:  # the block may lag; the exploration goes on
+            logger.warning(
+                "loose_items_refresh_failed", error=str(exc), correlation_id=correlation_id
+            )
+
     def _disabled(self, **details: Any) -> dict[str, Any]:
         return {"skipped": True, "reason": "disabled", **details}
 
@@ -227,6 +251,7 @@ class ExplorationService:
                     raise EventNotFoundError(f"Event {event_id} not found")
                 places_changed = await self._refresh_places([event_id], correlation_id)
                 await self._refresh_coverage([event_id], correlation_id)
+                await self._refresh_loose([event_id], correlation_id)
                 await self.related_service.refresh_cache()
                 self._apply_entities_to_cache(entities)
                 title = extract_title_from_summary(summary) if summary else None
@@ -270,6 +295,7 @@ class ExplorationService:
                 )
                 places_changed = await self._refresh_places(entities.events_written, correlation_id)
                 await self._refresh_coverage(entities.events_written, correlation_id)
+                await self._refresh_loose(None, correlation_id)
                 self._apply_entities_to_cache(entities)
                 relations = await self.related_service.refresh(
                     active, refresh_cache=False, correlation_id=correlation_id

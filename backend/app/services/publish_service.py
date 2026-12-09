@@ -137,6 +137,8 @@ PUBLISHED_TABLES: tuple[PublishedTable, ...] = (
     PublishedTable("event_documents", window=_shown("t.event_id")),
     PublishedTable("event_places", key=("event_id", "place_key"), window=_shown("t.event_id")),
     PublishedTable("event_coverage", key=("event_id",), window=_shown("t.event_id")),
+    # Doorzoeken in rondes (Story 14.53): what was looked up per open question
+    PublishedTable("event_questions", window=_shown("t.event_id")),
     PublishedTable("outlet_patterns", key=("outlet",)),
     PublishedTable("pm_entities"),
     PublishedTable("pm_relations"),

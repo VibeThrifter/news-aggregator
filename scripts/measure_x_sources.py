@@ -36,6 +36,7 @@ from dotenv import load_dotenv
 
 from backend.app.services.bluesky_search import BlueskySearchError, search_bluesky_posts
 from backend.app.services.mastodon_search import MastodonSearchError, search_mastodon_posts
+from backend.app.services.x_sources import OTHER_NEWS_SITES
 from backend.app.services.x_web_search import SearchBlockedError, search_x_posts
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -139,7 +140,10 @@ async def load_events(ids: list[int] | None, since: str | None) -> tuple[list[di
                       join articles a on a.id = ea.article_id
                      where ea.event_id = e.id and not coalesce(a.is_international, false)) as outlets,
                    (select array_agg(distinct a.url) from event_articles ea
-                      join articles a on a.id = ea.article_id where ea.event_id = e.id) as urls
+                      join articles a on a.id = ea.article_id where ea.event_id = e.id) as urls,
+                   (select array_agg(distinct a.title) from event_articles ea
+                      join articles a on a.id = ea.article_id
+                     where ea.event_id = e.id and not coalesce(a.is_international, false)) as headlines
               from events e
               join lateral (select * from llm_insights where event_id = e.id
                              order by generated_at desc limit 1) i on true
@@ -232,7 +236,9 @@ def google_search(event: dict) -> dict:
     cache = OUT / f"google-{event['id']}.json"
     if cache.exists():
         return json.loads(cache.read_text())
-    found = asyncio.run(search_x_posts(event["title"], event["first"]))
+    found = asyncio.run(
+        search_x_posts(event["title"], event["first"], headlines=event.get("headlines") or ())
+    )
     result = {
         "text": "\n".join(f"{post.url} | " for post in found),
         "usd": 0.0,
@@ -402,6 +408,8 @@ def main() -> None:
         "instagram.com", "tiktok.com", "linkedin.com", "substack.com", "medium.com", "spotify.com",
         "apple.com", "omny.fm", "netflix.com", "max.com", "",
     }
+    # News sites that are no source of the app (Joop)
+    news_sites |= OTHER_NEWS_SITES
 
     spent = 0.0
     rows = []

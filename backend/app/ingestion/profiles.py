@@ -44,6 +44,11 @@ class SourceProfile(BaseModel):
     # fetched; otherwise each became a news item of its own and cost an analysis
     skip_urls: List[str] = Field(default_factory=list)
     skip_titles: List[str] = Field(default_factory=list)
+    # A text with fewer words is no article for us: a page behind a paywall (De Groene gives ~50
+    # words), a quiz or a teaser. Such an item is not stored (and not fetched again this run)
+    min_words: Optional[int] = None
+    # robots.txt's Crawl-Delay: at least this many seconds between two page fetches of the source
+    crawl_delay: Optional[float] = None
 
     @field_validator("skip_urls", "skip_titles")
     @classmethod

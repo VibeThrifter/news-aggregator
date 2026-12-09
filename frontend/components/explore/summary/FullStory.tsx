@@ -27,17 +27,18 @@ function isBoldLine(children: ReactNode): boolean {
 
 /**
  * The whole summary in the page, in the letter of its first paragraph. What happened comes first;
- * what people think of it ("Wie vindt wat?", Story 14.48) stands in its own block under it, so an
- * opinion is never read as part of the course of events.
+ * what people think of it follows under the fixed heading "Wie vindt wat?" (Story 14.48), in the
+ * same letter and layout as the rest, without a box (owner 2026-12-07).
  */
 export function FullStory({ markdown }: { markdown: string }) {
   const { story, opinions } = useMemo(() => splitOpinions(markdown), [markdown]);
   if (!opinions) return <Story markdown={markdown} />;
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {story ? <Story markdown={story} /> : null}
-      <section aria-label={OPINIONS_HEADING} className="rounded-2xl border border-paper-300 bg-paper-100 px-4 py-4">
-        <h3 className="mb-3 font-serif text-lg font-bold leading-snug text-ink-900">{OPINIONS_HEADING}</h3>
+      <section aria-label={OPINIONS_HEADING} className="space-y-4">
+        {/* Like every other heading in the summary */}
+        <h3 className="pt-2 font-serif text-lg font-bold leading-snug text-ink-900">{OPINIONS_HEADING}</h3>
         <Story markdown={opinions} />
       </section>
     </div>

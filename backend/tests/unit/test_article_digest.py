@@ -21,6 +21,7 @@ from backend.app.services.article_digest import (
     PROMPT_TEMPLATE_PATH,
     ArticleDigestService,
     build_digest_prompt,
+    without_text_remark,
 )
 from backend.tests.unit._exploration_fixtures import make_session_factory, make_settings
 
@@ -33,9 +34,14 @@ class FakeClient:
 
     provider = "mistral"
 
-    def __init__(self, *, fail: bool = False, error: Exception | None = None) -> None:
+    def __init__(
+        self, *, fail: bool = False, error: Exception | None = None, gist: str | None = None
+    ) -> None:
         self.prompts: list[str] = []
         self.error = error or (RuntimeError("LLM kapot") if fail else None)
+        self.gist = (
+            gist or "  NordVind  wil in Nederland groeien;\nDijkerhoven is het eerste park. "
+        )
 
     async def generate_json(
         self, prompt: str, schema_class: type, *, correlation_id: str | None = None
@@ -43,9 +49,7 @@ class FakeClient:
         self.prompts.append(prompt)
         if self.error:
             raise self.error
-        payload = schema_class(
-            kern="  NordVind  wil in Nederland groeien;\nDijkerhoven is het eerste park. "
-        )
+        payload = schema_class(kern=self.gist)
         return LLMGenericResult(
             provider="mistral", model="mistral-small-latest", payload=payload, raw_content="{}"
         )
@@ -118,9 +122,78 @@ def test_prompt_puts_the_text_last_and_says_when_there_is_only_a_headline() -> N
     assert "TEKST (mogelijk ingekort):\nTekst met {title}" in with_text
     without = build_digest_prompt(TEMPLATE, source_name="DW", title="Kop", text=None)
     assert "alleen een kop" in without
+    # Told that the text could not be fetched, the model wrote that to the reader
+    assert "opgehaald" not in without
     # The shipped template has all placeholders
     template = PROMPT_TEMPLATE_PATH.read_text(encoding="utf-8")
     assert all(key in template for key in ("{source_name}", "{title}", "{text_block}"))
+
+
+@pytest.mark.parametrize(
+    ("gist", "expected"),
+    [
+        (
+            "Kiev beschadigt de brug over de Krim, en Moskou reageert. Meer dan de kop is niet "
+            "beschikbaar, omdat de tekst niet kon worden opgehaald.",
+            "Kiev beschadigt de brug over de Krim, en Moskou reageert.",
+        ),
+        (
+            "Elon Musk belooft elk kind een aandeel. Alleen de kop was beschikbaar; de tekst van "
+            "het artikel kon niet worden opgehaald.",
+            "Elon Musk belooft elk kind een aandeel.",
+        ),
+        (
+            "Netflix schrapt 6% van zijn banen. De tekst is niet opgehaald, dus meer kan ik niet "
+            "melden.",
+            "Netflix schrapt 6% van zijn banen.",
+        ),
+        (
+            "OpenAI is aangeklaagd. Het artikel bevat verder geen tekst, alleen de kop.",
+            "OpenAI is aangeklaagd.",
+        ),
+        (
+            'Alleen de kop is beschikbaar: "De resultaten van Nvidia verbergen de problemen niet."',
+            "De resultaten van Nvidia verbergen de problemen niet.",
+        ),
+        (
+            "Er is alleen de kop beschikbaar: de campagne om Huang terug te krijgen. Meer tekst "
+            "kon niet worden opgehaald, dus over de achtergrond valt niets te melden.",
+            "De campagne om Huang terug te krijgen.",
+        ),
+        (
+            'Kop van het artikel: "God, wapens en grieven: Alberta wil weg." De tekst kon niet '
+            "worden opgehaald, dus verder is er niets te melden.",
+            "God, wapens en grieven: Alberta wil weg.",
+        ),
+        (
+            'Kop: "Inter tegen Club Brugge – opstellingen 13-10". De tekst van het artikel was '
+            "niet beschikbaar.",
+            "Inter tegen Club Brugge – opstellingen 13-10.",
+        ),
+    ],
+)
+def test_a_headline_gist_loses_what_it_says_about_the_missing_text(
+    gist: str, expected: str
+) -> None:
+    assert without_text_remark(gist) == expected
+
+
+@pytest.mark.parametrize(
+    "gist",
+    [
+        # "Kop" is also a head and a lead
+        "Bij de aanslag raakte alleen de kop van het standbeeld beschadigd. De dader is gevlucht.",
+        "Raye gaat met elf nominaties aan kop. Meer dan de kop van het klassement telt niet.",
+        "Trump: alleen de kop van Maduro telt.",
+        # A text that is news itself
+        "Het akkoord is rond. De tekst van het akkoord is nog niet beschikbaar.",
+        "Het wedstrijdschema en informatie over live-uitzendingen zijn beschikbaar.",
+        # Nothing else in it: better the remark than an empty balloon
+        "Meer dan de kop is niet beschikbaar.",
+    ],
+)
+def test_a_headline_gist_keeps_sentences_that_are_news(gist: str) -> None:
+    assert without_text_remark(gist) == gist
 
 
 def test_payload_collapses_whitespace() -> None:
@@ -164,6 +237,22 @@ async def test_without_article_text_the_gist_is_based_on_the_headline(text: str 
         outcome = await make_service(factory, client=client, text=text).digest_article(article_id)
         assert outcome.digest["basis"] == "title"
         assert "alleen een kop" in client.prompts[0]
+    finally:
+        await engine.dispose()
+
+
+async def test_the_stored_gist_of_a_headline_says_nothing_about_the_missing_text() -> None:
+    factory, engine = await make_session_factory()
+    try:
+        article_id = await add_article(factory)
+        said = "Kiev beschadigt de Krimbrug. Meer dan de kop is niet beschikbaar."
+        headline = make_service(factory, client=FakeClient(gist=said), text=None)
+        assert (await headline.digest_article(article_id)).digest["nl"] == (
+            "Kiev beschadigt de Krimbrug."
+        )
+        # With the text read, the gist is the model's: such a sentence can be the news
+        read = make_service(factory, client=FakeClient(gist=said))
+        assert (await read.digest_article(article_id)).digest["nl"] == said
     finally:
         await engine.dispose()
 

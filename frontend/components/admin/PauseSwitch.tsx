@@ -33,7 +33,7 @@ export function PauseSwitch() {
   };
 
   return (
-    <AdminCard id="pause-title" title="Nieuws ophalen" subtitle="Op pauze komt er geen nieuws bij en maakt de backend geen analyses; de website toont wat er is">
+    <AdminCard id="pause-title" title="Pauze" subtitle="Op pauze komt er geen nieuws bij en maakt de backend geen analyses; de website toont wat er is">
       {isLoading ? <p className="text-sm text-ink-500">Laden…</p> : null}
       {error && !data ? <p className="text-sm text-ink-500">De backend is niet bereikbaar.</p> : null}
       {data ? (

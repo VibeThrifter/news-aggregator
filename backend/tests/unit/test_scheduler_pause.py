@@ -19,6 +19,7 @@ KEEPS_RUNNING = {
     "llm_usage",
     "voice_search",
     "bias_requests",
+    "post_searches",
     "publish_supabase",
     # the propaganda model works off its queue (owner 2026-11-19)
     "entity_research",
@@ -108,3 +109,19 @@ async def test_pausing_twice_keeps_the_first_moment(tmp_path) -> None:
     second = scheduler.set_paused(True)["since"]
 
     assert first == second
+
+
+@pytest.mark.asyncio
+async def test_the_second_look_pauses_with_the_news(tmp_path, monkeypatch) -> None:
+    """Story 14.54: it asks the LLM by itself."""
+    module, scheduler = _scheduler(tmp_path)
+    monkeypatch.setattr(scheduler.settings, "event_second_look_enabled", True)
+    scheduler.start()
+    try:
+        assert _next_runs(scheduler)["event_second_look"] is not None
+        scheduler.set_paused(True)
+        assert "event_second_look" in module.PAUSED_JOB_IDS
+        assert _next_runs(scheduler)["event_second_look"] is None
+        assert "event_second_look_last_run" in scheduler.get_job_status()
+    finally:
+        scheduler.scheduler.shutdown(wait=False)

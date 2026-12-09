@@ -34,6 +34,7 @@ from backend.app.services.document_texts import (
     documents_on,
     phase_one_clause,
 )
+from backend.app.services.event_stories import other_story_news
 from backend.app.services.llm_config_service import get_llm_config_service
 from backend.app.services.social_posts import PLATFORM_NAMES, POST_SOURCES
 from backend.app.services.talkshow_flags import not_talkshow_clause, reanalyse_on
@@ -81,6 +82,8 @@ COPY_NOTE = (
 # per article, those of public bodies first. Until 2026-11-15 the analysis read the text without
 # them and could call a claim unsourced while the article linked the Kamerbrief it came from.
 PROMPT_LINKS_PER_ARTICLE = 5
+# The keyword step (foreign search) reads this many Dutch headlines of the item, oldest first
+KEYWORD_HEADLINES = 5
 LINK_NOTE = (
     "Links in de tekst: de pagina's waar een artikel in zijn tekst naar linkt. Zo noemt het een "
     "bron: een Kamerstuk of rapport waar een bewering vandaan komt, of het bericht (op X) waarin "
@@ -95,7 +98,11 @@ TALKSHOW_NOTE = (
     'Talkshow: een bron met "Type: talkshow" is geen artikel maar een verslag van een onderwerp uit '
     "een talkshow, door AI geschreven uit de automatische ondertiteling van de video (Story 14.46). "
     "Wat daar staat, is aan tafel gezegd: schrijf het toe aan wie het zei, in die talkshow. Een "
-    'spreker zonder naam is "een gast". Het is geen eigen verslaggeving van een medium: tel het '
+    'spreker zonder naam is "een gast". Zegt het verslag dat iets de aankondiging van het '
+    "programma is of dat de presentator een bericht van een ander voorleest, schrijf het dan zo "
+    'op ("het programma kondigt het onderwerp aan met …", "de presentator leest een bericht van '
+    '… voor"), nooit als uitspraak van een gast; een voorgelezen bericht is van de afzender. '
+    "Het is geen eigen verslaggeving van een medium: tel het "
     "niet als bevestiging van een feit, en noem iets niet ontbrekend omdat de talkshow het niet zei."
     " Wat aan tafel over de toedracht wordt verteld (wie belde of appte wie, wanneer, hoe vaak, "
     "welk bedrag) hoort in de reconstructie, als wat in die talkshow werd verteld en met het voorbehoud "
@@ -332,6 +339,9 @@ class ArticleCapsule:
     speakers: list[str] = field(default_factory=list)
     # The prompt has only the start of the text (see CLIP_NOTE)
     clipped: bool = False
+    # The stored text is only the article's introduction (De Correspondent: members only; the
+    # reader sets source_metadata.text_is_intro), so it counts as clipped
+    intro_only: bool = False
 
     @property
     def reference_time(self) -> datetime:
@@ -458,6 +468,41 @@ class PromptBuilder:
         if event is None or event.archived_at is not None:
             raise PromptBuilderError(f"Event {event_id} bestaat niet of is gearchiveerd")
         return event
+
+    async def _dutch_headlines(
+        self, session: AsyncSession, event_id: int, limit: int = KEYWORD_HEADLINES
+    ) -> list[str]:
+        """The headlines of the item's Dutch articles, oldest first, each once (no foreign
+        article, no talk show piece: its headline is the table's strongest statement)."""
+
+        stmt = (
+            select(
+                Article.title,
+                Article.published_at,
+                Article.fetched_at,
+                Article.is_international,
+                Article.source_metadata,
+            )
+            .join(EventArticle, EventArticle.article_id == Article.id)
+            .where(EventArticle.event_id == event_id)
+        )
+        rows = []
+        for row in (await session.execute(stmt)).all():
+            metadata = row.source_metadata if isinstance(row.source_metadata, dict) else {}
+            title = " ".join((row.title or "").split())
+            if row.is_international or metadata.get("talkshow") or not title:
+                continue
+            moment = row.published_at or row.fetched_at
+            if moment is not None and moment.tzinfo is None:
+                moment = moment.replace(tzinfo=timezone.utc)
+            rows.append((moment, title))
+        far = datetime.max.replace(tzinfo=timezone.utc)
+        rows.sort(key=lambda pair: pair[0] or far)
+        headlines: list[str] = []
+        for _moment, title in rows:
+            if title not in headlines:
+                headlines.append(title)
+        return headlines[:limit]
 
     async def _fetch_articles(self, session: AsyncSession, event_id: int) -> List[Article]:
         stmt = (
@@ -628,6 +673,7 @@ class PromptBuilder:
                     copy=(copies or {}).get(article.id),
                     links=_article_links(article),
                     speakers=_table_speakers(article.source_metadata),
+                    intro_only=bool((article.source_metadata or {}).get("text_is_intro")),
                 )
             )
         if articles and not capsules:
@@ -676,6 +722,10 @@ class PromptBuilder:
             if capsule.body:
                 capsule.text = _clip_text(capsule.body, level)
                 capsule.clipped = len(capsule.body) > level
+            if capsule.intro_only and not capsule.clipped:
+                # Only the start of the article: what comes after it is not read (CLIP_NOTE)
+                capsule.text = f"{(capsule.text or capsule.body).rstrip()} […]"
+                capsule.clipped = True
         selection = _read_copies_once(ordered, limit)
 
         selection.sort(key=lambda item: item.reference_time, reverse=True)
@@ -959,12 +1009,29 @@ class PromptBuilder:
         """
         async with self._sessions()() as session:
             event = await self._fetch_event(session, event_id)
+            headlines = await self._dutch_headlines(session, event_id)
+            story = await other_story_news(session, event)
 
         # Build minimal context for keyword extraction
         context_lines = [
             f"- Event ID: {event.id}",
             f"- Title: {event.title or 'unknown'}",
         ]
+        # The headlines say what happened in this item, and the other items of its story what the
+        # queries must not find (Story 14.54: with the title and the entities alone, the queries
+        # for "Rusland beschuldigt Nederland" searched the company's claim of the day before)
+        if headlines:
+            quoted = "; ".join(f"'{headline}'" for headline in headlines)
+            context_lines.append(f"- Dutch headlines, oldest first: {quoted}")
+        if story:
+            others = "; ".join(
+                (f"{item.first_seen_at:%Y-%m-%d} " if item.first_seen_at else "") + f"'{item.title}'"
+                for item in story
+            )
+            context_lines.append(
+                "- Other news items of the same story (other news, each with its own item): "
+                + others
+            )
 
         if event.description:
             context_lines.append(f"- Description: {event.description}")

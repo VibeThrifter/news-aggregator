@@ -5,6 +5,7 @@
 
 import type { AggregationResponse, ArticleBiasAnalysis, EventDocument, EventEntity, EventRelation, TalkshowQuote } from "@/lib/types";
 
+import type { Episode } from "./chronology";
 import { findOutletByName, findOutletByUrl } from "./media-landscape";
 import { normalizeUrl, slugify, urlFingerprint, urlHost } from "./normalize";
 import { splitLlmSummary } from "./summary";
@@ -59,6 +60,16 @@ export interface RawExploreArticle {
   } | null;
 }
 
+/** A news item of the same story (events.story_id, Story 14.54) */
+export interface RawStoryItem {
+  id: number;
+  slug: string | null;
+  first_seen_at: string | null;
+  article_count: number | null;
+  /** Its newest llm_insights.summary: the first line is the only title we may show (copyright) */
+  summary: string | null;
+}
+
 export interface RawExploration {
   event: {
     id: number;
@@ -68,7 +79,13 @@ export interface RawExploration {
     first_seen_at: string | null;
     last_updated_at: string | null;
     archived_at: string | null;
+    /** The story this item belongs to (Story 14.54) */
+    story_id?: number | null;
+    /** Set when all its articles moved to that item (Story 14.54) */
+    merged_into_event_id?: number | null;
   };
+  /** The items of its story with articles, this one included, oldest first (Story 14.54) */
+  story?: RawStoryItem[];
   articles: RawExploreArticle[];
   insight: AggregationResponse | null;
   entities: EventEntity[];
@@ -298,9 +315,35 @@ export function buildExploreInput(raw: RawExploration): ExploreInput {
     relations: raw.relations,
     documents: raw.documents ?? [],
     coverage: raw.coverage ?? null,
+    story: storyEpisodes(raw, summary.title ?? `Event #${raw.event.id}`),
     bias,
     availability: raw.availability,
   };
+}
+
+/**
+ * The items of this item's story as episodes, oldest first, this one included (with its own title).
+ * An item without an analysis has no title we may show (copyright) and is left out. Empty when no
+ * other item is left.
+ */
+export function storyEpisodes(raw: Pick<RawExploration, "event" | "story">, title: string): Episode[] {
+  const episodes: Episode[] = [];
+  for (const item of raw.story ?? []) {
+    if (item.id === raw.event.id || episodes.some((episode) => episode.eventId === item.id)) continue;
+    const itemTitle = splitLlmSummary(item.summary).title;
+    if (!itemTitle) continue;
+    episodes.push({ eventId: item.id, slug: item.slug ?? null, title: itemTitle, firstSeenAt: item.first_seen_at ?? null, articleCount: item.article_count ?? null });
+  }
+  if (episodes.length === 0) return [];
+  episodes.push({
+    eventId: raw.event.id,
+    slug: raw.event.slug,
+    title,
+    firstSeenAt: raw.story?.find((item) => item.id === raw.event.id)?.first_seen_at ?? raw.event.first_seen_at,
+    articleCount: raw.event.article_count,
+  });
+  const at = (episode: Episode) => (episode.firstSeenAt ? Date.parse(episode.firstSeenAt) : Number.NaN);
+  return episodes.sort((a, b) => (at(a) || 0) - (at(b) || 0) || a.eventId - b.eventId);
 }
 
 /** The video id of a YouTube link (watch?v=, youtu.be/), or null. */

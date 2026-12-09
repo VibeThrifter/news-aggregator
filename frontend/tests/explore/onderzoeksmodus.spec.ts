@@ -204,7 +204,7 @@ test.describe("Eén beeld (demo)", () => {
 
   test("follows the story: earlier and later episodes, and the usual one-outlet picture", async ({ page }) => {
     await openDemo(page);
-    await page.getByRole("button", { name: /^Ook in 2 andere nieuwsitems over dit verhaal/ }).click();
+    await page.getByRole("button", { name: /^2 andere nieuwsitems over dit verhaal/ }).click();
     // One axis: the earlier episode above this news, the later one below it
     const axis = page.getByRole("tabpanel").getByRole("region", { name: "Tijdlijn" });
     await expect(axis.getByRole("link", { name: /Dijkerhoven wil windpark van NordVind in de polder/ })).toBeVisible();

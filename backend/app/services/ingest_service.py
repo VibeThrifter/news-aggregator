@@ -8,7 +8,9 @@ orchestration method used by the scheduler according to Story 1.1 requirements.
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import AsyncGenerator
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
@@ -33,6 +35,10 @@ from backend.app.feeds.geenstijl import GeenStijlAtomReader
 from backend.app.feeds.ninefornews import NineForNewsRssReader
 from backend.app.feeds.nieuwrechts import NieuwRechtsRssReader
 from backend.app.feeds.dagelijksestandaard import DagelijkseStandaardRssReader
+from backend.app.feeds.magazines import MAGAZINE_READERS
+from backend.app.feeds.nd import NederlandsDagbladRssReader
+from backend.app.feeds.nrc import NrcRssReader
+from backend.app.feeds.vredessite import VredessiteReader
 from backend.app.feeds.indepen import IndepenRssReader
 from backend.app.feeds.eenblikopdenos import EenBlikOpDeNosReader
 from backend.app.ingestion import (
@@ -110,6 +116,9 @@ class IngestService:
         self.session_factory = session_factory or get_sessionmaker()
         self.enrichment_service = ArticleEnrichmentService(session_factory=self.session_factory)
         self.event_service = EventService(session_factory=self.session_factory)
+        # Items whose text had fewer words than their profile's min_words (a paywalled page): not
+        # fetched again while this process runs
+        self._too_short: set[str] = set()
         self._register_readers()
 
     def _register_readers(self) -> None:
@@ -212,6 +221,29 @@ class IngestService:
             self.readers[indepen_reader.id] = indepen_reader
             self.reader_profiles[indepen_reader.id] = indepen_profile
             logger.info("Registered feed reader", reader_id=indepen_reader.id, url=self.settings.rss_indepen_url)
+
+            # Register NRC (a main source since 2026-12-08; the page gives the text)
+            nrc_profile = self._resolve_profile(
+                NrcRssReader.reader_id, default_url=NrcRssReader.default_url
+            )
+            nrc_reader = NrcRssReader(str(nrc_profile.feed_url or NrcRssReader.default_url))
+            self.readers[nrc_reader.id] = nrc_reader
+            self.reader_profiles[nrc_reader.id] = nrc_profile
+            logger.info("Registered feed reader", reader_id=nrc_reader.id, url=nrc_reader.feed_url)
+
+            # Register the supplementary sources that only join news: the magazines
+            # (feeds/magazines.py), the Nederlands Dagblad and the Vredessite (2026-12-08)
+            for magazine_cls in (*MAGAZINE_READERS, NederlandsDagbladRssReader, VredessiteReader):
+                magazine_profile = self._resolve_profile(
+                    magazine_cls.reader_id, default_url=magazine_cls.default_url
+                )
+                magazine_url = str(magazine_profile.feed_url or magazine_cls.default_url)
+                magazine_reader = magazine_cls(magazine_url)
+                self.readers[magazine_reader.id] = magazine_reader
+                self.reader_profiles[magazine_reader.id] = magazine_profile
+                logger.info(
+                    "Registered feed reader", reader_id=magazine_reader.id, url=magazine_url
+                )
 
             # Register Een Blik op de NOS RSS reader
             eenblikopdenos_profile = self._resolve_profile("eenblikopdenos_rss", default_url=self.settings.rss_eenblikopdenos_url)
@@ -562,6 +594,8 @@ class IngestService:
         await session.commit()
         cutoff = datetime.now(timezone.utc) - timedelta(hours=CURRENT_NEWS_HOURS)
         too_old = 0
+        # robots.txt's Crawl-Delay (the profile's crawl_delay): when this poll last fetched a page
+        last_page_fetch: Optional[float] = None
         headers = {"User-Agent": (profile.user_agent if profile and profile.user_agent else "News360Ingest/0.1")}
         if profile and profile.headers:
             headers.update(profile.headers)
@@ -591,6 +625,8 @@ class IngestService:
                         url=item.url,
                     )
                     continue
+                if (item.guid or item.url) in self._too_short:
+                    continue
 
                 # Check if feed already provides full content (e.g., GeenStijl Atom feed);
                 # a feed whose pages hold no text (YouTube) never has its page fetched
@@ -608,6 +644,11 @@ class IngestService:
                         summary=full_text_from_feed[:320]
                     )
                 else:
+                    if profile and profile.crawl_delay and last_page_fetch is not None:
+                        wait = profile.crawl_delay - (time.monotonic() - last_page_fetch)
+                        if wait > 0:
+                            await asyncio.sleep(wait)
+                    last_page_fetch = time.monotonic()
                     try:
                         html = await fetch_article_html(
                             item.url,
@@ -687,6 +728,25 @@ class IngestService:
                                 )
                                 yield {"status": "parse_failures", "article_id": None}
                                 continue
+
+                # A page that shows only the start of the article without its lead (the Nederlands
+                # Dagblad): the feed's lead goes before it (feeds/magazines.py, ``paywalled``)
+                lead = item.source_metadata.get("lead_from_feed")
+                if lead and parsed.text and lead[:60] not in parsed.text:
+                    parsed = replace(parsed, text=f"{lead}\n{parsed.text}")
+
+                # Too little text to be an article (a paywalled page, a quiz): source_profiles.yaml
+                min_words = profile.min_words if profile else None
+                if min_words and len((parsed.text or "").split()) < min_words:
+                    self._too_short.add(item.guid or item.url)
+                    logger_ctx.info(
+                        "skipping_short_text",
+                        words=len((parsed.text or "").split()),
+                        min_words=min_words,
+                        title=item.title,
+                        url=item.url,
+                    )
+                    continue
 
                 persistence = await repo.upsert_from_feed_item(item, parsed)
                 if persistence.created:

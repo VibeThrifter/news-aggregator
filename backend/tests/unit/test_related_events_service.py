@@ -269,7 +269,8 @@ async def test_missing_events_are_evicted_from_cache() -> None:
         settings=make_settings(), read_session_factory=factory, write_session_factory=factory
     )
     await service.refresh_cache()
-    service.cache.upsert_event(CachedEvent(event_id=777, title="Spook"), unit_vector(1.0))
+    ghost = CachedEvent(event_id=777, title="Spook", article_count=3)
+    service.cache.upsert_event(ghost, unit_vector(1.0))
     result = await service.refresh([a, 888], refresh_cache=False)
     assert result.missing == [888]
     assert 777 not in service.cache.events
@@ -343,3 +344,18 @@ async def test_cache_delta_refresh_picks_up_changes() -> None:
     assert full["full"] is True and full["events_loaded"] == 3
     assert service.cache.stats()["events_with_entities"] == 1
     await engine.dispose()
+
+
+def test_items_without_articles_are_no_candidates() -> None:
+    """A merged item (no articles left, Story 14.54) is never a related event."""
+
+    names = {"person:a": "A", "org:b": "B"}
+    cache = _cache_with(
+        {
+            1: {"vector": unit_vector(1.0), "entities": names},
+            2: {"vector": unit_vector(1.0), "entities": names, "articles": 0},
+            3: {"vector": unit_vector(1.0, 0.1), "entities": names},
+        }
+    )
+    assert not cache.is_candidate(2)
+    assert [pair.related_id for pair in cache.top_related(1, PARAMS)] == [3]

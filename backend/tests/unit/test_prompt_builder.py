@@ -232,6 +232,25 @@ def test_a_clipped_text_says_so() -> None:
     assert block.startswith(CLIP_NOTE)
 
 
+def test_an_introduction_reads_as_a_clipped_text() -> None:
+    """De Correspondent is for members: only the feed's introduction is stored. What the article
+    says after it is not "missing" at that outlet."""
+    from backend.app.llm.prompt_builder import CLIP_NOTE
+
+    builder = PromptBuilder(settings=Settings())
+    intro = _capsule(1, "De Correspondent", hours_ago=1)
+    intro.body = "Een suikertaks werkt. Maar wie betaalt hem?"
+    intro.intro_only = True
+    short = _capsule(2, "Trouw", hours_ago=2)
+    short.body = "Een kort bericht."
+
+    block = builder._format_article_capsules(builder._select_balanced_subset([intro, short], limit=16))
+
+    assert "   Tekst (ingekort):\n    Een suikertaks werkt. Maar wie betaalt hem? […]" in block
+    assert "   Tekst:\n    Een kort bericht." in block
+    assert block.startswith(CLIP_NOTE)
+
+
 def test_a_find_without_text_does_not_stop_the_analysis() -> None:
     """A find of Zoek met AI counts with its digest; an article without any text is left out
     (event 8786 stayed at 5 of 17 articles because one find had no text)."""
@@ -558,6 +577,9 @@ def test_a_talk_show_piece_gives_its_checked_speakers() -> None:
     assert block.count("Sprekers aan tafel: ") == 1  # the piece only, not the newspaper article
     assert block.startswith(TALKSHOW_NOTE)
     assert "reconstructie" in TALKSHOW_NOTE and "meningen" in TALKSHOW_NOTE
+    # 2026-12-09: an announcement or a message read out is never a guest's statement
+    assert "de presentator leest een bericht van … voor" in TALKSHOW_NOTE
+    assert "een voorgelezen bericht is van de afzender" in TALKSHOW_NOTE
 
 
 @pytest.mark.asyncio

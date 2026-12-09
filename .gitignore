@@ -73,6 +73,8 @@ data/cookies/
 data/vector_index.bin
 data/vector_index.meta.json
 data/scheduler_state.json
+# Talkshows (Story 14.46): Gemini's free calls of today
+data/talkshows_gemini_state.json
 data/local-db/
 # Aan tafel (Story 14.46): measurement runs with cached YouTube captions (never in git)
 data/talkshow-measure/
@@ -81,3 +83,7 @@ data/statements-measure/
 # Op X (Story 14.50) and Overheidsstukken (Story 14.51): answers of the pilot and measurement runs
 data/x-pilot/
 data/documents-measure/
+# Eén gebeurtenis, één bericht (Story 14.54): the labelled cases (article texts), the answers of the
+# measurement runs and the dry runs of the second look and the foreign search; the example stays
+data/event-assignment-measure/*
+!data/event-assignment-measure/cases.example.json

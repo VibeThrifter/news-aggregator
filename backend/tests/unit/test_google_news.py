@@ -11,6 +11,7 @@ from backend.app.feeds.google_news import (
     GoogleNewsReader,
     GoogleNewsReaderError,
     fetch_international_articles,
+    own_description,
 )
 from backend.app.services.country_detector import Country, GoogleNewsParams
 
@@ -131,7 +132,9 @@ class TestGoogleNewsReader:
         assert len(articles) == 2
         assert articles[0].source_name == "Times of Israel"
         assert articles[1].source_name == "Haaretz"
-        assert all(a.source_country == "IL" for a in articles)
+        # The outlet's country comes from its own address, never from the edition that was searched
+        # (c6cf736); the decoder is mocked to give the Google link back, and that names no country
+        assert all(a.source_country is None for a in articles)
         assert all(a.is_international for a in articles)
 
     @pytest.mark.asyncio
@@ -222,6 +225,28 @@ class TestGoogleNewsReader:
         assert cleaned == "This is bold and linked text."
         assert "<" not in cleaned
         assert ">" not in cleaned
+
+    def test_a_cluster_description_keeps_only_the_articles_own_line(self, israel_country):
+        """Google lists the other outlets' headlines under the article's own; stored whole, the
+        analysis read them as that article's text (item 12088, 2026-12-09)."""
+        reader = GoogleNewsReader(israel_country)
+        cluster = (
+            '<ol><li><a href="https://news.google.com/rss/articles/a">Ukraine Attacks Kerch '
+            'Bridge</a>&nbsp;&nbsp;<font color="#6f6f6f">The New York Times</font></li>'
+            '<li><a href="https://news.google.com/rss/articles/b">Missiles From Startup Helped '
+            'Destroy Bridge</a>&nbsp;&nbsp;<font color="#6f6f6f">Bloomberg.com</font></li></ol>'
+        )
+        single = (
+            '<a href="https://news.google.com/rss/articles/a">How Ukraine struck the bridge</a>'
+            '&nbsp;&nbsp;<font color="#6f6f6f">The Guardian</font>'
+        )
+
+        own = reader._clean_html(own_description(cluster))
+
+        assert own == "Ukraine Attacks Kerch Bridge&nbsp;&nbsp;The New York Times"
+        assert "Bloomberg" not in own
+        assert own_description(single) == single
+        assert own_description(None) == ""
 
     def test_parse_date_from_published(self, israel_country):
         """Test date parsing from published field."""

@@ -11,12 +11,15 @@ import { OWN_KINDS, OWN_KINDS_BY_TAB } from "@/lib/explore/own";
 import { postsOf } from "@/lib/explore/posts";
 import { useExploreStore } from "@/lib/explore/store";
 import type { Finding, TabId } from "@/lib/explore/types";
+import { questionsOfKinds } from "@/lib/research";
 
 import { useExplore } from "../ExploreContext";
 import { BiasRequestPanel, useBiasRequest } from "./BiasRequest";
 import { FindingRow } from "./FindingRow";
 import { numberLines, verbLines } from "@/lib/explore/texts";
 import { OntbreektTab } from "./OntbreektTab";
+import { Researched, useQuestions } from "./Researched";
+import { useResearch } from "./ResearchPanel";
 import { VerbsCard } from "./VerbsCard";
 import { OthersSection, useSharedGroups } from "./Others";
 import { OwnAdd } from "./OwnForm";
@@ -27,6 +30,10 @@ import { ScrollRow } from "../ui/ScrollRow";
 import { OwnVoiceCard, useHearingCount, useOwnVoiceCount } from "../sources/Standards";
 
 const NONE: never[] = [];
+
+/** Nagezocht under "Klopt het?" (Story 14.53): the claims and contradictions that were looked up */
+const KLOPT_RESEARCHED = ["bewering", "tegenspraak"] as const;
+const ONTBREEKT_RESEARCHED = ["stem", "context"] as const;
 
 const ROW_ORDER: Partial<Record<TabId, Finding["type"][]>> = {
   klopt: ["claim", "statistic", "fallacy", "contradiction"],
@@ -46,6 +53,9 @@ export function FindingsTabs() {
   const { groups: others } = useSharedGroups();
   // Coloured sentences on request (Story 10.7): the button, or that it runs, can be all there is
   const bias = useBiasRequest();
+  // Nagezocht (Story 14.53): what was looked up, or the button "Zoek verder", can be all there is
+  const questions = useQuestions();
+  const research = useResearch();
   // Journalistieke maatstaven (Story 14.44): wederhoor under "Wie praat?", opinion under "Hoe gebracht?"
   const hearings = useHearingCount();
   const ownVoice = useOwnVoiceCount();
@@ -65,7 +75,7 @@ export function FindingsTabs() {
     const of = (tab: TabId) => byTab.get(tab)?.length ?? 0;
     const map = new Map<TabId, number>([
       ["invalshoeken", dutch >= 2 ? of("invalshoeken") : 0],
-      ["klopt", of("klopt")],
+      ["klopt", of("klopt") + questionsOfKinds(questions, KLOPT_RESEARCHED).length],
       // Who speaks, the texts more outlets bring and the sources you added
       [
         "stemmen",
@@ -75,7 +85,7 @@ export function FindingsTabs() {
           // Who wrote about it on X or Bluesky (Story 14.50)
           postsOf(input).length,
       ],
-      ["ontbreekt", of("ontbreekt") + numberLines(input).length],
+      ["ontbreekt", of("ontbreekt") + numberLines(input).length + questionsOfKinds(questions, ONTBREEKT_RESEARCHED).length],
       ["vragen", of("vragen")],
       ["gebracht", (byTab.get("gebracht") ?? []).filter((finding) => finding.type !== "tone" || finding.outletKeys.length > 0).length + ownVoice + verbLines(input).length],
       [
@@ -93,7 +103,7 @@ export function FindingsTabs() {
       map.set("stemmen", 1);
     }
     return map;
-  }, [byTab, input, speakers, hearings, ownVoice]);
+  }, [byTab, input, speakers, hearings, ownVoice, questions]);
 
   const visible = TABS.filter(
     (tab) =>
@@ -101,6 +111,7 @@ export function FindingsTabs() {
       tab.id === composing ||
       (tab.id === forced && chosen === forced) ||
       (tab.id === "gebracht" && bias.show) ||
+      (tab.id === "ontbreekt" && research.show) ||
       others.some((group) => OWN_KINDS[group.lead.kind].tab === tab.id),
   );
   const current = visible.find((tab) => tab.id === chosen)?.id ?? visible[0]?.id ?? null;
@@ -186,6 +197,7 @@ export function FindingsTabs() {
               ))}
           </ul>
         )}
+        {current === "klopt" ? <Researched kinds={KLOPT_RESEARCHED} /> : null}
         {current === "gebracht" ? <VerbsCard /> : null}
         {current === "gebracht" ? <OwnVoiceCard /> : null}
         {current === "gebracht" && bias.show ? <BiasRequestPanel state={bias} /> : null}

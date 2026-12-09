@@ -345,6 +345,21 @@ CURATED_ALIASES: dict[int, tuple[str, tuple[str, ...]]] = {
         "De Dagelijkse Standaard",
         ("De Dagelijkse Standaard", "Dagelijkse Standaard", "dagelijksestandaard.nl"),
     ),
+    10: ("NRC", ("NRC", "NRC Handelsblad", "nrc.nl")),
+    # The magazines (supplementary sources, 2026-12-07)
+    491: (
+        "EW (Elsevier Weekblad)",
+        ("EW", "EW Magazine", "Elsevier Weekblad", "ewmagazine.nl"),
+    ),
+    824: ("Wynia's Week", ("Wynia's Week", "Wynias Week", "wyniasweek.nl")),
+    265: ("Vrij Nederland", ("Vrij Nederland", "vn.nl")),
+    264: ("De Groene Amsterdammer", ("De Groene Amsterdammer", "De Groene", "groene.nl")),
+    257: ("Follow the Money", ("Follow the Money", "FTM", "ftm.nl")),
+    327: ("OneWorld", ("OneWorld", "oneworld.nl")),
+    13: ("De Correspondent", ("De Correspondent", "decorrespondent.nl")),
+    # Supplementary sources of 2026-12-08 (the Vredessite is not in the pm)
+    4974: ("Reporters Online", ("Reporters Online", "reportersonline.nl")),
+    563: ("Nederlands Dagblad", ("Nederlands Dagblad", "nd.nl")),
 }
 
 # Demo slice (scripts/export_pm_demo_slice.py): the outlets of the demo event + two owners.

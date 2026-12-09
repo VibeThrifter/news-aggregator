@@ -91,7 +91,7 @@ async def test_a_manual_run_counts_as_the_days_run(monkeypatch, tmp_path) -> Non
         return True
 
     class _Maintenance:
-        async def run(self, correlation_id=None):
+        async def run(self, correlation_id=None, archive=True):
             return SimpleNamespace(as_dict=lambda: {"events_archived": 3})
 
     monkeypatch.setattr(module, "ensure_healthy_connection", healthy)
@@ -101,6 +101,29 @@ async def test_a_manual_run_counts_as_the_days_run(monkeypatch, tmp_path) -> Non
 
     assert result["success"] is True
     assert datetime.now(timezone.utc) - _last_run(scheduler) < timedelta(minutes=1)
+
+
+@pytest.mark.asyncio
+async def test_nothing_is_archived_while_the_news_is_paused(monkeypatch, tmp_path) -> None:
+    module, scheduler, _ = _scheduler(monkeypatch, tmp_path)
+    asked: list[bool] = []
+
+    async def healthy() -> bool:
+        return True
+
+    class _Maintenance:
+        async def run(self, correlation_id=None, archive=True):
+            asked.append(archive)
+            return SimpleNamespace(as_dict=lambda: {"events_archived": 0})
+
+    monkeypatch.setattr(module, "ensure_healthy_connection", healthy)
+    scheduler._maintenance_service = _Maintenance()
+
+    await scheduler.run_event_maintenance_now()
+    monkeypatch.setattr(scheduler, "paused_since", lambda: "2026-11-19T19:55:59+00:00")
+    await scheduler.run_event_maintenance_now()
+
+    assert asked == [True, False]
 
 
 def test_the_job_looks_every_hour_from_a_few_minutes_after_the_start(monkeypatch, tmp_path) -> None:

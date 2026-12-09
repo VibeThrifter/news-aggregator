@@ -156,6 +156,40 @@ class Settings(BaseSettings):
         le=10,
         description="Maximum articles to fetch per country during enrichment"
     )
+    # World press (Story 14.54 D, 2026-12-08): news abroad that at least this many Dutch outlets
+    # bring is also searched in the US, British, German and French editions of Google News, keeping
+    # only the outlets of backend/app/data/world_press.yaml. Each find costs one digest (Article
+    # Digest), hence the cap per news item
+    international_world_press_enabled: bool = Field(
+        default=True,
+        description="Search the world press (world_press.yaml) for news abroad",
+    )
+    international_world_press_min_outlets: int = Field(
+        default=2,
+        ge=1,
+        le=20,
+        description="Distinct Dutch outlets (no talk shows) a news item needs before the world press is searched",
+    )
+    international_world_press_max: int = Field(
+        default=3,
+        ge=0,
+        le=10,
+        description="At most this many world-press articles per news item",
+    )
+    # One LLM check per news item before anything foreign is added (2026-12-09): a dry run of 12
+    # items got 77 of 77 right for single occurrences, but 0 of 8 and 4 of 13 for items that are one
+    # step of a longer story (the company's claim, the accusation), because the search also finds
+    # the earlier and later steps and no word rule tells them apart
+    international_check_enabled: bool = Field(
+        default=True,
+        description="Let the LLM judge per headline whether it reports the item's occurrence",
+    )
+    international_max_per_country: int = Field(
+        default=3,
+        ge=1,
+        le=10,
+        description="At most this many articles per searched country (judged the same news)",
+    )
 
     # Bias Analysis Scheduler Configuration (Epic 10)
     bias_analysis_scheduler_enabled: bool = Field(
@@ -187,6 +221,24 @@ class Settings(BaseSettings):
         description="How often the bias request job looks whether the website signalled a request"
     )
     bias_request_fallback_seconds: int = Field(
+        default=300,
+        ge=10,
+        le=3600,
+        description="While the backend listens to Supabase, it looks at the queue only this often"
+    )
+    # Vind meer op X (Story 14.50): a paying user or the admin starts the search for posts about
+    # one news item in the app (table post_searches, migration 032)
+    post_search_enabled: bool = Field(
+        default=True,
+        description="Scheduled job that runs the searches for posts requested in the app"
+    )
+    post_search_interval_seconds: int = Field(
+        default=5,
+        ge=2,
+        le=3600,
+        description="How often the post search job looks whether the website signalled a request"
+    )
+    post_search_fallback_seconds: int = Field(
         default=300,
         ge=10,
         le=3600,
@@ -304,6 +356,18 @@ class Settings(BaseSettings):
         ge=1,
         le=240,
         description="Longer videos are left out (a whole episode or podcast: many topics, many tokens)"
+    )
+    talkshows_gemini_daily: int = Field(
+        default=15,
+        ge=0,
+        le=1000,
+        description="Videos a day (Pacific day, as Gemini's free tier counts) whose spoken text "
+        "Gemini writes when YouTube refuses the captions or they are off; 0 = never. The free tier "
+        "gives 20 requests a day per model and the voice search's check uses the same model"
+    )
+    talkshows_gemini_model: str = Field(
+        default="gemini-3.5-flash",
+        description="Gemini model that writes a talk show's spoken text from the YouTube link"
     )
 
     # Journalistieke maatstaven (Story 14.44): the critical analysis also gives per article the
@@ -858,10 +922,60 @@ class Settings(BaseSettings):
         description="Enable LLM-based final decision for event assignment from top candidates",
     )
     event_llm_top_n: int = Field(
+        default=4,
+        ge=1,
+        le=10,
+        description=(
+            "Number of candidate events the LLM sees for its final decision (best score first, "
+            "then the same headline; Story 14.54: with 2, candidates stayed out of view in 50 of "
+            "221 verdicts on 2026-11-18/19)"
+        ),
+    )
+    # Tweede blik (Story 14.54): news items of a few Dutch articles judged again a few hours later
+    event_second_look_enabled: bool = Field(
+        default=False,
+        description=(
+            "Run the job Event Second Look: active news items of 1 to "
+            "EVENT_SECOND_LOOK_MAX_ARTICLES Dutch newspaper articles are judged again once, and "
+            "their articles move to the item with the same news (off until its dry run on 15-19 "
+            "November passes the gate)"
+        ),
+    )
+    event_second_look_interval_minutes: int = Field(
+        default=30, ge=5, le=1440, description="How often the second look runs (minutes)"
+    )
+    event_second_look_min_age_hours: float = Field(
+        default=2,
+        ge=0,
+        le=72,
+        description=(
+            "An item is judged again from this age on (hours since first_seen_at): the outlets "
+            "that bring the same news have had time to publish"
+        ),
+    )
+    event_second_look_max_age_hours: float = Field(
+        default=30,
+        ge=1,
+        le=240,
+        description=(
+            "An item older than this (hours since first_seen_at) is no longer judged again; a "
+            "backfill judges an item as of first_seen_at plus this many hours"
+        ),
+    )
+    event_second_look_max_articles: int = Field(
         default=3,
         ge=1,
         le=10,
-        description="Number of top-scoring candidates to present to LLM for final decision",
+        description=(
+            "Only items with at most this many Dutch newspaper articles (no talk show pieces, "
+            "supplementary sources or foreign articles) are judged again"
+        ),
+    )
+    event_second_look_max_asks: int = Field(
+        default=20,
+        ge=1,
+        le=500,
+        description="At most this many LLM calls per run of the second look",
     )
     event_llm_min_score: float = Field(
         default=0.40,

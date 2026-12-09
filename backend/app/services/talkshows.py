@@ -21,10 +21,17 @@ and one short verdict (step ``talkshow_match``): is this talk about the news of 
 
 Whether the analysis reads the pieces is the switch ``talkshow_reanalyse`` (``talkshow_flags``).
 
+Repeats: a channel puts a whole episode online and clips of it the next day. The captions are
+compared word for word with those of the channel's videos read in the week around it
+(``repeated_spans``): what was said before is left out of what the LLM reads, and a video with
+too little left to be one by itself is not read at all (status ``repeat``).
+
 Names: the captions say nothing about who speaks. A statement gets a name only when the title or
 description of the video names that person, or when the captions address the speaker by name
 just before; the code checks the LLM's names against that (``allowed_speaker``) and leaves out a
-quote that does not stand in the captions around its time (``quote_in_captions``).
+quote that does not stand in the captions around its time (``quote_in_captions``). The
+programme's spoken announcement of a topic and a message the host reads out are nobody's at the
+table: they are stored under no name (``kind``: ``announcement``, ``read_out``).
 """
 
 # ruff: noqa: E501  (prompt texts are kept on one line each)
@@ -32,12 +39,15 @@ quote that does not stand in the captions around its time (``quote_in_captions``
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, update
@@ -51,7 +61,10 @@ from backend.app.db.session import get_sessionmaker
 from backend.app.feeds.base import FeedItem, FeedReaderError
 from backend.app.feeds.talkshows import (
     DUTCH_WINDOW,
+    GEMINI_TIMEOUT_SECONDS,
+    REPEAT_DAYS,
     CaptionLine,
+    GeminiLimitError,
     Talkshow,
     TalkshowFeedReader,
     TranscriptBlockedError,
@@ -59,12 +72,16 @@ from backend.app.feeds.talkshows import (
     clock,
     duration_of,
     fetch_transcript,
+    gemini_transcript,
     load_talkshows,
     marked_text,
     parse_clock,
+    repeated_share,
+    repeated_spans,
     sections,
     text_between,
     video_url,
+    without_spans,
 )
 from backend.app.llm.client import BaseLLMClient
 from backend.app.services.foreign_feeds import Candidate, _reason, parse_verdict
@@ -105,6 +122,12 @@ TITLE_TOP_N = 3
 # Between two captions: YouTube refused after ~80 quick requests (2026-11-30)
 FETCH_PAUSE_SECONDS = 2.0
 FETCH_TIMEOUT_SECONDS = 45
+# Gemini writes the spoken text when YouTube refuses or the captions are off (gemini_transcript):
+# how many it wrote today is kept here, so a restart does not hand out the free day again
+GEMINI_STATE_FILE = Path("data") / "talkshows_gemini_state.json"
+GEMINI_DAY = ZoneInfo("America/Los_Angeles")  # the free tier's day starts at midnight Pacific
+# YouTube's reason when a channel switched its captions off (Eva: 3 of 5 videos)
+CAPTIONS_OFF = "TranscriptsDisabled"
 # 30 minutes of talk is about 6,000 words (36,000 characters); a longer text is cut
 TRANSCRIPT_PROMPT_CHARS = 60_000
 MAX_TOPICS = 6
@@ -118,12 +141,18 @@ QUOTE_WINDOW = 60
 ADDRESS_WINDOW = 90
 # What the verdict reads of the piece
 PIECE_CHARS = 1500
+# The model's "soort" of a statement that is no one's own word at the table, and the role it is
+# stored under. Item 12088 (the Krimbrug, 2026-12-09): Lighthouse TV's spoken announcement of the
+# topic and a LinkedIn post the host read out stood as statements of "een gast"
+QUOTE_KINDS = {"aankondiging": "announcement", "voorgelezen": "read_out"}
+KIND_ROLES = {"announcement": "het programma", "read_out": "de presentator"}
 
 
 # --- The LLM's answers ----------------------------------------------------------------------
 
 
 class TalkshowQuoteOut(BaseModel):
+    soort: str | None = None
     spreker: str | None = None
     rol: str | None = None
     kern: str = ""
@@ -387,7 +416,8 @@ def build_parts(
 ) -> list[Part]:
     """The LLM's topics as parts, with times clamped to the video (or to ``span``, the section
     of a whole episode the LLM read) and the name and quote rules applied: a name the video does
-    not give becomes "een gast", a quote that is not in the captions goes."""
+    not give becomes "een gast", a quote that is not in the captions goes, and the programme's
+    announcement or a message the host reads out stands under no name ("kind")."""
 
     low, high = span if span is not None else (0, duration)
     parts: list[Part] = []
@@ -409,7 +439,13 @@ def build_parts(
             at = min(max(at if at is not None else start, low), high)
             speaker = _plain(quote.spreker, 120) or None
             role = _plain(quote.rol, 120) or None
-            if speaker and not allowed_speaker(
+            kind = QUOTE_KINDS.get((quote.soort or "").strip().casefold())
+            if kind is not None:
+                # The programme's own text or someone else's message never stands under a name
+                # at the table, whatever name or role the model gave it
+                speaker = None
+                role = KIND_ROLES[kind]
+            elif speaker and not allowed_speaker(
                 speaker, title=title, description=description, lines=lines, at=at
             ):
                 logger.info(
@@ -423,9 +459,17 @@ def build_parts(
                 or not quote_in_captions(citation, lines, at)
             ):
                 citation = None
-            quotes.append(
-                {"speaker": speaker, "role": role, "gist": gist, "quote": citation, "t": at}
-            )
+            stored: dict[str, Any] = {
+                "speaker": speaker,
+                "role": role,
+                "gist": gist,
+                "quote": citation,
+                "t": at,
+            }
+            # Own statements carry no "kind": the shape of the pieces stored before 2026-12-09
+            if kind is not None:
+                stored["kind"] = kind
+            quotes.append(stored)
         headline = _checked_headline(
             headline,
             show=show,
@@ -528,10 +572,18 @@ TASK
 2. Write per topic, in Dutch:
 - "onderwerp": one sentence: which news this part discusses (the occurrence, who, where), so it can be matched to news items.
 - "nieuws": true only when someone with a name says something a newspaper could report as news (a decision, a plan, an accusation, an admission, a new fact), or reacts to a concrete occurrence of the last days. false for background explanation by an expert, a book, opinions about a theme in general, anecdotes, the promotion of a book or show, sport talk without news, personal stories, quizzes and jokes.
-- "kop": the strongest statement as a Dutch newspaper headline: "<Naam> bij {show.name}: <wat die zegt>". Use a name only as the name rule below allows, else "Gast bij {show.name}: …". At most 110 characters. Paraphrase; use quotation marks only for words that literally stand in the captions.
-- "tekst": 120 to 250 words: who said what about the news, in the order of the talk. Paraphrase. Only what is said: no judgement in your own voice, no background that is not in the captions. Two or three paragraphs, with an empty line between them.
-- "uitspraken": the 1 to 5 most important statements, each with "spreker" (the name, or null), "rol" (for example "presentator", "gast", "minister van Financiën", "politiek verslaggever NOS", as the title, description or captions give it; null when unknown), "kern" (one sentence that paraphrases it), "citaat" (at most 20 words that literally stand in the captions, with only obvious recognition errors corrected; null when none fits) and "tijd" (the [m:ss] mark where it is said).
+- "kop": the strongest statement someone at the table makes THEMSELVES, as a Dutch newspaper headline: "<Naam> bij {show.name}: <wat die zegt>". Never the programme's announcement of the topic and never a message the host reads out: those are the news, not what the table says about it. Use a name only as the name rule below allows, else "Gast bij {show.name}: …", or "Presentator bij {show.name}: …" for the host's own view. At most 110 characters. Paraphrase; use quotation marks only for words that literally stand in the captions.
+- "tekst": 120 to 250 words: who said what about the news, in the order of the talk. Say with every claim who makes it, as WHO SPEAKS below tells: the programme's announcement, the host, a message the host reads out, a guest by name, or "een gast". Never "in de talk wordt besproken dat", "aan tafel wordt gezegd" or "de gasten zeggen" for what one voice says. Paraphrase. Only what is said: no judgement in your own voice, no background that is not in the captions. Two or three paragraphs, with an empty line between them.
+- "uitspraken": the 1 to 5 most important statements, each with "soort" ("eigen": someone's own statement; "aankondiging": the programme's announcement of the topic; "voorgelezen": a message of someone else that the host reads out), "spreker" (the name, or null; always null for "aankondiging" and "voorgelezen"), "rol" (what the title, the description or the host calls the speaker: "onderzoeksjournalist", "minister van Financiën", "politiek verslaggever NOS"; "de presentator" for the host; null when unknown), "kern" (one sentence that paraphrases it; for "voorgelezen" it names whose message it is: "Het bedrijf schrijft op LinkedIn dat …"), "citaat" (at most 20 words that literally stand in the captions, with only obvious recognition errors corrected; null when none fits) and "tijd" (the [m:ss] mark where it is said).
 - "van" and "tot": the time marks where the topic starts and ends.
+
+WHO SPEAKS (the captions give no speaker names: work it out from the talk)
+- The announcement. Many programmes open a topic with a spoken introduction or voice-over that tells the news before the talk starts ("Drie dagen lag de haven stil. Volgens de vakbond …"). That is the programme's own text, never a guest's. Write it in "tekst" as what it is ("Het programma kondigt het onderwerp aan met de mededeling dat …") and say so when it gives no source for a number or a fact.
+- Reading out. When the host reads a post, a statement, a letter or a newspaper line of someone who is not at the table, it is that sender's message, read by the host ("De presentator leest een bericht van het bedrijf op LinkedIn voor: …"). Never a guest's statement.
+- The host asks the questions, turns to the guests and thanks them. After the host turns to a guest by first name ("Wilma, waarom is dat zo belangrijk?", "Guus, ik kijk even naar jou"), the answer that follows is that guest's, until the host turns to someone else. The host may also say who just spoke ("Guus legt wel een stevige stelling op tafel"): that statement was that person's.
+- When the title or the description names one guest, the answers are that guest's.
+- With several guests and none of these signs you do not know who speaks: "een gast". A wrong name is worse than no name.
+- Say of a named guest what the title, the description or the host calls that person ("onderzoeksjournalist", "oud-minister"): the first time in "tekst" and as "rol". Never a function you only know yourself.
 
 NAME RULE (most important: a statement under the wrong name is an error about a real person):
 - A speaker gets a name only when the title or the description names that person as a guest or host of this video, or when the host addresses the speaker by name just before the statement ("Wilma, hartelijk welkom").
@@ -541,7 +593,7 @@ NAME RULE (most important: a statement under the wrong name is an error about a 
 - Spell names as the title and the description spell them.
 
 Answer with JSON only:
-{{"onderwerpen": [{{"van": "0:00", "tot": "4:30", "onderwerp": "...", "nieuws": true, "kop": "...", "tekst": "...", "uitspraken": [{{"spreker": "...", "rol": "...", "kern": "...", "citaat": "...", "tijd": "1:15"}}]}}]}}
+{{"onderwerpen": [{{"van": "0:00", "tot": "4:30", "onderwerp": "...", "nieuws": true, "kop": "...", "tekst": "...", "uitspraken": [{{"soort": "eigen", "spreker": "...", "rol": "...", "kern": "...", "citaat": "...", "tijd": "1:15"}}]}}]}}
 Give every topic, also those that are no news ("nieuws" false). An empty list only when the captions cannot be read."""
 
 
@@ -671,8 +723,23 @@ class TalkshowService:
         start_items: Callable[[], Any] = start_items_on,
         pause_seconds: float = FETCH_PAUSE_SECONDS,
         refresh_entities: bool = True,
+        gemini_fetcher: Callable[[str, int], list[CaptionLine]] | None = None,
+        gemini_state_path: Path = GEMINI_STATE_FILE,
     ) -> None:
         self.settings = settings or get_settings()
+        if gemini_fetcher is None and self.settings.gemini_api_key:
+            key, model = self.settings.gemini_api_key, self.settings.talkshows_gemini_model
+
+            def gemini_fetcher(video_id: str, max_seconds: int) -> list[CaptionLine]:
+                return gemini_transcript(
+                    video_id, api_key=key, model=model, max_seconds=max_seconds
+                )
+
+        self.gemini_fetcher = gemini_fetcher
+        self.gemini_state_path = gemini_state_path
+        # Per round: YouTube refused (ask Gemini, not YouTube again), Gemini could not
+        self._youtube_blocked = False
+        self._gemini_off = False
         self._shows = list(shows) if shows is not None else None
         self.session_factory = session_factory or get_sessionmaker()
         self._vector_index = vector_index
@@ -688,6 +755,17 @@ class TalkshowService:
         self._event_service: Any | None = None
         self._enrichment: Any | None = None
         self.log = logger.bind(component="TalkshowService")
+
+    async def _shows_on(self) -> dict[str, bool]:
+        """Programme id -> on or off as Beheer has it (INFRA-4); a programme without a row there
+        follows the yaml. Injected shows (tests) follow their own flag."""
+
+        if self._shows is not None:
+            return {}
+        from backend.app.services.source_list import SourceListService
+
+        switches = await SourceListService(self.session_factory).switches("talkshow")
+        return {show_id: row["enabled"] for show_id, row in switches.items()}
 
     # Built when first needed: the index, the models and the clients are heavy or read the config
     @property
@@ -786,9 +864,12 @@ class TalkshowService:
         if not dry_run:
             await self._rejudge_waiting(now=now, budget=budget, stats=stats)
 
+        self._youtube_blocked = False
+        self._gemini_off = False
         blocked = False
+        on = await self._shows_on()
         for show in self.shows:
-            if not show.enabled:
+            if not on.get(show.id, show.enabled):
                 continue
             stats["shows"] += 1
             try:
@@ -823,7 +904,9 @@ class TalkshowService:
                         previous=row,
                     )
                 except TranscriptBlockedError as exc:
-                    blocked = True
+                    # YouTube refused and Gemini could not take this video; the next one goes to
+                    # Gemini while it still can (a weekly table only waits for YouTube)
+                    blocked = not self._gemini_free_left()
                     stats["blocked"] += 1
                     log.warning(
                         "talkshow_transcript_blocked",
@@ -850,10 +933,127 @@ class TalkshowService:
         log.info("talkshows_cycle", **{k: v for k, v in summary.items() if k != "videos_read"})
         return summary
 
+    async def _fetch_lines(
+        self, show: Talkshow, item: FeedItem, video_id: str
+    ) -> list[CaptionLine]:
+        """YouTube's captions; when YouTube refuses (then for the rest of the round) or the channel
+        switched its captions off, the spoken text from Gemini while its free day lasts.
+
+        Raises ``TranscriptBlockedError`` or ``TranscriptUnavailableError`` as YouTube did when
+        Gemini cannot take the video."""
+
+        if self._youtube_blocked:
+            refused: Exception = TranscriptBlockedError("YouTube refused earlier this round")
+        else:
+            try:
+                return await asyncio.wait_for(
+                    asyncio.to_thread(self.transcript_fetcher, video_id),
+                    timeout=FETCH_TIMEOUT_SECONDS,
+                )
+            except TranscriptBlockedError as exc:
+                self._youtube_blocked = True
+                refused = exc
+            except TranscriptUnavailableError as exc:
+                if str(exc) != CAPTIONS_OFF:
+                    raise
+                refused = exc
+        default_minutes = self.settings.talkshows_max_minutes
+        max_seconds = show.max_seconds(default_minutes, item.title, item.summary)
+        # A whole episode (a weekly table of 100 minutes) is too big for the free tier's minute
+        if max_seconds > default_minutes * 60 or not self._gemini_free_left():
+            raise refused
+        self._note_gemini_use()
+        try:
+            lines = await asyncio.wait_for(
+                asyncio.to_thread(self.gemini_fetcher, video_id, max_seconds),
+                timeout=GEMINI_TIMEOUT_SECONDS + 30,
+            )
+        except (GeminiLimitError, asyncio.TimeoutError) as exc:
+            self._gemini_off = True
+            self.log.warning(
+                "talkshow_gemini_failed",
+                show=show.id,
+                video_id=video_id,
+                error=str(exc) or "timeout",
+            )
+            raise refused from exc
+        self.log.info(
+            "talkshow_transcript_gemini",
+            show=show.id,
+            video_id=video_id,
+            reason=type(refused).__name__ if self._youtube_blocked else CAPTIONS_OFF,
+            lines=len(lines),
+        )
+        return lines
+
+    def _gemini_day(self) -> str:
+        return datetime.now(GEMINI_DAY).date().isoformat()
+
+    def _gemini_used(self) -> int:
+        try:
+            state = json.loads(self.gemini_state_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return 0
+        return int(state.get("used", 0)) if state.get("day") == self._gemini_day() else 0
+
+    def _gemini_free_left(self) -> bool:
+        return (
+            self.gemini_fetcher is not None
+            and not self._gemini_off
+            and self._gemini_used() < self.settings.talkshows_gemini_daily
+        )
+
+    def _note_gemini_use(self) -> None:
+        """Counted before the call: a call that fails may still count at Google."""
+
+        state = {"day": self._gemini_day(), "used": self._gemini_used() + 1}
+        try:
+            self.gemini_state_path.parent.mkdir(parents=True, exist_ok=True)
+            self.gemini_state_path.write_text(json.dumps(state), encoding="utf-8")
+        except OSError as exc:
+            self.log.warning("talkshow_gemini_state_failed", error=str(exc))
+
+    async def _read_before(
+        self, show: Talkshow, video_id: str, published_at: datetime
+    ) -> list[list[CaptionLine]]:
+        """The kept captions of the other videos of this channel that were split, published
+        within REPEAT_DAYS before or after this one: a clip comes after its episode, but a round
+        reads a channel's videos newest first, so the clips may come before the episode."""
+
+        window = timedelta(days=REPEAT_DAYS)
+        try:
+            async with self.session_factory() as session:
+                transcripts = (
+                    (
+                        await session.execute(
+                            select(TalkshowVideo.transcript).where(
+                                TalkshowVideo.show == show.id,
+                                TalkshowVideo.video_id != video_id,
+                                TalkshowVideo.status == "split",
+                                TalkshowVideo.transcript.is_not(None),
+                                TalkshowVideo.published_at >= published_at - window,
+                                TalkshowVideo.published_at <= published_at + window,
+                            )
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
+        except Exception as exc:  # reading goes on, as before this check
+            self.log.warning(
+                "talkshow_repeat_lookup_failed",
+                show=show.id,
+                video_id=video_id,
+                error=str(exc) or type(exc).__name__,
+            )
+            return []
+        return [lines for lines in map(_lines_from_json, transcripts) if lines]
+
     @staticmethod
     def _retry(row: TalkshowVideo, now: datetime) -> bool:
         """Captions that were not there yet, or a split that failed once, are tried again; a
-        whole episode the last round had no room for goes on at once (its captions are kept)."""
+        whole episode the last round had no room for goes on at once (its captions are kept). A
+        repeat of a video read before stays one."""
 
         if row.status == "waiting_budget":
             return True
@@ -906,10 +1106,7 @@ class TalkshowService:
         else:
             budget["transcripts"] -= 1
             try:
-                lines = await asyncio.wait_for(
-                    asyncio.to_thread(self.transcript_fetcher, video_id),
-                    timeout=FETCH_TIMEOUT_SECONDS,
-                )
+                lines = await self._fetch_lines(show, item, video_id)
             except TranscriptUnavailableError as exc:
                 result.status = "no_captions"
                 self.log.info(
@@ -940,9 +1137,49 @@ class TalkshowService:
                 )
             return result
 
+        # What the channel put online before or after it is not read twice: a clip of an episode
+        # read before, or the episode after its clips (Lighthouse TV, 18 and 19 November: the
+        # same conversation stood twice in item 12088). What counts is what is left, not the
+        # share: of the four clips 2 to 5 seconds were new, of the episode after its clips 84 %
+        # was said before and its first 12 minutes (two topics no clip has) were not. Too little
+        # left to be a video by itself: not read at all
+        fresh = lines
+        left = duration
+        spans = repeated_spans(lines, await self._read_before(show, video_id, published_at))
+        if spans:
+            share = repeated_share(lines, spans)
+            repeated = int(sum(end - start for start, end in spans))
+            left = max(duration - repeated, 0)
+            fresh = without_spans(lines, spans)
+            if left < self.settings.talkshows_min_seconds or not fresh:
+                result.status = "repeat"
+                self.log.info(
+                    "talkshow_video_repeat",
+                    show=show.id,
+                    video_id=video_id,
+                    share=round(share, 2),
+                    seconds=repeated,
+                    seconds_left=left,
+                )
+                if not dry_run:
+                    await self._save_video(
+                        show, item, status="repeat", duration=duration, lines=None, parts=None
+                    )
+                return result
+            # The LLM reads only what is new; the row keeps every line, so a later video is
+            # compared with all this one holds
+            self.log.info(
+                "talkshow_repeat_left_out",
+                show=show.id,
+                video_id=video_id,
+                spans=[[int(start), int(end)] for start, end in spans],
+            )
+
         # A whole episode (longer than talkshows_max_minutes, allowed by its programme) goes to
-        # the LLM in sections, all in this round: else the captions wait for the next one
-        pieces = sections(lines) if duration > default_minutes * 60 else [lines]
+        # the LLM in sections, all in this round: else the captions wait for the next one. What
+        # is left of an episode after its clips counts, not its length: twelve new minutes are
+        # one call, not four sections cut around a hole
+        pieces = sections(fresh) if left > default_minutes * 60 else [fresh]
         if len(pieces) > budget["asks"]:
             result.status = "waiting_budget"
             if not dry_run:
@@ -990,7 +1227,7 @@ class TalkshowService:
                 show=show,
                 title=item.title,
                 description=item.summary,
-                lines=lines,
+                lines=fresh,
                 duration=duration,
                 span=None if whole else (int(piece[0].start), duration_of(piece)),
             )
@@ -1566,9 +1803,10 @@ class TalkshowService:
                 .scalars()
                 .all()
             )
+        on = await self._shows_on()
         for row in rows:
             show = shows.get(row.show)
-            if show is None or not show.enabled:
+            if show is None or not on.get(show.id, show.enabled):
                 continue
             show = show.for_video(row.title, row.description)
             parts = [Part.from_json(raw) for raw in row.parts or []]

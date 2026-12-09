@@ -31,6 +31,7 @@ const STEP_LABELS: Record<string, string> = {
   critical: "Analyse: kritisch",
   angles: "Analyse: invalshoeken samenvoegen",
   keyword_extraction: "Trefwoorden buitenland",
+  foreign_check: "Buitenland: zelfde nieuws?",
   bias: "Gekleurde zinnen",
   digest: "Wat schreef …?",
   voice_search: "Zoek met AI: controle",

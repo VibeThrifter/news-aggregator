@@ -36,6 +36,10 @@ from backend.app.feeds.ninefornews import NineForNewsRssReader
 from backend.app.feeds.nieuwrechts import NieuwRechtsRssReader
 from backend.app.feeds.dagelijksestandaard import DagelijkseStandaardRssReader
 from backend.app.feeds.indepen import IndepenRssReader
+from backend.app.feeds.magazines import MAGAZINE_READERS
+from backend.app.feeds.nd import NederlandsDagbladRssReader
+from backend.app.feeds.nrc import NrcRssReader
+from backend.app.feeds.vredessite import VredessiteReader
 
 
 def get_spectrum_mapping() -> dict[str, str | int | float]:
@@ -60,6 +64,10 @@ def get_spectrum_mapping() -> dict[str, str | int | float]:
         NieuwRechtsRssReader(""),
         DagelijkseStandaardRssReader(""),
         IndepenRssReader(""),
+        NrcRssReader(""),
+        *(magazine_cls("") for magazine_cls in MAGAZINE_READERS),
+        NederlandsDagbladRssReader(""),
+        VredessiteReader(""),
     ]
 
     mapping = {}

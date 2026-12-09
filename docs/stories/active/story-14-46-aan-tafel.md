@@ -426,6 +426,90 @@ Niet in dit plan: Wynia's Week (één gast, eerder een interview) en de kanalen 
 - Niet gedaan: de meting. Het nieuws staat op pauze (niets na 19 november om aan te koppelen) en YouTube weigerde op
   2026-12-06 ondertiteling vanaf deze Mac. Pas na de meting gaat een programma aan, per programma met `enabled: true`.
 
+### Op de site gezet (2026-12-07, eigenaar: "ik wil het in de events zien net als de andere bronnen en talkshows")
+
+Het nieuws staat op pauze, dus zonder de backend: de video's van 12 tot 19 november (39 van zes kanalen, uit de
+videopagina's van de kanalen) door `process_video`, met de kandidaten zoals ze 24 uur na de video stonden en zonder
+eigen items (ook al staat `talkshow_start_items` aan). Daarna de analyse van de items opnieuw en publiceren.
+
+- 21 van de 39 gelezen; daarna weigerde YouTube. Niet gelezen: alle 14 van Lighthouse TV (ook de weektafel van 18
+  november), 2 van De Nieuwe Wereld, 2 van Café Weltschmerz. De lijst en het logboek staan in de scratchpad van die
+  sessie; een volgende poging slaat over wat gelezen is.
+- Gekoppeld, 6 stukken in 6 items: blckbx bij 11353 (kabinetscrisis) en 12832 (klimaattop Antalya), Ongehoord
+  Nederland bij 12301 (kabinet gaat door met Buma) en 12402 (VVD en het mkb-pakket), Eva bij 11528 (coalitie gaat door)
+  en 12025 (Jamai Loman). De zes analyses zijn opnieuw geschreven (12 Haiku-aanroepen) en noemen hun tafel, zonder
+  "het verslag"; gepubliceerd. Op de lokale site (390 px) staan ze bij de bronnen en in de samenvatting.
+- Eva zet bij de meeste fragmenten de ondertiteling uit (3 van 5: `TranscriptsDisabled`).
+- Niet gemeten of nagelezen: of elke uitspraak bij de goede persoon staat.
+
+### Veel bekeken erbij (2026-12-07, eigenaar: "ja voeg de aanraders maar toe en leftlaser")
+
+Vraag: "nog andere talkshows die belangrijk zijn voor de pluriformiteit?", en "Of veel bekeken worden". Van 32
+kanalen de feed gelezen (de 15 nieuwste video's met het aantal keer bekeken) en van vijf de lengte van negen video's
+(videopagina); geen ondertiteling, die weigerde YouTube nog. Ter vergelijking het midden van wat aan staat: Vandaag
+Inside 32.000, Nieuws van de Dag 22.000, Buitenhof 11.000, Pauw & De Wit 6.000, NPO Radio 1 4.000. Van de
+alternatieve tafels Left Laser 127.000 (stond al in de lijst, uit), Eva 41.000, De Nieuwe Wereld 35.000, de rest
+7.000-8.500.
+
+Erbij, alle vijf `enabled: false` tot de meting, met een logo in `SOURCE_LOGOS`:
+
+| Programma | Kanaal | Midden bekeken | Wat en hoe lang | In de yaml |
+|---|---|---|---|---|
+| WNL | `UCUSrVHoJrz68z3Q5qHZZC4w` | 8.000 | Elke dag fragmenten uit Goedemorgen Nederland en WNL op Zondag, 3-24 min | standaard |
+| Lubach | `UCn7xknPbWDjGQCzBLhtubiA` | 215.000 (kabinetscrisis 1.050.000) | Satire, één onderwerp van de week, 23-25 min; seizoen weer vanaf februari 2027 | shorts, compilatie en Q&Arjen overgeslagen; `news_days` 7 |
+| Dwarsnieuws | `UClvrvhS6AC2nZjIndmUIUxA` | 52.000 | "Dwars door de Politiek" (#DDDP) met de peiling, 56-90 min; commentaren 17-23 min | `max_minutes` 110, `long_match` #DDDP; `news_days` 7 |
+| Wynia's Week | `UC6EOT4o9SfAyVimCuDGwpyQ` | 25.000 | Elke woensdag één gesprek over de politiek van de week, 31-70 min | `max_minutes` 75; `news_days` 7 |
+| Boekestijn & De Wijk | `UCTaVBuh4oAbK7fYVSo4n3PQ` | 11.000 | Fragmenten uit de BNR-podcast over Oekraïne, Rusland, VS, Europa, 1-23 min, tot negen per dag | standaard |
+
+Bij de meting nalezen: of een grap van Lubach als bewering in een stuk of in de reconstructie komt; of Boekestijn &
+De Wijk met negen fragmenten per dag de 10 ondertitelingen per ronde opmaakt.
+
+Niet erbij: GeenStijl (53.000; Kamerfragmenten met een eigen kop, geen gesprek: twijfel), partijkanalen (DENK TV,
+PVV: alleen eigen Kamerleden), Nieuwsuur, NOS Stories, De Telegraaf, EenVandaag, Hart van Nederland en NieuwRechts
+(al een bron, of reportage), Follow the Money (855), Even Tot Hier (vooral liedjes). Op1 plaatst sinds mei 2024
+niets op zijn kanaal, Jensen sinds maart 2026. Links van het midden blijft dun: Left Laser en, als satire, Lubach.
+
+### Ondertiteling via Gemini als YouTube weigert (2026-12-07, gebouwd)
+
+Eigenaar: "we moeten wel de transcripts hebben", "ik kan zelf gewoon op youtube.. ja doe maar een andere optie maar
+het moet wel gratis zijn", en over sites als youtube-transcript.io: "hoe moeilijk kan het zijn en die is ook gratis".
+
+Gekeken:
+- YouTube weigerde de ondertiteling sinds 12:42 en om 16:21 nog. Een echte browser (Playwright) kreeg op dezelfde
+  aanvraag ook de pagina "Sorry...": de rem zit op dit adres, niet op de manier van vragen. Een video kijken gaat wel.
+- youtube-transcript.io: gratis 25 transcripten per maand, zonder API, en de voorwaarden verbieden automatisch gebruik
+  op het gratis plan.
+- Whisper op deze Mac (Intel i7 uit 2017, geen bruikbare videokaart) is trager dan de video zelf duurt.
+- Gemini 3.5 Flash leest een YouTube-link zelf (officiële API, gratis laag): WNL 12 min in 40 s, Lubach 25 min in
+  91 s (138.000 videotokens bij lage resolutie), Left Laser 15 min in 43 s. De tekst woord voor woord met tijden en
+  "eh". Een aanroep kreeg twee keer 503 (druk); 2.5 Flash Lite is er niet meer voor nieuwe gebruikers.
+
+Gebouwd:
+- `gemini_transcript` en `parse_timed_text` (`backend/app/feeds/talkshows.py`). Gevraagd zonder spreker. Een naam
+  vooraan die er toch staat ("Ruud Koopmans:") en geluiden ("[Muziek]") gaan eruit, zodat een naam alleen uit titel,
+  beschrijving of aanspreken komt, zoals bij de ondertiteling van YouTube. De video wordt gelezen tot een minuut na de
+  lengtegrens, dus een te lange video kost niet zijn hele lengte en valt daarna af als `too_long`.
+- In de ronde (`_fetch_lines`): weigert YouTube, dan gaat de rest van de ronde naar Gemini en niet meer naar YouTube.
+  Staat de ondertiteling uit (`TranscriptsDisabled`, zoals bij Eva), dan ook. Ondertiteling die er nog niet is, wacht
+  zoals eerst. Geen hele aflevering (een weektafel van 100 minuten past niet in de gratis minuut), dus Dwarsnieuws
+  #DDDP, Wynia's Week en de weektafels wachten op YouTube.
+- Hoogstens `talkshows_gemini_daily` (15) per dag van Google (middernacht Pacific), geteld in
+  `data/talkshows_gemini_state.json` (niet in git), vóór de aanroep. De gratis laag geeft 20 per model per dag en de
+  controle van Zoek met AI gebruikt hetzelfde model. Zegt Gemini 429 of 5xx, dan niet meer in die ronde. Elke
+  aanroep staat in AI-gebruik (stap `talkshow_transcript`).
+- Tests: 40 groen (5 nieuw). De tests lazen de echte sleutel uit de omgeving van de shell; `make_service` zet hem nu
+  op niets.
+
+YouTube liet op 2026-12-08 om 12:51 weer toe (de Mac sliep 's nachts; om 11:50 en 12:20 nog geweigerd). Van elk
+nieuw kanaal één video: WNL 12 min automatisch, Dwarsnieuws #DDDP 90 min automatisch, Wynia's Week 39 min,
+Boekestijn & De Wijk 23 min, Left Laser 15 min. Lubach gaf "geen ondertiteling": die heeft handgemaakte
+ondertiteling onder `nl-NL`, en de app zocht alleen `nl`. Nu zoekt hij `nl`, `nl-NL`, `nl-BE` (`DUTCH_CODES`), en
+`caption_text` maakt van handgemaakte regels gewone zinnen ("Goedenavond.Welkom" werd "Goedenavond. Welkom"). Bij WNL
+verstond YouTube "meneer Bierenze" en Gemini "Meneer Berendsen".
+
+Niet gemeten: of Gemini woorden verzint of weglaat. De controle dat een citaat rond zijn tijd in de tekst staat,
+vergelijkt met wat Gemini schreef, niet met het geluid.
+
 ### Risico's van dit vervolg
 
 - **YouTube weigert.** Na twaalf keer ondertiteling ophalen was het op 2026-12-06 al zover. Meer kanalen is meer
@@ -434,6 +518,82 @@ Niet in dit plan: Wynia's Week (één gast, eerder een interview) en de kanalen 
   bron het heeft, met die bron en haar voorbehoud. Dat geldt dan ook voor deze tafels. Bij de meting nalezen hoe zo'n
   bewering in de reconstructie komt te staan, en of een beschuldiging aan een persoon met naam bij de goede spreker
   staat.
+
+## Wie spreekt er, en herhalingen (2026-12-09, gebouwd)
+
+Aanleiding (eigenaar): "Lighthouse TV vertelt in een uitzending dat de brug twee dagen achter elkaar met honderden
+drones en raketten is bestookt … is er nog iemand in lighthouse tv.. een expert die dat zegt of is het nieuws wat
+de presentator brengt?" Nagelezen in de ondertiteling: het is de aankondiging van het programma zelf (aflevering van
+18 november, 52:38), zonder bron. De presentator leest daarna het LinkedIn-bericht van Destinus en een bericht van de
+Russische ambassade voor; de gasten zijn een auteur en onderzoeksjournalist, een politiek analist en de oprichter van
+het kanaal. Geen deskundige. Drie fouten aan onze kant:
+
+- de samenvatting van bericht 12088 gaf de aankondiging aan "een gast";
+- de stukken noemden bijna iedereen "een gast" (23 van de 68 stukken noemden niemand, bij Lighthouse TV 7 van 12),
+  ook de presentator die een bericht voorleest;
+- hetzelfde gesprek stond twee keer in de berichten 12088, 12208 en 11771: de aflevering en haar fragmenten van een
+  dag later.
+
+### Gebouwd
+
+- **Soort uitspraak.** Elke uitspraak heeft een `soort`: eigen, aankondiging (de gesproken inleiding of voice-over
+  van het programma) of voorgelezen (een bericht, verklaring of brief van iemand die niet aan tafel zit). Bij de
+  laatste twee is er nooit een spreker met naam; de site toont "het programma" of "de presentator"
+  (`QUOTE_KINDS`, `KIND_ROLES` in `backend/app/services/talkshows.py`). De prompt (`split_prompt`) heeft een blok WHO
+  SPEAKS: wie de presentator is, dat een antwoord na "Wilma, waarom …?" van Wilma is tot de presentator zich tot een
+  ander wendt, dat de presentator ook kan zeggen wie net sprak, en "een gast" als het niet te zeggen is. De kop is een
+  eigen uitspraak van iemand aan tafel, nooit de aankondiging of iets voorgelezens. De tekst zegt bij elke bewering
+  wie haar doet, met de functie waarmee het programma een gast aankondigt. De naamregel (`allowed_speaker`) is niet
+  veranderd.
+- **De analyse.** `TALKSHOW_NOTE` zegt: een aankondiging of een voorgelezen bericht schrijf je zo op, nooit als
+  uitspraak van een gast; een voorgelezen bericht is van de afzender.
+- **Herhalingen, zonder AI.** Een video wordt vergeleken met de ondertiteling van de andere gelezen video's van
+  hetzelfde kanaal van zeven dagen ervoor of erna: reeksen van vijf woorden, een regel telt als herhaald bij 60 %
+  van zijn woorden, gaten onder 30 s worden overbrugd, een stuk telt vanaf 60 s (`repeated_spans` in
+  `backend/app/feeds/talkshows.py`). Wat herhaald is, wordt weggelaten; blijft er minder over dan
+  `talkshows_min_seconds`, dan krijgt de video de status `repeat` en wordt hij niet gelezen. Een aflevering die na
+  haar fragmenten komt, leest dus alleen wat nieuw is.
+
+### Gemeten
+
+Zonder AI op alle 64 opgeslagen video's: de fragmenten delen 72–81 % van hun reeksen met de aflevering, een promo
+37–61 %, de andere 277 paren hoogstens 4 %. Met de regel: de vier fragmenten en de promo van 18-19 november zijn
+`repeat` (2–12 s over); de aflevering na haar fragmenten houdt 811 s (de eerste twaalf minuten en wat losse stukken);
+promo's en reclameblokken in oudere afleveringen vallen weg.
+
+De nieuwe prompt op 27 opgeslagen video's (Haiku, 31 aanroepen, `scripts/measure_talkshow_speakers.py run`; niets
+weggeschreven), oud en nieuw door elkaar en blind voorgelegd aan vier beoordelaars (Sonnet, elk een kwart):
+
+| | oude stukken | nieuwe prompt |
+|---|---|---|
+| uitspraken | 288 | 285 |
+| met naam: goed van beslist | 95,9 % (5 fout) | 98,3 % (2 fout) |
+| "een gast": goed van beslist | 90,0 % | 94,9 % |
+| aankondiging | — | 15 van 15 goed (1 onzeker) |
+| voorgelezen | — | 5 goed, 1 fout, 1 onzeker |
+| alles: goed van beslist | 93,8 % | 96,3 % |
+| beschuldiging onder een verkeerde naam | 0 | 0 |
+
+De twee fouten met naam zijn geen beschuldigingen (een opmerking over Europa bij de verkeerde gast, een zin van de
+presentator bij Henk Kamp). Zwakke plek: een fragment dat aan tafel wordt afgespeeld (een Kamerdebat, een toespraak)
+wordt soms nog "een gast" of "de presentator" (3 van de 10 fouten). Bij 45 van de 107 uitspraken van "een gast" was
+volgens de beoordelaars te zien wie het zei; prompt en naamregel geven liever geen naam dan een verkeerde.
+
+Eén video (Lighthouse TV, `VeMH6NOO0Kc`) kreeg in de eerste van zijn twee delen tien minuten minder stukken dan
+eerst; de andere 26 houden dezelfde dekking (alles samen 94,7 % van de tijd, was 96,7 %). Nog eens gelezen (2
+aanroepen) dekte die video alles: toeval in één antwoord, niet de prompt.
+
+Niet opnieuw gemeten: of de onderwerpen nog bij het goede bericht komen (de drempel van 90 %). De koppelstap zelf is
+niet veranderd.
+
+### Hersteld (2026-12-09)
+
+De stukken van de aflevering van 18 november in de berichten 12805, 12055, 11771 en 12088 hebben de tekst van de
+nieuwe prompt (artikelen 113647, 113648, 113650, 113651). Een naam die alleen in de ondertiteling stond en verder in
+geen enkel artikel ("Jesper Geurts"), is uit de tekst gehaald. De fragmenten 113641, 113642 en 113643 zijn weg uit
+de berichten waar de aflevering al stond; 113640 blijft (in 11353 staat de aflevering niet) en 113649 ook (de nieuwe
+indeling had dat stuk niet apart). De analyses van 12088, 11771, 12055 en 12208 zijn opnieuw gemaakt. De andere
+talkshowstukken op de site houden hun oude tekst; nieuwe video's krijgen de nieuwe regels.
 
 ## Later (na fase 1, elk met een eigen meting)
 

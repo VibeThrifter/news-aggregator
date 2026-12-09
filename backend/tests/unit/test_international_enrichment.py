@@ -177,7 +177,8 @@ class TestInternationalEnrichmentService:
         assert service.session_factory == factory
         assert service.country_mapper == mock_country_mapper
         assert service.MAX_COUNTRIES_PER_EVENT == 5
-        assert service.MAX_ARTICLES_PER_COUNTRY == 5
+        # Per country: settings.international_max_per_country (Story 14.54 D, 2026-12-09)
+        assert service.settings.international_max_per_country == 3
 
     def test_count_keyword_matches(self, mock_session_factory, mock_country_mapper):
         """Test keyword matching in titles."""

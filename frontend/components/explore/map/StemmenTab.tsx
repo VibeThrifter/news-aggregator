@@ -23,6 +23,7 @@ import { NumberBadge, useFocusRing } from "./Markers";
 import { FoundTag, OwnForm, OwnTag } from "./OwnForm";
 import { Avatar, OwnAbout } from "./PeopleCards";
 import { PostsCard } from "./Posts";
+import { PostSearchPanel, usePostSearch } from "./PostSearch";
 
 /** A white card, like the routes under "Wie zit erachter?" */
 const CARD = "rounded-2xl border border-paper-300 bg-paper-50 px-4";
@@ -38,6 +39,7 @@ export function StemmenTab() {
   const copies = findings.filter((finding) => finding.body.type === "copy");
   // Wederhoor (Story 14.44): accused parties and whether they answer, per article
   const hearings = useHearingCount();
+  const postSearch = usePostSearch();
   const sources = findings.filter((finding) => ownEntryOf(finding)?.kind === "source");
   const sourcesOf = (key: string) => sources.filter((finding) => sourceOutletKey(ownEntryOf(finding)?.url) === key);
   const patternOf = (key: string) => {
@@ -48,7 +50,7 @@ export function StemmenTab() {
   const outlets = [...input.outlets, ...(exploration.ownOutlets ?? [])].filter(
     (outlet) => (speakers.byOutlet.get(outlet.key)?.length ?? 0) > 0 || Boolean(patternOf(outlet.key)) || sourcesOf(outlet.key).length > 0,
   );
-  if (outlets.length === 0 && copies.length === 0 && hearings === 0 && postsOf(input).length === 0) return null;
+  if (outlets.length === 0 && copies.length === 0 && hearings === 0 && postsOf(input).length === 0 && !postSearch.show) return null;
   return (
     <div className="space-y-3">
       {copies.map((finding) => (
@@ -87,6 +89,7 @@ export function StemmenTab() {
       })}
       {/* Who wrote about it on X or Bluesky (Story 14.50): after the outlets, they speak in no article */}
       <PostsCard />
+      {postSearch.show ? <PostSearchPanel state={postSearch} /> : null}
     </div>
   );
 }

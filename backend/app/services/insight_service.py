@@ -226,6 +226,7 @@ class InsightService:
         event_id: int,
         *,
         correlation_id: str | None = None,
+        queries_out: dict[str, dict[str, str]] | None = None,
     ) -> int:
         """Extract keywords via small LLM call and fetch international articles.
 
@@ -235,6 +236,11 @@ class InsightService:
         3. Store countries on event
         4. Call international enrichment service synchronously
         5. Return number of articles added
+
+        ``queries_out`` gets the step's queries (``search_queries``: ISO code → query in that
+        country's language, ``world_queries``: en/de/fr → query) once the step answered, so the
+        analysis keeps them in its prompt_metadata (Story 14.54 D); it stays empty when the step
+        failed.
 
         Returns:
             Number of international articles added (0 if none or error)
@@ -261,11 +267,24 @@ class InsightService:
                 correlation_id=correlation_id,
             )
             keyword_payload: KeywordExtractionPayload = keyword_result.payload
+            # Story 14.54 D: one short query per country in its own language and script, and
+            # the world press's queries (en, de, fr)
+            country_queries = {
+                c.iso_code.upper(): c.search_query
+                for c in keyword_payload.involved_countries
+                if c.search_query
+            }
+            world_queries = dict(keyword_payload.world_queries)
+            if queries_out is not None:
+                queries_out["search_queries"] = country_queries
+                queries_out["world_queries"] = world_queries
 
             log.info(
                 "keyword_extraction_complete",
                 keywords=keyword_payload.search_keywords,
                 countries=[c.iso_code for c in keyword_payload.involved_countries],
+                country_queries=country_queries,
+                world_queries=world_queries,
             )
 
             # If no countries detected, skip enrichment
@@ -297,12 +316,15 @@ class InsightService:
             result = await enrichment_service.enrich_event(
                 event_id,
                 search_keywords=keyword_payload.search_keywords,
+                country_queries=country_queries,
+                world_queries=world_queries,
                 correlation_id=correlation_id,
             )
 
             log.info(
                 "international_enrichment_complete",
                 articles_added=result.articles_added,
+                world_press_added=result.world_press_added,
                 countries_fetched=result.countries_fetched,
             )
 
@@ -316,6 +338,44 @@ class InsightService:
             )
             # Don't fail the whole insight generation if enrichment fails
             return 0
+
+    async def _keep_search_queries(
+        self,
+        event_id: int,
+        prompt_metadata: dict[str, Any],
+        keyword_queries: dict[str, dict[str, str]],
+        *,
+        correlation_id: str | None = None,
+    ) -> None:
+        """Put the keyword step's queries in ``prompt_metadata`` (``search_queries``,
+        ``world_queries``); without a keyword step (skipped or failed) the ones of the newest
+        analysis, so a re-analysis does not lose them. Never fails the analysis."""
+
+        try:
+            if keyword_queries:
+                country_queries = keyword_queries.get("search_queries") or {}
+                world_queries = keyword_queries.get("world_queries") or {}
+            else:
+                # Import here to avoid circular imports
+                from backend.app.services.international_enrichment import newest_search_queries
+
+                async with self.session_factory() as session:
+                    country_queries, world_queries = await newest_search_queries(
+                        session, event_id
+                    )
+        except Exception as exc:  # noqa: BLE001 - the queries are extra, the analysis goes on
+            logger.warning(
+                "search_queries_not_kept",
+                event_id=event_id,
+                error=str(exc),
+                error_type=type(exc).__name__,
+                correlation_id=correlation_id,
+            )
+            return
+        if country_queries:
+            prompt_metadata["search_queries"] = dict(country_queries)
+        if world_queries:
+            prompt_metadata["world_queries"] = dict(world_queries)
 
     async def standards_for(
         self,
@@ -395,9 +455,10 @@ class InsightService:
         """
         # Phase 0: Keyword extraction (lightweight LLM call for international search)
         international_added = 0
+        keyword_queries: dict[str, dict[str, str]] = {}
         if not skip_international_enrichment:
             international_added = await self._extract_keywords_and_enrich(
-                event_id, correlation_id=correlation_id
+                event_id, correlation_id=correlation_id, queries_out=keyword_queries
             )
 
         # Get clients for each phase (may be different providers)
@@ -527,6 +588,12 @@ class InsightService:
         # Search terms for background documents in Bron (Story 14.29): the job reads them here
         if merged_payload.zoektermen:
             prompt_metadata["zoektermen"] = merged_payload.zoektermen
+
+        # The queries per country and for the world press (Story 14.54 D): the 2-hourly
+        # enrichment job reads them here
+        await self._keep_search_queries(
+            event_id, prompt_metadata, keyword_queries, correlation_id=correlation_id
+        )
 
         async with self.session_factory() as session:
             repo = InsightRepository(session)

@@ -1,0 +1,50 @@
+# World press for the international enrichment (Story 14.54 D, 2026-12-08).
+#
+# News abroad that at least two Dutch outlets bring (INTERNATIONAL_WORLD_PRESS_MIN_OUTLETS) is also
+# searched in the US, British, German and French editions of Google News with the keyword step's
+# world_queries (en, de, fr). Only the outlets below are kept: one article per outlet, at most
+# INTERNATIONAL_WORLD_PRESS_MAX (3) per news item, one per language before a second of the same
+# language. The per-country search does not use this list (it still leaves out WESTERN_SOURCES
+# when the US and Britain are not involved).
+#
+# Fields:
+#   domain    the outlet's web domain; its subdomains count too (edition.cnn.com is cnn.com)
+#   name      as Google News names the outlet; outlets with the same name count as one (BBC)
+#   country   ISO code of the outlet's home country (stored as the article's source_country)
+#   language  en, de or fr: the language its articles are in, for the one-per-language rule
+outlets:
+  # English
+  - {domain: nytimes.com, name: The New York Times, country: US, language: en}
+  - {domain: washingtonpost.com, name: The Washington Post, country: US, language: en}
+  - {domain: theguardian.com, name: The Guardian, country: GB, language: en}
+  - {domain: bbc.com, name: BBC, country: GB, language: en}
+  - {domain: bbc.co.uk, name: BBC, country: GB, language: en}
+  - {domain: reuters.com, name: Reuters, country: GB, language: en}
+  - {domain: apnews.com, name: AP News, country: US, language: en}
+  - {domain: ft.com, name: Financial Times, country: GB, language: en}
+  - {domain: economist.com, name: The Economist, country: GB, language: en}
+  - {domain: politico.eu, name: POLITICO Europe, country: BE, language: en}
+  - {domain: aljazeera.com, name: Al Jazeera, country: QA, language: en}
+  - {domain: cnn.com, name: CNN, country: US, language: en}
+  - {domain: wsj.com, name: The Wall Street Journal, country: US, language: en}
+  - {domain: bloomberg.com, name: Bloomberg, country: US, language: en}
+  - {domain: npr.org, name: NPR, country: US, language: en}
+  - {domain: telegraph.co.uk, name: The Telegraph, country: GB, language: en}
+  - {domain: thetimes.com, name: The Times, country: GB, language: en}
+  - {domain: independent.co.uk, name: The Independent, country: GB, language: en}
+  # German
+  - {domain: faz.net, name: Frankfurter Allgemeine Zeitung, country: DE, language: de}
+  - {domain: sueddeutsche.de, name: Süddeutsche Zeitung, country: DE, language: de}
+  - {domain: spiegel.de, name: DER SPIEGEL, country: DE, language: de}
+  - {domain: zeit.de, name: ZEIT ONLINE, country: DE, language: de}
+  - {domain: dw.com, name: DW, country: DE, language: de}
+  - {domain: tagesschau.de, name: tagesschau.de, country: DE, language: de}
+  - {domain: welt.de, name: WELT, country: DE, language: de}
+  - {domain: nzz.ch, name: Neue Zürcher Zeitung, country: CH, language: de}
+  # French
+  - {domain: lemonde.fr, name: Le Monde, country: FR, language: fr}
+  - {domain: lefigaro.fr, name: Le Figaro, country: FR, language: fr}
+  - {domain: liberation.fr, name: Libération, country: FR, language: fr}
+  - {domain: france24.com, name: France 24, country: FR, language: fr}
+  - {domain: lesechos.fr, name: Les Echos, country: FR, language: fr}
+  - {domain: rfi.fr, name: RFI, country: FR, language: fr}

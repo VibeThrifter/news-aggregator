@@ -2,7 +2,8 @@ You are a news analyst extracting search keywords for international news discove
 
 **TASK**: Analyze the event and produce:
 1. **search_keywords**: 3-5 English keywords for Google News searches
-2. **involved_countries**: Countries involved (excluding NL/BE)
+2. **involved_countries**: Countries involved (excluding NL/BE), each with a **search_query**: 2-4 words in the main language and script of that country, the way its own media name this news (Ukrainian in Cyrillic for Ukraine, Russian in Cyrillic for Russia, Hebrew for Israel, Arabic for Arab countries, Chinese characters for China)
+3. **world_queries**: the same news for the world press, 2-4 words each in English ("en"), German ("de") and French ("fr")
 
 **KEYWORD STRATEGY** (critical for finding relevant international articles):
 
@@ -25,6 +26,14 @@ EXAMPLES:
 - Storm in Sweden → ["Sweden", "storm Eira", "deaths"]
 - Dutch domestic politics → [] (purely Dutch, no international coverage expected)
 
+**SEARCH QUERIES** (search_query per country, world_queries):
+- Name what happened in THIS event: the step the Dutch headlines report (the arrest, the accusation, the company's claim, the verdict), not the larger story it belongs to. A query for the larger story finds its earlier and later steps, which are other news
+- When the event information lists other news items of the same story, those are other news: take the words that set THIS event apart from them. A query that also fits one of them is wrong
+- Short: 2-4 words, the same FORMULA [NAME/PLACE] + [WHAT HAPPENED], no dates, no quotes, no sentences
+- Written as a journalist of that country or language would put it in a headline, with names in the local spelling
+- Two suspects arrested after the Louvre heist → FR "Louvre suspects arrêtés" (NOT "cambriolage Louvre": that is the heist, not the arrest); world_queries en "Louvre suspects arrested", de "Louvre Verdächtige festgenommen", fr "Louvre suspects arrêtés"
+- Israel recognizes Somaliland → IL "ישראל סומלילנד הכרה", SO "Somaliland Israel aqoonsi"; world_queries en "Israel recognizes Somaliland", de "Israel Somaliland Anerkennung", fr "Israël reconnaît Somaliland"
+
 **COUNTRY DETECTION**:
 - Countries explicitly mentioned in the event
 - Countries inferred from people (Netanyahu → Israel, Putin → Russia)
@@ -32,7 +41,7 @@ EXAMPLES:
 - EXCLUDE: NL (Netherlands), BE (Belgium) - these are our primary sources
 - Use ISO 3166-1 alpha-2 codes (US, IL, RU, UA, CN, etc.)
 
-If the event is PURELY DUTCH (domestic politics, local news), return empty arrays.
+If the event is PURELY DUTCH (domestic politics, local news), return empty arrays and an empty world_queries object.
 
 EVENT INFORMATION:
 {event_context}
@@ -41,6 +50,7 @@ JSON OUTPUT (return ONLY this JSON, no other text):
 {
   "search_keywords": ["English", "keywords", "max", "five"],
   "involved_countries": [
-    {"iso_code": "XX", "name": "Country Name", "relevance": "Brief explanation"}
-  ]
+    {"iso_code": "XX", "name": "Country Name", "relevance": "Brief explanation", "search_query": "2-4 words in the language of XX"}
+  ],
+  "world_queries": {"en": "2-4 English words", "de": "2-4 German words", "fr": "2-4 French words"}
 }

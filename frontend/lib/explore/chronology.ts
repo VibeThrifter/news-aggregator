@@ -81,12 +81,29 @@ function episode(relation: EventRelation): Episode {
   };
 }
 
-/** Earlier, simultaneous and later episodes of the same story. */
-export function storyThread(input: Pick<ExploreInput, "event" | "relations" | "articles">): StoryThread {
+/** The other news items of this item's story (`events.story_id`, Story 14.54), each with a time */
+function otherStoryItems(input: Pick<ExploreInput, "event" | "story">): Episode[] {
+  return (input.story ?? []).filter((item) => item.eventId !== input.event.id && !Number.isNaN(time(item.firstSeenAt)));
+}
+
+/**
+ * Earlier, simultaneous and later episodes of the same story. With a story of its own (Story 14.54)
+ * these are the other items of that story; else related events that share people or organisations.
+ */
+export function storyThread(input: Pick<ExploreInput, "event" | "relations" | "articles" | "story">): StoryThread {
   const start = newsStart(input);
   const thread: StoryThread = { earlier: [], alongside: [], later: [] };
+  const story = otherStoryItems(input);
 
-  for (const relation of input.relations ?? []) {
+  for (const item of story) {
+    const t = time(item.firstSeenAt);
+    const days = Number.isNaN(start) ? Number.POSITIVE_INFINITY : Math.abs(t - start) / DAY;
+    if (days <= 1) thread.alongside.push(item);
+    else if (t < start) thread.earlier.push(item);
+    else thread.later.push(item);
+  }
+
+  for (const relation of story.length ? [] : (input.relations ?? [])) {
     // Theme, category, place or country alone, or one shared name: not the same story
     if (sharedEntities(relation).length === 0 || sharedNames(relation).length < SAME_STORY_MIN_SHARED) continue;
     const item = episode(relation);

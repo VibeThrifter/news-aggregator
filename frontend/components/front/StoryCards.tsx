@@ -3,7 +3,8 @@
 import { useMemo } from "react";
 import Link from "next/link";
 
-import { resolveEventSlug } from "@/lib/format";
+import { SubHeading } from "@/components/explore/ui/primitives";
+import { parseIsoDate, resolveEventSlug } from "@/lib/format";
 import { frontClaim, fullTitle, LEAD_QUOTES, LEAD_TEASER, outletQuotes, storyHook, storySection, teaserOf } from "@/lib/front-page";
 import type { EventListItem } from "@/lib/types";
 
@@ -99,14 +100,68 @@ export function TopStory({ event }: { event: EventListItem }) {
   );
 }
 
-/** A news item under its day: photo, headline, the start of the story, what makes you read on, who brought it. */
-export function StoryCard({ event }: { event: EventListItem }) {
+/**
+ * A news item under its day: photo, headline, the start of the story, what makes you read on, who
+ * brought it. `more`: the other items of its story that day (Story 14.54), as rows under the card.
+ */
+export function StoryCard({ event, more = [] }: { event: EventListItem; more?: EventListItem[] }) {
   const teaser = useMemo(() => teaserOf(event.summary, 220), [event.summary]);
   const hook = useMemo(() => storyHook(event, [teaser]), [event, teaser]);
   const analysed = event.has_llm_insights !== false;
 
+  if (more.length) {
+    // A link inside a link is invalid: the card's link and the rows of its story are siblings
+    return (
+      <div className={`${FRAME} flex h-full flex-col overflow-hidden rounded-2xl`}>
+        <Link href={resolveEventSlug(event)} className={`${CARD_LINK} flex flex-1 flex-col`}>
+          <StoryCardBody event={event} teaser={teaser} hook={hook} analysed={analysed} />
+        </Link>
+        <StoryMore events={more} />
+      </div>
+    );
+  }
   return (
     <Link href={resolveEventSlug(event)} className={`${CARD} flex h-full flex-col overflow-hidden rounded-2xl`}>
+      <StoryCardBody event={event} teaser={teaser} hook={hook} analysed={analysed} />
+    </Link>
+  );
+}
+
+/** The frame of a card with rows of its story, and the card's own link inside it */
+const FRAME = "border border-paper-300 bg-paper-50 transition-shadow hover:shadow-card";
+const CARD_LINK = "group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-blue";
+/** Rows of the story under a card (the item page lists every item) */
+const STORY_MORE_MAX = 5;
+const clock = new Intl.DateTimeFormat("nl-NL", { hour: "2-digit", minute: "2-digit" });
+
+/** The other items of a card's story that day (Story 14.54): time and headline, each its own link */
+function StoryMore({ events }: { events: EventListItem[] }) {
+  return (
+    <div className="border-t border-paper-200 px-4 pb-1.5 pt-3 sm:px-5">
+      <SubHeading>Verder in dit verhaal</SubHeading>
+      <ul className="mt-0.5">
+        {events.slice(0, STORY_MORE_MAX).map((item) => {
+          const moment = parseIsoDate(item.last_updated_at);
+          return (
+            <li key={item.id}>
+              <Link
+                href={resolveEventSlug(item)}
+                className="group/row flex min-h-[40px] items-baseline gap-3 py-2 text-sm leading-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-blue"
+              >
+                <span className="w-10 shrink-0 text-xs tabular-nums text-ink-500">{moment ? clock.format(moment) : null}</span>
+                <span className="min-w-0 flex-1 text-ink-800 group-hover/row:text-accent-blue group-hover/row:underline">{fullTitle(item)}</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function StoryCardBody({ event, teaser, hook, analysed }: { event: EventListItem; teaser: string; hook: ReturnType<typeof storyHook>; analysed: boolean }) {
+  return (
+    <>
       <StoryImage src={event.featured_image_url} sizes="(max-width: 1024px) 50vw, 400px" className="hidden aspect-[16/9] sm:block" />
       <article className="flex flex-1 flex-col gap-2.5 p-4 sm:p-5">
         <div className="flex gap-3">
@@ -129,6 +184,6 @@ export function StoryCard({ event }: { event: EventListItem }) {
           <OutletPills event={event} />
         </div>
       </article>
-    </Link>
+    </>
   );
 }

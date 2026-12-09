@@ -216,3 +216,20 @@ def test_the_profile_takes_indepen_from_its_feed_and_never_fetches_the_page():
 
     assert str(profile.feed_url) == "https://indepen.eu/feed/"
     assert profile.parser == "rss_only"
+
+
+def test_the_profile_takes_ew_from_its_feed_and_skips_live_blogs():
+    """Every EW page is a login form without an account; a live blog is an old page with a new date (2026-12-07)."""
+    load_source_profiles.cache_clear()
+    profile = load_source_profiles()["ewmagazine_rss"]
+
+    assert str(profile.feed_url) == "https://www.ewmagazine.nl/feed/"
+    assert profile.parser == "rss_only"
+    assert profile.skip_rule(
+        url="https://www.ewmagazine.nl/politiek/2026/04/politiek-nederland-live-1558739/",
+        title="LIVE | Minister met spoed naar VS",
+    )
+    assert profile.skip_rule(
+        url="https://www.ewmagazine.nl/economie/2026/12/mag-een-nederlandse-monteur-straks-nog-een-asml-machine-in-china-repareren-1595849/",
+        title="Mag een Nederlandse monteur straks nog een ASML-machine in China repareren?",
+    ) is None

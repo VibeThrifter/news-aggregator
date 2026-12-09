@@ -19,6 +19,10 @@ export interface AccessInfo {
   can_search: boolean;
   /** This role may let AI look for coloured sentences (admin, pro; migration 019) */
   can_analyze_bias?: boolean;
+  /** This role may let the backend search posts about a news item (admin, pro; migration 032) */
+  can_search_posts?: boolean;
+  /** This role may let the backend look up what the analysis leaves open (admin, pro; migration 037) */
+  can_research?: boolean;
 }
 
 export type VoiceSearchStatus = 'wachtrij' | 'bezig' | 'klaar' | 'niets_gevonden' | 'fout';

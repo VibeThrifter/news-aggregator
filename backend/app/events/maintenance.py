@@ -181,6 +181,89 @@ def refresh_centroid(event: Event, articles: Sequence[Article]) -> list[float] |
     return centroid_embedding
 
 
+def first_moment(articles: Sequence[Article]) -> datetime | None:
+    """When the news of these articles started: the earliest of the Dutch articles that are no
+    talk show piece (published, else fetched); without those, the earliest of all. None without
+    articles.
+
+    ``refresh_centroid`` only ever moves ``first_seen_at`` earlier, which is right for Event
+    Maintenance but not after a repair: found 2026-12-08 on item 12478, whose earliest article was
+    a foreign one that belonged elsewhere; after it left, the item still started a day early,
+    which misplaced it on the front page (sorted on ``first_seen_at``) and in its story. Used by
+    ``EventService.move_articles`` (and so by the second look), not by Event Maintenance.
+    """
+
+    from backend.app.services.talkshow_flags import is_talkshow_article
+
+    def moment(article: Article) -> datetime | None:
+        value = article.published_at or article.fetched_at
+        if value is None:
+            return None
+        value = value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+        fetched = article.fetched_at
+        if fetched is not None:
+            fetched = fetched if fetched.tzinfo else fetched.replace(tzinfo=timezone.utc)
+            # A clock that runs ahead does not put the news in the future (as _news_start)
+            value = min(value, fetched)
+        return value
+
+    def own(article: Article) -> bool:
+        metadata = article.source_metadata or {}
+        talkshow = is_talkshow_article(article) or bool(metadata.get("talkshow"))
+        return not article.is_international and not talkshow
+
+    pool = [article for article in articles if own(article)] or list(articles)
+    moments = [value for value in (moment(article) for article in pool) if value is not None]
+    return min(moments) if moments else None
+
+
+def refresh_seed_text(event: Event, departed: Sequence[Article], rest: Sequence[Article]) -> bool:
+    """Take the item's description, and its title while that is still a headline, from the
+    earliest article it keeps, when they came from an article that left. Returns whether
+    something changed.
+
+    An item gets both from its first article (``create_event_skeleton``); only an analysis gives
+    it another title. Found 2026-12-09 on item 12478 (Russia accuses the Netherlands): its first
+    article, about the company's claim of the day before, had been moved to that news, and the
+    item still carried its summary. The event assignment shows that summary with a candidate and
+    the foreign search built its queries on it. ``rest`` is what the item keeps; the earliest
+    Dutch article that is no talk show piece counts, else the earliest of all (as
+    ``first_moment``). A title an analysis wrote is left: the next analysis writes it again.
+    """
+
+    from backend.app.services.talkshow_flags import is_talkshow_article
+
+    if not rest:
+        return False
+
+    def own(article: Article) -> bool:
+        metadata = article.source_metadata or {}
+        talkshow = is_talkshow_article(article) or bool(metadata.get("talkshow"))
+        return not article.is_international and not talkshow
+
+    far = datetime.max.replace(tzinfo=timezone.utc)
+
+    def moment(article: Article) -> datetime:
+        value = article.published_at or article.fetched_at
+        if value is None:
+            return far
+        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+    pool = [article for article in rest if own(article)] or list(rest)
+    first = min(pool, key=lambda article: (moment(article), article.id or 0))
+    changed = False
+    # The description is never an analysis's: it is the summary of one of its articles, or stale
+    if event.description not in {article.summary for article in rest}:
+        event.description = first.summary
+        changed = True
+    gone_titles = {article.title for article in departed if article.title}
+    kept_titles = {article.title for article in rest if article.title}
+    if event.title in gone_titles and event.title not in kept_titles and first.title:
+        event.title = first.title
+        changed = True
+    return changed
+
+
 class EventMaintenanceService:
     """Service coordinating centroid refresh, archiving, and index maintenance."""
 
@@ -196,8 +279,11 @@ class EventMaintenanceService:
         self.vector_index = vector_index or shared_vector_index()
         self.log = log.bind(component="EventMaintenanceService")
 
-    async def run(self, *, correlation_id: str | None = None) -> MaintenanceStats:
-        """Execute the full maintenance workflow."""
+    async def run(
+        self, *, correlation_id: str | None = None, archive: bool = True
+    ) -> MaintenanceStats:
+        """Execute the full maintenance workflow. ``archive=False`` (the news is paused, INFRA-3):
+        nothing is archived, or the news that stands still would leave the website."""
 
         correlation_log = self.log.bind(correlation_id=correlation_id)
         async with self.session_factory() as session:
@@ -206,10 +292,14 @@ class EventMaintenanceService:
             bundles = await repo.load_active_events_with_articles()
             now = datetime.now(timezone.utc)
             recompute_result = self._recompute_centroids(bundles)
-            archived_ids = await self._archive_stale_events(
-                repo=repo,
-                bundles=bundles,
-                cutoff=now - timedelta(days=self.settings.event_retention_days),
+            archived_ids = (
+                await self._archive_stale_events(
+                    repo=repo,
+                    bundles=bundles,
+                    cutoff=now - timedelta(days=self.settings.event_retention_days),
+                )
+                if archive
+                else []
             )
             await session.commit()
 

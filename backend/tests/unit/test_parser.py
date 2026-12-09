@@ -176,3 +176,64 @@ def test_a_teaser_or_broken_page_data_is_no_article():
     assert parse_article_html(with_teaser, url="https://example.com/1", page_data=True).text == (
         parse_article_html(html, url="https://example.com/1").text
     )
+
+
+NRC_ARTICLE = """<html><body><article><h1>AfD'er Siegmund verkozen</h1>
+<p>Ulrich Siegmund wordt in Saksen-Anhalt de eerste minister-president namens de AfD. In een tweede
+ronde behaalde hij dinsdagmiddag 44 stemmen, en daarmee de benodigde absolute meerderheid.</p>
+<p>Het partijbestuur in Berlijn kondigde van tevoren al aan dat CDU'ers die voor Siegmund zouden
+stemmen uit de partij zouden worden gezet.</p>
+<div data-de-article-end=""></div>
+<div class="dmt-preferred-source" data-preferred-source="" hidden="">
+<h2 class="dmt-preferred-source__title">Maak NRC jouw voorkeursbron op Google</h2>
+<p class="dmt-preferred-source__text">Bij Google kan je nu zelf aangeven welke nieuwsbronnen jij vaker
+wil zien in je zoekresultaten. <a href="https://nrc.nl/x">Meer informatie</a></p>
+<a class="dmt-preferred-source__button" href="https://www.google.com/preferences/source?q=nrc.nl">Kies NRC als voorkeursbron</a>
+</div>
+</article></body></html>"""
+
+
+def test_nrcs_preferred_source_block_is_no_part_of_the_article():
+    """Under every NRC article (2026-12-08): in every text, two NRC articles in one news item
+    would share a passage of 14 words and look like the same text."""
+    text = parse_article_html(NRC_ARTICLE, url="https://www.nrc.nl/nieuws/2026/12/08/x-a4943313").text
+
+    assert text.endswith("uit de partij zouden worden gezet.")
+    assert "voorkeursbron" not in text
+
+
+VREDESSITE_ARTICLE = """<html><body><div id="container"><div id="inhoud">
+<header><p>Recordomzet wapenindustrie</p></header>
+<article>
+<p><span class='datum'>8-12-2026</span> <b>In 2025 is de wereldwijde omzet van de 100 grootste
+wapenproducenten met 7,7% gestegen naar 766 miljard dollar, meldt SIPRI.</b></p>
+<h2>Wereldwijde omzet wapenindustrie naar recordhoogte</h2>
+<p>85 van de 100 wapenbedrijven rapporteerden een omzetstijging in 2025, schrijft het Stockholm
+International Peace Research Institute op basis van nieuw onderzoek.</p>
+</article></div></div></body></html>"""
+
+ND_ARTICLE = """<html><body><article><h1>Koert van Bekkum wil bouwen aan goede theologie</h1>
+<p>Van Bekkum trad dinsdag aan als rector magnificus van de Theologische Universiteit Utrecht. Hij
+volgt historicus George Harinck op, die de functie sinds 2022 vervulde.</p>
+<p>De kerk was tot de nok toe gevuld met studenten, oud-personeel en andere geinteresseerden.</p>
+<div data-spotim-module="conversation" data-post-id="1341829"></div>
+<div id="openweb-subscribe-cta" style="text-align:center">
+<p>Word abonnee om alle reacties te lezen en mee te praten</p>
+<a href="/abonnement">Bekijk abonnementen</a>
+</div>
+</article></body></html>"""
+
+
+def test_the_vredessites_day_before_its_lead_is_no_part_of_the_text():
+    text = parse_article_html(VREDESSITE_ARTICLE, url="https://www.vredessite.nl/nieuws/sipri_2686.html").text
+
+    assert text.startswith("In 2025 is de wereldwijde omzet")
+    assert "8-12-2026" not in text
+
+
+def test_the_nederlands_dagblads_call_to_subscribe_is_no_part_of_the_text():
+    text = parse_article_html(ND_ARTICLE, url="https://www.nd.nl/geloof/protestant/1341829/x").text
+
+    assert text.endswith("andere geinteresseerden.")
+    assert "abonne" not in text
+

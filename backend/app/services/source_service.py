@@ -57,7 +57,9 @@ class SourceInfo:
 
 
 # Default source configuration: which sources should be main sources by default
-DEFAULT_MAIN_SOURCES = {"nos_rss"}  # NOS is the baseline
+# NOS is the baseline; NRC since 2026-12-08 (owner: "NRC kan hoofdbron worden"). Only for a source
+# without a row yet: the others are set in Beheer
+DEFAULT_MAIN_SOURCES = {"nos_rss", "nrc_rss"}
 
 
 class SourceService:

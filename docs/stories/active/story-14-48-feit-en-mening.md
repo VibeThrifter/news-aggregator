@@ -304,6 +304,9 @@ fase 1 alleen de twee dingen die iets veranderen, en voor fase 2 eerst een klein
   `ListClaim.presentedAs`). Een bewering zonder label blijft meedoen.
 - De samenvatting: `splitOpinions` in `frontend/lib/explore/summary.ts`; `FullStory.tsx` zet het deel onder "Wie
   vindt wat?" in een eigen blok onder de reconstructie. Een samenvatting zonder dat kopje is ongewijzigd.
+- 2026-12-07 (eigenaar: "doe maar geen box om wie vindt wat? in samenvatting maar gewoon zelfde make up"): het
+  deel onder "Wie vindt wat?" staat niet meer in een kader, maar in dezelfde letter en opmaak als de rest; het
+  kopje heeft de stijl van de andere kopjes in de samenvatting.
 - Gezien in een browser van 390 px breed (item 13083, lokale site): één blok, geen schuifbalk; de voorpagina laadt.
 - De drempel van 100 beweringen met twee beoordelaars is niet gedraaid. Wat nu gebouwd is, leunt alleen op "feit
   of niet" voor de keuze op de voorpagina; een fout label laat daar een bewering weg of toe, meer niet.

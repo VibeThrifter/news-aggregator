@@ -19,13 +19,14 @@ from backend.app.services.official_sources import get_official_sources_service
 from backend.app.services.enrich_service import ArticleEnrichmentService
 from backend.app.services.entity_research.service import get_entity_research_service
 from backend.app.services.evidence_research import get_evidence_research_service
-from backend.app.services.event_service import EventService
+from backend.app.services.event_service import EventService, second_look_moment
 from backend.app.services.insight_service import InsightGenerationOutcome, InsightService
 from backend.app.services.international_enrichment import (
     get_international_enrichment_service,
 )
 from backend.app.services.bias_service import BiasAnalysisOutcome, get_bias_detection_service
 from backend.app.services.bias_requests import get_bias_request_service
+from backend.app.services.post_search_requests import get_post_search_request_service
 from backend.app.services.source_suggestions import get_source_suggestion_service
 from backend.app.services.exploration_service import (
     EventNotFoundError,
@@ -211,6 +212,27 @@ async def trigger_merge_split_events(
     scheduler = get_scheduler()
     return await scheduler.merge_split_events_now(
         hours=hours, limit=limit, dry_run=dry_run, older_than_hours=older_than_hours
+    )
+
+
+@router.post("/trigger/second-look")
+async def trigger_second_look(
+    limit: int = 20, dry_run: bool = True, since: str | None = None, until: str | None = None
+):
+    """Tweede blik (Story 14.54): judge again the active news items of a few Dutch newspaper
+    articles, at most `limit`; their articles move to the item with the same news on the LLM's
+    verdict. Without `since`/`until` the items of 2 to 30 hours old; with them (a date such as
+    2026-11-15 or an ISO time, Amsterdam's when without a zone; `until` excluded) that window,
+    judged as at the time the job would have. dry_run (default) only lists what would happen."""
+    try:
+        since_at = second_look_moment(since)
+        until_at = second_look_moment(until)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400, detail="since/until: a date (2026-11-15) or an ISO time"
+        ) from exc
+    return await get_scheduler().second_look_now(
+        limit=limit, dry_run=dry_run, since=since_at, until=until_at
     )
 
 
@@ -866,6 +888,19 @@ async def trigger_bias_requests(limit: int = 1):
     return await get_bias_request_service().run_pending(limit=limit)
 
 
+# Vind meer op X (Story 14.50): searches for posts a paying user or the admin requested
+@router.post("/trigger/post-searches")
+async def trigger_post_searches(limit: int = 1):
+    """Run the searches for posts requested in the app now (the job does this after every signal).
+
+    Args:
+        limit: Maximum number of queued requests (1-3, default 1); a search takes minutes
+    """
+    if limit < 1 or limit > 3:
+        raise HTTPException(status_code=400, detail="limit must be between 1 and 3")
+    return await get_post_search_request_service().run_pending(limit=limit)
+
+
 # Bron voorstellen (Story 14.42): what is there on the sites readers asked for
 @router.post("/trigger/source-suggestions")
 async def trigger_source_suggestions(limit: int = 5):
@@ -1395,3 +1430,134 @@ async def evidence_research_status():
     """Queue counts, budget, the nieuws-bewijs rounds and the last runs (Story 14.13)."""
 
     return EvidenceResearchStatusResponse(**await get_evidence_research_service().status())
+
+
+# Instellingen (INFRA-4): every setting of Beheer from one register
+class SettingUpdateRequest(BaseModel):
+    value: Any
+
+
+@router.get("/settings")
+async def list_settings() -> dict[str, Any]:
+    """Every setting per group with its current value (``backend/app/core/settings_registry.py``)."""
+
+    from backend.app.core import settings_registry
+
+    return settings_registry.describe(
+        await settings_registry.read_all(), get_scheduler().job_ids()
+    )
+
+
+@router.patch("/settings/{key}")
+async def update_setting(key: str, update: SettingUpdateRequest) -> dict[str, Any]:
+    """Change one setting; a job switch is applied to the running scheduler at once."""
+
+    from backend.app.core import settings_registry
+
+    try:
+        value = await settings_registry.write(key, update.value)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=f"Instelling '{key}' bestaat niet") from exc
+    except settings_registry.SettingError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if key.startswith(settings_registry.JOB_PREFIX):
+        get_scheduler().apply_job_switches(await settings_registry.read_all())
+    if key in ("loose_items", "loose_wait_hours"):
+        from backend.app.services.loose_items import get_loose_items_service
+
+        await get_loose_items_service().refresh()
+    return {"key": key, "value": value}
+
+
+# Eén bronnenlijst (INFRA-4): outlets, senders of press releases, talk shows and platforms
+class SourceListUpdateRequest(BaseModel):
+    enabled: bool | None = None
+    is_main_source: bool | None = None
+    counts_loose: bool | None = None
+
+
+@router.get("/source-list")
+async def source_list() -> dict[str, Any]:
+    """Everything that is a source, with its switches (``backend/app/services/source_list.py``)."""
+
+    from backend.app.services.source_list import get_source_list_service
+
+    sources = await get_source_list_service().list_all()
+    return {"sources": sources, "total": len(sources)}
+
+
+@router.patch("/source-list/{key}")
+async def update_source_list(key: str, update: SourceListUpdateRequest) -> dict[str, Any]:
+    """Change the switches of one source (key ``outlet:<id>``, ``persbericht:<id>``, …)."""
+
+    from backend.app.services.source_list import get_source_list_service
+
+    try:
+        result = await get_source_list_service().update(
+            key,
+            enabled=update.enabled,
+            is_main_source=update.is_main_source,
+            counts_loose=update.counts_loose,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if result is None:
+        raise HTTPException(status_code=404, detail=f"Bron '{key}' bestaat niet")
+    return result
+
+
+# Nog niet in de krant (Story 14.52)
+@router.post("/trigger/loose-items")
+async def trigger_loose_items(dry_run: bool = False, assume_on: bool = False) -> dict[str, Any]:
+    """Recompute which news no main source brings (two independent sources, old enough).
+    ``dry_run=true&assume_on=true`` shows what the switch would give while it is off."""
+
+    from backend.app.services.loose_items import get_loose_items_service
+
+    return await get_loose_items_service().refresh(dry_run=dry_run, assume_on=assume_on)
+
+
+# Doorzoeken in rondes (Story 14.53)
+@router.post("/trigger/research-rounds")
+async def trigger_research_rounds(limit: int = 1, dry_run: bool = False) -> dict[str, Any]:
+    """Rounds for the news items that are due now (the job does one every 5 minutes).
+    ``dry_run=true``: only the routes without AI, nothing written."""
+
+    from backend.app.services.research_rounds import get_research_rounds_service
+
+    return await get_research_rounds_service().run_pending(
+        limit=max(1, min(limit, 10)), dry_run=dry_run
+    )
+
+
+@router.post("/trigger/research-rounds/{event_id}")
+async def trigger_research_round(
+    event_id: int, level: str = "normaal", dry_run: bool = False
+) -> dict[str, Any]:
+    """One round for one news item now, at the given level (zuinig, normaal, diep)."""
+
+    from backend.app.services.research_rounds import LEVELS, get_research_rounds_service
+
+    if level not in LEVELS:
+        raise HTTPException(status_code=422, detail=f"Niveau moet een van {', '.join(LEVELS)} zijn")
+    return await get_research_rounds_service().run_round(
+        event_id, level=level, reason="request", dry_run=dry_run
+    )
+
+
+@router.get("/research-rounds/status")
+async def research_rounds_status() -> dict[str, Any]:
+    """Levels, today's budget, the items that are due and the questions per status."""
+
+    from backend.app.services.research_rounds import get_research_rounds_service
+
+    return await get_research_rounds_service().status()
+
+
+@router.post("/trigger/research-requests")
+async def trigger_research_requests(limit: int = 1) -> dict[str, Any]:
+    """Run the rounds requested in the app now ("Zoek verder"; the job does this after a signal)."""
+
+    from backend.app.services.research_requests import get_research_request_service
+
+    return await get_research_request_service().run_pending(limit=max(1, min(limit, 5)))

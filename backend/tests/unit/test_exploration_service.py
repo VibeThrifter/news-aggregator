@@ -334,7 +334,7 @@ async def test_maintenance_job_triggers_exploration_after_success(
         return True
 
     class _Maintenance:
-        async def run(self, correlation_id=None):
+        async def run(self, correlation_id=None, archive=True):
             if outcome == "error":
                 raise RuntimeError("maintenance kapot")
             if outcome == "timeout":

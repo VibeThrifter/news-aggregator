@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import asyncio
+import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -12,10 +13,12 @@ import pytest
 from sqlalchemy import select
 
 from backend.app.db.models import Article, Event, EventArticle, TalkshowVideo
+from backend.app.feeds import talkshows as module_feeds
 from backend.app.feeds.base import FeedItem
 from backend.app.feeds.talkshows import (
     SHOWS_FILE,
     CaptionLine,
+    GeminiLimitError,
     Talkshow,
     TalkshowFeedReader,
     TranscriptBlockedError,
@@ -25,8 +28,12 @@ from backend.app.feeds.talkshows import (
     load_talkshows,
     marked_text,
     parse_clock,
+    parse_timed_text,
+    repeated_share,
+    repeated_spans,
     sections,
     video_url,
+    without_spans,
 )
 from backend.app.services import talkshows as module
 from backend.app.services.talkshows import (
@@ -119,17 +126,32 @@ def test_the_shipped_list_holds_the_five_programmes() -> None:
         "nieuwsvandedag",
         "vandaaginside",
         "nporadio1",
+        # On without a measurement (owner 2026-12-08: "zorg gewoon dat alles werkt")
+        "ongehoordnederland",
     }
-    # The alternative tables of 2026-12-06 are off until they are measured
+    # The other alternative tables of 2026-12-06 are off until they are measured
     assert {show_id for show_id, show in shows.items() if not show.enabled} == {
         "lighthousetv",
         "blckbx",
-        "ongehoordnederland",
         "leftlaser",
         "eva",
         "denieuwewereld",
         "cafeweltschmerz",
+        # and the much-watched ones of 2026-12-07
+        "wnl",
+        "lubach",
+        "dwarsnieuws",
+        "wyniasweek",
+        "boekestijndewijk",
     }
+    lubach = shows["lubach"]
+    assert lubach.skips("Waar staat Jonathan in de thuiswerkoorlog? #LUBACH")
+    assert lubach.skips("Compilatie: het beste van LUBACH 2026")
+    assert not lubach.skips("De crisis van kabinet-Jetten | LUBACH")
+    dwars = shows["dwarsnieuws"]
+    assert dwars.max_seconds(30, "Trap er niet in, VVD gaat wél over links #DDDP", None) == 110 * 60
+    assert dwars.max_seconds(30, "Waarom linkse mensen oorlog willen.", None) == 30 * 60
+    assert shows["wyniasweek"].max_seconds(30, "Victor Vlam: …", None) == 75 * 60
     dnw = shows["denieuwewereld"]
     assert dnw.max_seconds(30, "De ontkenning van Nederland | DNW Politiek #2443", None) == 110 * 60
     assert dnw.max_seconds(30, "Ruimtetijd en Zwarte Gaten | Erik Verlinde #2432", None) == 30 * 60
@@ -422,14 +444,18 @@ def make_service(
     transcripts=None,
     start_items=False,
     show: Talkshow = SHOW,
+    gemini=None,
+    gemini_state: Path | None = None,
     **settings,
 ) -> TalkshowService:
     index = FakeIndex(near)
+    # Never the real Gemini: the developer's shell may export GEMINI_API_KEY
+    settings.setdefault("gemini_api_key", None)
 
     async def flag() -> bool:
         return start_items
 
-    return TalkshowService(
+    service = TalkshowService(
         shows=[show],
         session_factory=factory,
         vector_index=index,
@@ -443,7 +469,15 @@ def make_service(
         start_items=flag,
         pause_seconds=0,
         refresh_entities=False,
+        gemini_fetcher=gemini,
+        gemini_state_path=gemini_state or Path(tempfile.mkdtemp()) / "gemini.json",
     )
+    # Never the real normal route: its enrichment classified with Claude Code, refitted the
+    # tf-idf file in data/models and its event service scheduled an analysis on the working
+    # database (2026-12-09). A test of that route sets its own fakes
+    service._enrichment = FakeEnrichment()
+    service._event_service = FakeEventService()
+    return service
 
 
 async def _event(factory, event_id: int) -> Event:
@@ -1188,3 +1222,478 @@ def test_join_at_cuts_only_joins_the_same_item_over_a_cut() -> None:
         (3, 9, 490),
     ]
     assert joined[0].text == "tekst 0\n\ntekst 1"
+
+
+# --- Gemini when YouTube refuses or the captions are off (2026-12-07) -------------------------
+
+
+class Gemini:
+    def __init__(self, error: Exception | None = None) -> None:
+        self.error = error
+        self.asked: list[tuple[str, int]] = []
+
+    def __call__(self, video_id: str, max_seconds: int) -> list[CaptionLine]:
+        self.asked.append((video_id, max_seconds))
+        if self.error:
+            raise self.error
+        return captions()
+
+
+def test_gemini_text_becomes_caption_lines_without_speakers_or_sounds() -> None:
+    lines = parse_timed_text(
+        "00:00 [Muziek]\n"
+        "[00:11] Welkom bij Lubach, mijn naam is Arjen.\n"
+        "[00:46] Presentator: Ruud Koopmans, expert op het gebied van migratie.\n"
+        "00:58 Ruud Koopmans: Eh ja, ik ben heel blij (lacht) met dit initiatief.\n"
+        "geen tijd, geen regel\n"
+        "[1:02:05] Tot volgende week.\n"
+    )
+
+    assert [line.text for line in lines] == [
+        "Welkom bij Lubach, mijn naam is Arjen.",
+        "Ruud Koopmans, expert op het gebied van migratie.",
+        "Eh ja, ik ben heel blij  met dit initiatief.",
+        "Tot volgende week.",
+    ]
+    assert [line.start for line in lines] == [11, 46, 58, 3725]
+    assert lines[0].duration == 35 and lines[-1].duration == 5
+
+
+@pytest.mark.asyncio
+async def test_when_youtube_refuses_gemini_reads_the_round_and_youtube_is_not_asked_again(
+    tmp_path: Path,
+) -> None:
+    factory, engine = await make_session_factory()
+    try:
+        transcripts = Transcripts(error=TranscriptBlockedError("429"))
+        gemini = Gemini()
+        items = [feed_item("aaaaaaaaaaa", hours=1), feed_item("bbbbbbbbbbb", hours=2)]
+        service = make_service(
+            factory,
+            near={},
+            items=items,
+            transcripts=transcripts,
+            start_items=True,
+            gemini=gemini,
+            gemini_state=tmp_path / "gemini.json",
+        )
+
+        result = await service.run_cycle()
+
+        # The fake gives both videos the same text: the second is a repeat of the first
+        assert result["split"] == 1 and result["repeat"] == 1 and "blocked" not in result
+        assert transcripts.asked == ["aaaaaaaaaaa"]
+        assert gemini.asked == [("aaaaaaaaaaa", 30 * 60), ("bbbbbbbbbbb", 30 * 60)]
+        assert service._gemini_used() == 2
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_gemini_reads_captions_that_are_off_but_not_captions_that_are_not_made_yet() -> None:
+    factory, engine = await make_session_factory()
+    try:
+        gemini = Gemini()
+        service = make_service(
+            factory,
+            near={},
+            items=[feed_item()],
+            transcripts=Transcripts(error=TranscriptUnavailableError("TranscriptsDisabled")),
+            start_items=True,
+            gemini=gemini,
+        )
+        assert (await service.run_cycle())["split"] == 1
+
+        factory2, engine2 = await make_session_factory()
+        try:
+            other = make_service(
+                factory2,
+                near={},
+                items=[feed_item()],
+                transcripts=Transcripts(error=TranscriptUnavailableError("NoTranscriptFound")),
+                start_items=True,
+                gemini=gemini,
+            )
+            assert (await other.run_cycle())["no_captions"] == 1
+        finally:
+            await engine2.dispose()
+        assert len(gemini.asked) == 1
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_without_a_free_gemini_call_left_the_round_stops_as_before(tmp_path: Path) -> None:
+    factory, engine = await make_session_factory()
+    try:
+        state = tmp_path / "gemini.json"
+        gemini = Gemini()
+        transcripts = Transcripts(error=TranscriptBlockedError("429"))
+        items = [feed_item("aaaaaaaaaaa", hours=1), feed_item("bbbbbbbbbbb", hours=2)]
+        service = make_service(
+            factory,
+            near={},
+            items=items,
+            transcripts=transcripts,
+            start_items=True,
+            gemini=gemini,
+            gemini_state=state,
+            talkshows_gemini_daily=1,
+        )
+        service._note_gemini_use()  # the free day is used up
+
+        result = await service.run_cycle()
+
+        assert result["blocked"] == 1 and result["waiting"] == 1
+        assert gemini.asked == [] and transcripts.asked == ["aaaaaaaaaaa"]
+
+        # A Gemini that cannot (429) is not asked again in the same round either
+        state.unlink()
+        gemini.error = GeminiLimitError("HTTP 429")
+        result = await service.run_cycle()
+        assert result["blocked"] == 1 and result["waiting"] == 1 and len(gemini.asked) == 1
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_a_weekly_table_waits_for_youtube_instead_of_gemini() -> None:
+    factory, engine = await make_session_factory()
+    try:
+        gemini = Gemini()
+        service = make_service(
+            factory,
+            near={},
+            items=[feed_item()],
+            transcripts=Transcripts(error=TranscriptBlockedError("429")),
+            start_items=True,
+            gemini=gemini,
+            show=WEEKLY,
+        )
+
+        result = await service.run_cycle()
+
+        assert result["blocked"] == 1 and gemini.asked == []
+    finally:
+        await engine.dispose()
+
+
+def test_hand_made_captions_become_plain_sentences() -> None:
+    assert (
+        module_feeds.caption_text(
+            "Goedenavond.Welkom bij 'Lubach'. Dank je wel.Welkom hier\nin studio vier."
+        )
+        == "Goedenavond. Welkom bij 'Lubach'. Dank je wel. Welkom hier in studio vier."
+    )
+    assert module_feeds.caption_text("om 12.30 uur, ca. 3 mln.") == "om 12.30 uur, ca. 3 mln."
+    assert module_feeds.DUTCH_CODES[:2] == ["nl", "nl-NL"]
+
+
+# --- who speaks: the announcement, a message read out, a guest (2026-12-09) -------------------
+
+
+def test_an_announcement_or_a_message_read_out_stands_under_no_name() -> None:
+    """Item 12088: Lighthouse TV's announcement of the topic and a LinkedIn post the host read out
+    stood as statements of a guest."""
+
+    kinds = topic(
+        uitspraken=[
+            {
+                "soort": "aankondiging",
+                "spreker": "Wilma Borgman",
+                "rol": "gast",
+                "kern": "Het programma meldt dat Yeşilgöz VVD-leider blijft.",
+                "citaat": "Dilan Yeşilgöz blijft VVD-leider",
+                "tijd": "0:00",
+            },
+            {
+                "soort": " Voorgelezen",
+                "spreker": "Wilma Borgman",
+                "rol": None,
+                "kern": "De partij schrijft op X dat de leden haar steunen.",
+                "citaat": None,
+                "tijd": "0:10",
+            },
+            {
+                "soort": "eigen",
+                "spreker": "Wilma Borgman",
+                "rol": "politiek verslaggever NOS",
+                "kern": "De kritiek in de fractie is nog niet gaan liggen.",
+                "citaat": "de kritiek is nog niet gaan liggen in de fractie",
+                "tijd": "0:16",
+            },
+            {
+                "spreker": "Wilma Borgman",
+                "rol": "verslaggever",
+                "kern": "Zonder soort, zoals voor 2026-12-09.",
+                "citaat": None,
+                "tijd": "0:20",
+            },
+        ]
+    )
+
+    (part,) = build_parts(
+        split(kinds),
+        show=SHOW,
+        title=TITLE,
+        description=DESCRIPTION,
+        lines=captions(),
+        duration=600,
+    )
+
+    announcement, read_out, own, plain = part.quotes
+    assert announcement == {
+        "speaker": None,
+        "role": "het programma",
+        "gist": "Het programma meldt dat Yeşilgöz VVD-leider blijft.",
+        "quote": "Dilan Yeşilgöz blijft VVD-leider",  # the captions check applies to every kind
+        "t": 0,
+        "kind": "announcement",
+    }
+    assert read_out["speaker"] is None and read_out["role"] == "de presentator"
+    assert read_out["kind"] == "read_out"
+    assert own["speaker"] == "Wilma Borgman" and own["role"] == "politiek verslaggever NOS"
+    assert own["quote"] and "kind" not in own
+    assert plain["speaker"] == "Wilma Borgman" and "kind" not in plain
+    assert part.headline.startswith("Borgman bij Buitenhof")
+
+
+def test_split_prompt_says_who_speaks_and_asks_the_kind_of_every_statement() -> None:
+    prompt = split_prompt(
+        show=SHOW, title=TITLE, description=DESCRIPTION, published_at=NOW, lines=captions()
+    )
+    assert prompt.index("TASK") < prompt.index("WHO SPEAKS") < prompt.index("NAME RULE")
+    assert "until the host turns to someone else" in prompt
+    assert "A wrong name is worse than no name." in prompt
+    assert '"soort" ("eigen"' in prompt and '"aankondiging"' in prompt
+    assert '"voorgelezen"' in prompt
+    assert '{"soort": "eigen", "spreker": "..."' in prompt  # the JSON example
+    assert "Presentator bij Buitenhof: …" in prompt
+    assert "Never the programme's announcement of the topic" in prompt
+    assert "\\n" not in prompt  # no escaped line break (prompt-json-escapes)
+
+
+# --- a video that repeats one read before (2026-12-09) ----------------------------------------
+
+
+def talk(prefix: str, start: float, seconds: float, step: float = 5.0) -> list[CaptionLine]:
+    """A caption line every ``step`` seconds that lasts two seconds into the next (as YouTube's
+    automatic captions do), with six words no other prefix says."""
+
+    lines = []
+    for number in range(int(seconds // step)):
+        words = " ".join(f"{prefix}{number}x{k}" for k in range(6))
+        lines.append(CaptionLine(start + number * step, step + 2, words))
+    return lines
+
+
+def moved(lines: list[CaptionLine], offset: float) -> list[CaptionLine]:
+    return [CaptionLine(line.start + offset, line.duration, line.text) for line in lines]
+
+
+def episode() -> list[CaptionLine]:
+    """25 minutes: a, then b (the part the channel also puts online as a clip), then c."""
+
+    return [*talk("a", 0, 600), *talk("b", 600, 300), *talk("c", 900, 600)]
+
+
+def clip() -> list[CaptionLine]:
+    """Part b of the episode as its own video, from 3 seconds."""
+
+    return moved(talk("b", 600, 300), -597)
+
+
+def test_a_clip_inside_an_episode_is_found_in_both_orders() -> None:
+    # The clip after the episode: all of it was said before
+    spans = repeated_spans(clip(), [episode()])
+    assert spans == [(3.0, clip()[-1].start + clip()[-1].duration)]
+    assert repeated_share(clip(), spans) == 1.0 and without_spans(clip(), spans) == []
+
+    # The episode after the clip (a round reads the newest first): only part b
+    spans = repeated_spans(episode(), [talk("z", 0, 300), clip()])
+    # Up to the first line of c, which is new although b's last line lasts into it
+    assert spans == [(600.0, 900.0)]
+    assert repeated_share(episode(), spans) == pytest.approx(0.2)
+    assert without_spans(episode(), spans) == [*talk("a", 0, 600), *talk("c", 900, 600)]
+
+
+def test_case_punctuation_and_hyphens_do_not_hide_a_repeat() -> None:
+    said = [
+        CaptionLine(line.start, line.duration, line.text.replace(" ", "-", 1).upper() + "!")
+        for line in talk("d", 0, 120)
+    ]
+    assert repeated_spans(talk("d", 0, 120), [said]) == [(0.0, 122.0)]
+
+
+def test_a_misheard_line_stays_inside_the_span_but_a_long_difference_splits_it() -> None:
+    said = talk("d", 0, 300)
+    misheard = list(said)
+    # "4 jaar" in the one, "vier jaar" in the other: two lines (10 s) differ
+    for index in (20, 21):
+        misheard[index] = CaptionLine(said[index].start, said[index].duration, "iets anders")
+    assert repeated_spans(misheard, [said]) == [(0.0, 302.0)]
+
+    # Forty seconds of other talk in between: two spans
+    other = list(said)
+    for index in range(20, 28):
+        other[index] = CaptionLine(said[index].start, said[index].duration, f"nieuw {index} hier")
+    assert repeated_spans(other, [said]) == [(0.0, 100.0), (140.0, 302.0)]
+    assert without_spans(other, [(0.0, 100.0), (140.0, 302.0)]) == other[20:28]
+
+
+def test_a_short_shared_jingle_and_unrelated_talk_give_no_span() -> None:
+    jingle = talk("j", 0, 20)
+    first = [*jingle, *moved(talk("e", 0, 300), 20)]
+    second = [*jingle, *moved(talk("f", 0, 300), 20)]
+    assert repeated_spans(second, [first]) == []  # 20 s: a jingle, a sponsor line, a greeting
+    assert repeated_spans(talk("g", 0, 600), [talk("h", 0, 600), talk("i", 0, 300)]) == []
+    assert repeated_spans(talk("g", 0, 600), []) == []
+    assert repeated_share(talk("g", 0, 60), []) == 0.0 and repeated_share([], []) == 0.0
+
+
+async def _store_video(
+    factory,
+    video_id: str,
+    lines: list[CaptionLine],
+    *,
+    show: str = SHOW.id,
+    hours: float = 20,
+    status: str = "split",
+) -> None:
+    async with factory() as session:
+        session.add(
+            TalkshowVideo(
+                video_id=video_id,
+                show=show,
+                title="Hele uitzending | Buitenhof",
+                published_at=NOW - timedelta(hours=hours),
+                duration=duration_of(lines),
+                status=status,
+                transcript=module._lines_json(lines),
+                parts=[],
+            )
+        )
+        await session.commit()
+
+
+@pytest.mark.asyncio
+async def test_a_clip_of_an_episode_read_before_costs_no_call() -> None:
+    factory, engine = await make_session_factory()
+    try:
+        event_id = await seed(factory, title="Yeşilgöz blijft VVD-leider na congres")
+        await _store_video(factory, "episode0001", episode())
+        split_llm = FakeSplitLLM()
+        service = make_service(
+            factory,
+            near={"VVD": {event_id: 0.7}},
+            items=[feed_item("clip0000001")],
+            split_llm=split_llm,
+            transcripts=Transcripts(clip()),
+        )
+
+        result = await service.run_cycle()
+
+        assert result["repeat"] == 1 and split_llm.calls == 0
+        async with factory() as session:
+            video = await session.get(TalkshowVideo, "clip0000001")
+        assert video.status == "repeat" and video.transcript is None and video.parts is None
+        assert video.duration == duration_of(clip())
+        assert (await service.run_cycle())["known"] == 1  # final: never read again
+        assert split_llm.calls == 0
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_only_split_videos_of_the_channel_in_the_week_around_count() -> None:
+    factory, engine = await make_session_factory()
+    try:
+        event_id = await seed(factory, title="Yeşilgöz blijft VVD-leider na congres")
+        await _store_video(factory, "otherprog01", episode(), show="pauwendewit")
+        await _store_video(factory, "tooold00001", episode(), hours=9 * 24)
+        await _store_video(factory, "notopics001", episode(), status="no_topics")
+        split_llm = FakeSplitLLM()
+        service = make_service(
+            factory,
+            near={"VVD": {event_id: 0.7}},
+            items=[feed_item("clip0000001")],
+            split_llm=split_llm,
+            transcripts=Transcripts(clip()),
+        )
+
+        assert (await service.run_cycle())["split"] == 1 and split_llm.calls == 1
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_what_was_said_before_is_left_out_of_what_the_llm_reads() -> None:
+    factory, engine = await make_session_factory()
+    try:
+        event_id = await seed(factory, title="Yeşilgöz blijft VVD-leider na congres")
+        # The clip came first (a round reads the newest first); now the whole episode
+        await _store_video(factory, "clip0000001", clip(), hours=1)
+        llm = SectionLLM([split()])
+        service = make_service(
+            factory,
+            near={"VVD": {event_id: 0.7}},
+            items=[feed_item("episode0001")],
+            split_llm=llm,
+            transcripts=Transcripts(episode()),
+        )
+
+        result = await service.run_cycle()
+
+        assert result["split"] == 1
+        (prompt,) = llm.prompts
+        assert "a0x0" in prompt and "c119x5" in prompt
+        assert "b0x0" not in prompt and "b59x5" not in prompt
+        async with factory() as session:
+            video = await session.get(TalkshowVideo, "episode0001")
+        # The row keeps every line: a later video is compared with all this one holds
+        assert len(video.transcript) == len(episode()) and video.duration == duration_of(episode())
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_an_episode_after_its_clips_still_gets_its_new_part_read_in_one_call() -> None:
+    # Lighthouse TV, 18 November: the clips held 84 % of the episode, its first 12 minutes (two
+    # topics) stood in none of them. By the share it was a repeat and those were never read
+    factory, engine = await make_session_factory()
+    try:
+        event_id = await seed(factory, title="Yeşilgöz blijft VVD-leider na congres")
+        whole = [*talk("a", 0, 900), *talk("b", 900, 1500), *talk("c", 2400, 1500)]
+        for video_id, clip_lines in (
+            ("clipb000001", moved(talk("b", 900, 1500), -897)),
+            ("clipc000001", moved(talk("c", 2400, 1500), -2397)),
+        ):
+            await _store_video(factory, video_id, clip_lines, show=WEEKLY.id, hours=1)
+        # One answer: a second call (sections cut around the hole) would find none
+        llm = SectionLLM([split()])
+        service = make_service(
+            factory,
+            near={"VVD": {event_id: 0.7}},
+            items=[feed_item("episode0001")],
+            split_llm=llm,
+            transcripts=Transcripts(whole),
+            show=WEEKLY,
+        )
+
+        result = await service.run_cycle()
+
+        assert result["split"] == 1 and "repeat" not in result
+        (prompt,) = llm.prompts
+        assert "a0x0" in prompt and "a179x5" in prompt and "part 1 of" not in prompt
+        assert "b0x0" not in prompt and "c0x0" not in prompt
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_a_failing_lookup_of_earlier_videos_does_not_stop_the_reading() -> None:
+    def broken():
+        raise RuntimeError("database gone")
+
+    service = make_service(broken, near={}, items=[])
+    assert await service._read_before(SHOW, "clip0000001", NOW) == []

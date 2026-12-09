@@ -241,6 +241,8 @@ export interface ExploreInput {
   documents?: EventDocument[];
   /** What the texts show without AI: who speaks where, numbers, form (Story 14.49) */
   coverage?: import("./texts").EventCoverage | null;
+  /** The news items of this item's story, this one included, oldest first (Story 14.54); empty without a story */
+  story?: import("./chronology").Episode[];
   /** Latest bias analysis per article id */
   bias: Record<number, ArticleBiasAnalysis>;
   availability: ExploreAvailability;

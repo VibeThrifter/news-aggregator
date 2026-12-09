@@ -68,6 +68,41 @@ def test_drop_reasons() -> None:
     )
 
 
+def test_joop_is_a_news_site_though_no_source_of_the_app() -> None:
+    """Owner 2026-12-08 "Joop mag erbij": two kept Mastodon posts only quoted a Joop article."""
+    from backend.app.services.bluesky_search import is_news_account
+
+    news = item(
+        news_sites=x_sources.news_sites_of({"nrc.nl"} | x_sources.OTHER_NEWS_SITES),
+        outlet_names={"NRC"} | x_sources.OTHER_OUTLET_NAMES,
+    )
+    link = "https://www.bnnvara.nl/joop/artikelen/de-laatste-stuiptrekkingen-van-een-dode-politiek"
+    assert drop_reason(post(links=[link]), news) == "stuurt een artikel door"
+    assert drop_reason(post(handle="joop", name="Joop"), news) == "account van een outlet"
+    assert is_news_account("joop.nl", news.news_sites)
+    # "staan de anderen er ook bij": a regional newspaper and a Flemish one count too
+    for other in ("https://www.dvhn.nl/groningen/1", "https://www.hln.be/binnenland/2"):
+        assert drop_reason(post(links=[other]), news) == "stuurt een artikel door"
+    assert x_sources.news_sites_of(x_sources.OTHER_NEWS_SITES) == x_sources.OTHER_NEWS_SITES
+
+
+def test_a_news_site_is_never_a_platform_or_a_government() -> None:
+    """A link to xcancel is a post on X (a source reads an X account through it), one to gov.uk or
+    the Rijksoverheid gives a source: neither forwards an article."""
+    assert x_sources.site("https://www.bbc.co.uk/news/1") == "bbc.co.uk"
+    assert x_sources.site("https://feeds.nos.nl/nosnieuwsalgemeen") == "nos.nl"
+    assert x_sources.site("https://eenvandaag.avrotros.nl/item/3") == "avrotros.nl"
+    found = {"nrc.nl", "bbc.co.uk", "xcancel.com", "gov.uk", "nasa.gov", "umn.edu", ""}
+    found |= {"government.nl", "rijksoverheid.nl", "co.uk"}
+    assert x_sources.news_sites_of(found) == {"nrc.nl", "bbc.co.uk", "co.uk"}
+
+
+def test_every_source_of_the_app_is_a_news_site_before_it_polled() -> None:
+    """NRC and the magazines had no row in news_sources while the news was paused."""
+    assert {"nos.nl", "ad.nl", "geenstijl.nl"} <= x_sources.configured_sites()
+    assert "youtube.com" not in x_sources.news_sites_of(x_sources.configured_sites())
+
+
 def test_check_prompt_gives_bio_and_marks_a_clipped_post() -> None:
     prompt = post_check_prompt(
         "Kop",

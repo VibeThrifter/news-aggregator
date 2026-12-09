@@ -90,6 +90,17 @@ const SOURCE_DOMAINS: Record<string, string> = {
   "NieuwRechts": "nieuwrechts.nl",
   "De Dagelijkse Standaard": "dagelijksestandaard.nl",
   "INDEPEN": "indepen.eu",
+  "NRC": "nrc.nl",
+  "EW": "ewmagazine.nl",
+  "Wynia's Week": "wyniasweek.nl",
+  "Vrij Nederland": "vn.nl",
+  "De Groene Amsterdammer": "groene.nl",
+  "Follow the Money": "ftm.nl",
+  "OneWorld": "oneworld.nl",
+  "De Correspondent": "decorrespondent.nl",
+  "Reporters Online": "reportersonline.nl",
+  "Nederlands Dagblad": "nd.nl",
+  "Vredessite": "vredessite.nl",
 };
 
 // A talk show's own logo (Story 14.46): the picture of its YouTube channel. Its videos are on
@@ -112,6 +123,12 @@ const SOURCE_LOGOS: Record<string, string> = {
   Eva: CHANNEL_PICTURE("Ul_H25QxaMaktdpqYbtAgiOYS9tSCA4-VjL42XmrWDeveGEtd5ve7tc9gXjcnIXUJYxVYwG4A9I"),
   "De Nieuwe Wereld": CHANNEL_PICTURE("DU0kEV-5KRgqMqBKSel9xlsF7CaLD20oMPoGg8plyfoogdyVUUcGo-ac1BmmYBTxyqcwgDpJIA"),
   "Café Weltschmerz": CHANNEL_PICTURE("uI1A_8Z5d0dA7F3aacQckjm_5NodarI46VcWhPpOwWvrYeVbtaVVEIRiqDVISHB5oALUyUsa"),
+  // Much watched, off until measured (2026-12-07)
+  WNL: CHANNEL_PICTURE("ytc/AIdro_l_34yRVxTFa58d6jV2p3HXriMxEZCDjnRT9exl8pRidA"),
+  Lubach: CHANNEL_PICTURE("6NHEqPPXYkYbzDI0SN8HdSSIvQaJfI2rdfr_wFHWjPx0XFJFMZjS0tcTXaaJeyfxilNTWNUzXQ"),
+  Dwarsnieuws: CHANNEL_PICTURE("yTCWmIfCAt-_1nm54guLVXvaea2i-5SMy7SfJUZ2ZshPcS_FYdqeosQYfSi4TxTUCuWepr8m9_I"),
+  "Wynia's Week": CHANNEL_PICTURE("ytc/AIdro_mZB1xRwAc-ORrRaYYNSNaBYth_JUmSByFWlbtCQrfrDQ"),
+  "Boekestijn & De Wijk": CHANNEL_PICTURE("5UmeeJdEZmEXcoQx8hJ99CpG_VcmD5TqcfrMluOwfFgc7CdfjeUWIuqvBTkx_9Wot7-8PePGPg"),
 };
 
 /** The source's own logo when its domain does not give it (a talk show), else null. */

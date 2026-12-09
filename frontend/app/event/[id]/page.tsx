@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { ExploreScreen, ExploreSkeleton } from "@/components/explore/ExploreScreen";
 import { splitLlmSummary, truncate } from "@/lib/explore/summary";
+import { followMerges, type MergeRow } from "@/lib/merged-event";
 import { getSupabase } from "@/lib/supabase";
 
 interface DetailPageProps {
@@ -41,8 +43,23 @@ export async function generateMetadata({ params }: DetailPageProps): Promise<Met
   }
 }
 
-export default function EventDetailPage({ params }: DetailPageProps) {
+/** One item for `followMerges`: a failed lookup throws, so the page renders as it is */
+async function lookupMerge(identifier: string): Promise<MergeRow | null> {
+  const numeric = /^\d+$/.test(identifier);
+  const { data, error } = await getSupabase()
+    .from("events")
+    .select("id, slug, merged_into_event_id")
+    .eq(numeric ? "id" : "slug", numeric ? Number(identifier) : identifier)
+    .maybeSingle();
+  if (error) throw error;
+  return (data as MergeRow | null) ?? null;
+}
+
+export default async function EventDetailPage({ params }: DetailPageProps) {
   const eventIdentifier = decodeURIComponent(params.id);
+  // An item whose articles all went to another item (Story 14.54): its page is that item's page
+  const target = await followMerges(eventIdentifier, lookupMerge);
+  if (target) redirect(target);
   return (
     <Suspense fallback={<ExploreSkeleton />}>
       <ExploreScreen eventId={eventIdentifier} />

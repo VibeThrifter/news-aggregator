@@ -362,10 +362,38 @@ Gemeten 2026-12-08 op dezelfde 6 items: 53 berichten, 21 afgevallen als doorgest
 - De Piratenpartij met een peiling zonder bron bij 11965. Zwak.
 - Paul Vermast bij 12301: België als voorbeeld in plaats van een "onderkoning". Een mening, verdedigbaar.
 - Touaregtweet (11353) en Caro S. (11965) halen alleen een stuk van Joop aan. Dat hoort "niets" te zijn, maar
-  bnnvara.nl staat niet in de lijst van nieuwssites, omdat Joop geen bron van de app is.
+  bnnvara.nl staat niet in de lijst van nieuwssites, omdat Joop geen bron van de app is. Eigenaar 2026-12-08:
+  "Joop mag erbij". Joop staat nu bij de nieuwssites die geen bron zijn (`OTHER_NEWS_SITES` in `x_sources.py`:
+  bnnvara.nl, waar de artikelen van Joop staan, en joop.nl, het Bluesky-account; plus de naam Joop voor het
+  account op X). Een bericht dat alleen naar Joop linkt, valt dus af als doorgestuurd artikel, en ook een link
+  naar een ander programma van BNNVARA telt zo.
 
 Ongeveer 2 van de 5 zijn dus goed, minder dan bij Bluesky. Het Nederlandse deel van Mastodon is klein, en wat het
 geeft is vooral mening.
+
+**Alle nieuwssites (2026-12-08).** Eigenaar: "staan de anderen er ook bij". Nee: de zoeker kende 17
+Nederlandse sites, namelijk de bronnen met een rij in `news_sources` of artikelen van de laatste 60 dagen.
+NRC en de tijdschriften ontbraken, want door de pauze sinds 19 november hadden ze nog nooit opgehaald, en
+buitenlandse media telden alleen als ze in het item zelf stonden. Daarbij stond xcancel.com erop (een bron
+leest een X-account via die kopie van X), en `site()` maakte van bbc.co.uk "co.uk", zodat elke Britse site
+meetelde. Nu (`x_sources.py`):
+- elke bron uit `source_profiles.yaml` telt, ook vóór zijn eerste ophaalronde (`configured_sites`);
+- buitenlandse media van de laatste 60 dagen tellen met hun site, niet met hun naam ("Metro", "People");
+- `OTHER_NEWS_SITES` heeft de Nederlandse en Vlaamse nieuws- en opiniesites die de app niet leest:
+  landelijke kranten, omroepen en opiniesites, regionale kranten en omroepen, en Vlaamse media;
+  `OTHER_OUTLET_NAMES` heeft hun accounts op X (zonder namen die ook een gewoon woord zijn);
+- nooit een nieuwssite (`news_sites_of`): platforms (xcancel, nitter, Threads, Reddit, TikTok, Mastodon-servers),
+  een overheid, universiteit of leger (gov, edu, mil; een buitenlandse lijst van Google News had nasa.gov en
+  gov.uk) en de Nederlandse overheden van `public_body`: een link daarheen geeft een bron, geen doorgestuurd
+  artikel;
+- `site()` neemt drie delen bij co.uk, com.au en dergelijke, zoals de proef al deed.
+
+Voor item 11965 kent de zoeker nu 1.048 sites. Op de berichten van de twee metingen van vandaag: bij Bluesky
+vallen 13 van de 42 gecontroleerde berichten nu vooraf af als doorgestuurd artikel (FD, VRT, De Morgen, Knack,
+NRC, De Groene, AP, Pravda, Joop, Metro, NPO). Haiku had er daarvan één gehouden: Jan Leune, die een stuk in
+NRC aanhaalt; NRC is nu een hoofdbron, dus dat stuk komt zelf binnen. Bij Mastodon vallen 4 van de 32 af,
+waaronder de twee Joop-berichten die Haiku had gehouden. Minder controles betekent ook minder aanroepen van
+het model.
 
 **Zo goedkoop en volledig mogelijk (2026-12-08).** Eigenaar: "maak het zo goedkoop en volledig mogelijk",
 "Ik wil dingen die geld kosten in en uit kunnen schakelen", "misschien ook een optie maken, net zoals met
@@ -400,28 +428,37 @@ die ongehoorde stemmen zoeken voor betalende klanten.. vind meer op X".
   van een bewindspersoon, en een Bluesky-bericht. $0. Of die vijf terecht zijn is niet blind gemeten; de
   drempel van 90 % staat nog.
 
-**Plan: "Vind meer op X" voor betalende klanten (niet gebouwd).** Naar het voorbeeld van Gekleurde zinnen op
-verzoek (Story 10.7), omdat de dienst hierboven al alles doet behalve de wachtrij en de knop:
+**"Vind meer op X" voor betalende klanten (gebouwd 2026-12-08).** Eigenaar: "doe maar meteen bij nieuws voor
+iedereen": wat de zoektocht houdt staat meteen bij het nieuws en elke lezer ziet het, zonder goedkeuring
+door de admin (zoals de gekleurde zinnen, niet zoals Zoek met AI). De knop zelf is voor een code met rol
+admin of pro. Naar het voorbeeld van Gekleurde zinnen op verzoek (Story 10.7):
 
-1. Migratie 032, alleen Supabase: tabel `post_searches` (event_id, requested_by, status wachtrij/bezig/
-   klaar/fout, found, kept, tijden), RLS aan zonder beleid, functies `request_post_search(p_code,
-   p_event_id)` (rol admin of pro; dezelfde aanvraag terug als er een loopt of korter dan een dag geleden
-   klaar was; 10 per code per dag, 40 in totaal: een zoektocht duurt minuten en Google weigert bij te veel),
-   `post_search_for_event(p_event_id)` voor elke lezer, `access_code_role` geeft ook `can_search_posts`,
-   `pg_notify('post_search', …)`.
-2. `backend/app/services/post_search_requests.py` (vorm van `bias_requests.py`): één aanvraag tegelijk,
-   `PostFinder.find`, voortgang in de rij; taak "Post Searches" met `SupabaseListener("post_search")`, niet
-   in `PAUSED_JOB_IDS` (iemand vraagt met een knop). `publish_service.py`: een item met een aanvraag blijft
-   gepubliceerd (de UNION naast `bias_requests`).
-3. Website: `frontend/lib/post-search.ts` en een knop "Vind meer op X" onder de berichten in "Wie praat?"
-   (alleen met een code met rol admin of pro), met de stand ("Zoekt… dit duurt een paar minuten", "3
-   berichten gevonden", "Niets gevonden dat iets toevoegt"). Wat gevonden is ziet elke lezer, met "Gevonden
-   met AI."
-4. Beslissing van de eigenaar vooraf: komen de vondsten meteen bij het nieuws (zoals de gekleurde zinnen),
-   of eerst ter goedkeuring bij de admin (zoals Zoek met AI)? De toets is niet blind gemeten en haalde in de
-   proef 8 van 13; tot hij 90 % haalt is goedkeuren door de admin de veilige keuze.
+1. Migratie 032, alleen Supabase (gedraaid 2026-12-08): tabel `post_searches` (event_id, requested_by,
+   status wachtrij/bezig/klaar/fout, found, kept, tijden), RLS aan zonder beleid, functies
+   `request_post_search(p_code, p_event_id)` (rol admin of pro; dezelfde aanvraag terug als er een loopt of
+   korter dan een dag geleden klaar was, een mislukte mag opnieuw; 10 per code per dag, 40 in totaal: een
+   zoektocht duurt minuten en Google weigert bij te veel), `post_search_for_event(p_event_id)` voor elke
+   lezer (ook hoeveel berichten Supabase van het nieuws heeft), `access_code_role` geeft ook
+   `can_search_posts`, `pg_notify('post_search', …)`.
+2. `backend/app/services/post_search_requests.py`: één aanvraag tegelijk, `PostFinder.find`, de uitkomst
+   (gevonden, geplaatst, of de fout) in de rij; een aanvraag die 40 minuten loopt geldt als afgebroken. Taak
+   "Post Searches" (elke 5 s, `SupabaseListener("post_search")`, anders elke 5 minuten; `POST_SEARCH_*`),
+   niet in `PAUSED_JOB_IDS` (iemand vraagt met een knop). `POST /admin/trigger/post-searches`. Een aanvraag
+   houdt een oud item niet in Supabase (niet in `PINNED_EVENTS_SQL`): de rij verdwijnt met het item mee.
+   Grok doet alleen mee met de schakelaar "Betaald zoeken op X" aan.
+3. Website: `frontend/lib/post-search.ts` en `components/explore/map/PostSearch.tsx`: onder de berichten in
+   "Wie praat?" een blok "Vind meer op X" met de knop "Zoek berichten op X, Bluesky en Mastodon" (alleen
+   met een code met rol admin of pro). Elke lezer ziet dat er gezocht wordt ("Dit duurt een paar minuten");
+   de houder van de code ziet daarna een dag de uitkomst ("3 berichten gevonden.", "Niets gevonden dat iets
+   toevoegt.", "Geen berichten gevonden.") in plaats van de knop. De pagina laadt het nieuws opnieuw zodra
+   Supabase meer berichten heeft dan zij toont. Een gevonden bericht draagt "Gevonden met AI."
+4. Open: de toets is niet blind gemeten (proef 8 van 13, drempel 90 %). De eigenaar koos toch voor meteen
+   tonen; een bericht weghalen kan met `DELETE /admin/trigger/event-post/{id}?url=…`. De taak werkt pas na
+   een herstart van de backend, en de knop staat pas op de site na een push.
 
-**Tests.** `backend/tests/unit/test_x_sources.py` (wat naar de toets gaat, het antwoord van de toets, de
+**Tests.** `backend/tests/integration/test_post_search_requests.py` (wie mag vragen, dezelfde aanvraag terug,
+daglimiet, de backend noteert wat hij hield of de fout), `frontend/__tests__/post-search.test.ts`,
+`backend/tests/unit/test_x_sources.py` (wat naar de toets gaat, het antwoord van de toets, de
 schakelaar: uit vraagt Grok nooit, aan alleen bij weinig gratis vondsten, het dagbudget),
 `backend/tests/unit/test_x_web_search.py` (zoekvragen, adressen, tijd uit het nummer, venster),
 `backend/tests/unit/test_bluesky_search.py` (zoekvragen, wat wegvalt, de volgorde, een geweigerde zoekvraag),

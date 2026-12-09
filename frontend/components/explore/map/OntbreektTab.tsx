@@ -5,6 +5,7 @@ import { useId, type ReactNode } from "react";
 import { isContextGap } from "@/lib/explore/missing";
 import { ownEntryOf } from "@/lib/explore/own";
 import type { Finding } from "@/lib/explore/types";
+import { questionsOfKinds, type QuestionKind } from "@/lib/research";
 
 import { EntityText } from "../entity/EntityText";
 import { numberLines, outletByName, type CoverageDetail } from "@/lib/explore/texts";
@@ -13,9 +14,13 @@ import { useExplore } from "../ExploreContext";
 import { Favicon, SubHeading } from "../ui/primitives";
 import { FindingActions, FindingRow } from "./FindingRow";
 import { useFocusRing } from "./Markers";
+import { Researched, useQuestions } from "./Researched";
+import { ResearchPanel, useResearch } from "./ResearchPanel";
 
 /** A white card, like the cards under "Wie praat?" */
 const CARD = "rounded-2xl border border-paper-300 bg-paper-50 px-4";
+
+const RESEARCHED_KINDS: readonly QuestionKind[] = ["stem", "context"];
 
 /**
  * "Wat ontbreekt?": who does not get the word (the empty balloons of the picture, also the ones
@@ -28,13 +33,18 @@ export function OntbreektTab({ rows }: { rows: Finding[] }) {
   const science = rows.find((finding) => finding.body.type === "science");
   const { exploration } = useExplore();
   const numbers = numberLines(exploration.input);
-  if (voices.length === 0 && context.length === 0 && !science && numbers.length === 0) return null;
+  // Nagezocht (Story 14.53): the parties and the context that were looked up, and the button for a next round
+  const looked = questionsOfKinds(useQuestions(), RESEARCHED_KINDS).length;
+  const research = useResearch();
+  if (voices.length === 0 && context.length === 0 && !science && numbers.length === 0 && looked === 0 && !research.show) return null;
   return (
     <div className="space-y-3">
       <Group title="Wie komt niet aan het woord?" findings={voices} />
       <Group title="Welke context ontbreekt?" findings={context} />
       {science ? <DebateCard finding={science} /> : null}
       <NumbersCard lines={numbers} />
+      <Researched kinds={RESEARCHED_KINDS} />
+      {research.show ? <ResearchPanel state={research} /> : null}
     </div>
   );
 }

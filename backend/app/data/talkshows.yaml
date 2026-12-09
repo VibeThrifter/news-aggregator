@@ -89,9 +89,9 @@ shows:
     name: Ongehoord Nederland
     channel_id: UCa5LuiFv7dUnSF8oxMoxoVw
     broadcaster: Ongehoord Nederland
-    # Fragmenten van Ongehoord Nieuws (11-16 minuten); de aankondiging van de volgende uitzending niet
+    # Fragmenten van Ongehoord Nieuws (11-16 minuten); de aankondiging van de volgende uitzending niet.
+    # Aan sinds 2026-12-08 zonder meting (eigenaar: "zorg gewoon dat alles werkt met minimale test")
     skip_titles: ['morgen in Ongehoord Nieuws']
-    enabled: false
   leftlaser:
     name: Left Laser
     channel_id: UCZU-vIoeB1e3by8mVaVLwIg
@@ -125,4 +125,50 @@ shows:
     max_minutes: 110
     long_match: 'Weekoverzicht'
     news_days: 7
+    enabled: false
+
+  # --- Veel bekeken (2026-12-07; eigenaar: "voeg de aanraders maar toe"). Uit tot de meting ---
+  wnl:
+    name: WNL
+    channel_id: UCUSrVHoJrz68z3Q5qHZZC4w
+    broadcaster: WNL
+    # Fragmenten uit Goedemorgen Nederland en WNL op Zondag (3-24 minuten), elke dag; de korte
+    # clips met een emoji vooraan zijn korter dan anderhalve minuut en vallen vanzelf af
+    enabled: false
+  lubach:
+    name: Lubach
+    channel_id: UCn7xknPbWDjGQCzBLhtubiA
+    broadcaster: LUBACH
+    # Satire: één onderwerp van de week per aflevering (23-25 minuten, tot een miljoen keer bekeken).
+    # Shorts, de compilatie en de vragenrubriek zijn geen nieuws. Het seizoen loopt tot november;
+    # het volgende begint in februari 2027. Bij de meting nagaan of een grap als bewering in een stuk
+    # komt
+    skip_titles: ['#LUBACH', 'Compilatie', 'Q&Arjen']
+    news_days: 7
+    enabled: false
+  dwarsnieuws:
+    name: Dwarsnieuws
+    channel_id: UClvrvhS6AC2nZjIndmUIUxA
+    broadcaster: Dwarsnieuws
+    # "Dwars door de Politiek" (#DDDP) van Marianne Zwagerman, wekelijks met de peiling van Maurice de
+    # Hond (56-90 minuten), en losse commentaren van 17-23 minuten
+    max_minutes: 110
+    long_match: '#DDDP|Dwars door de Politiek'
+    news_days: 7
+    enabled: false
+  wyniasweek:
+    name: Wynia's Week
+    channel_id: UC6EOT4o9SfAyVimCuDGwpyQ
+    broadcaster: Wynia's Week
+    # Elke woensdag één gesprek over de politiek van de week (31-70 minuten); alles op het kanaal is
+    # dat gesprek, dus geen long_match. Een gesprek zonder nieuwsitem in de buurt blijft liggen
+    max_minutes: 75
+    news_days: 7
+    enabled: false
+  boekestijndewijk:
+    name: Boekestijn & De Wijk
+    channel_id: UCTaVBuh4oAbK7fYVSo4n3PQ
+    broadcaster: BNR
+    # Fragmenten uit de BNR-podcast over Oekraïne, Rusland, de VS en Europa (1-23 minuten), soms negen
+    # op een dag: bij de meting kijken of ze de 10 ondertitelingen per ronde opmaken
     enabled: false

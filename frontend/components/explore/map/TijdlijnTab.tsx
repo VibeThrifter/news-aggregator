@@ -20,22 +20,24 @@ import { videoMoment } from "@/lib/explore/talkshow";
 import { formatLag } from "@/lib/explore/timeline";
 import { joinNames } from "@/lib/explore/why";
 import type { Finding } from "@/lib/explore/types";
+import { researchRounds, roundLine, type ResearchRound } from "@/lib/research";
 
 import { useExplore } from "../ExploreContext";
 import { EntityText } from "../entity/EntityText";
 import { Favicon, SubHeading } from "../ui/primitives";
 import { FindingActions, FindingRow } from "./FindingRow";
 import { useFocusRing } from "./Markers";
+import { useQuestions } from "./Researched";
 
 /** A white card, like the cards under "Wie praat?" */
 const CARD = "rounded-2xl border border-paper-300 bg-paper-50 px-4";
 
-const clock = new Intl.DateTimeFormat("nl-NL", { hour: "2-digit", minute: "2-digit" });
+export const clock = new Intl.DateTimeFormat("nl-NL", { hour: "2-digit", minute: "2-digit" });
 const dayMonth = new Intl.DateTimeFormat("nl-NL", { day: "numeric", month: "short" });
 const dayMonthYear = new Intl.DateTimeFormat("nl-NL", { day: "numeric", month: "short", year: "numeric" });
 
 /** "28 sep", with the year when it is not this year */
-function dayLabel(t: number): string {
+export function dayLabel(t: number): string {
   const date = new Date(t);
   return (date.getFullYear() === new Date().getFullYear() ? dayMonth : dayMonthYear).format(date);
 }
@@ -49,6 +51,8 @@ const dayOnly = (t: number) => new Date(t).getUTCHours() === 0 && new Date(t).ge
 const BEFORE_SHOWN = 3;
 
 type Own = { kind: "own"; t: number; finding: Finding };
+/** A round in which the backend looked up what the analysis left open (Story 14.53) */
+type Round = { kind: "research"; t: number; round: ResearchRound };
 type Part = "before" | "news" | "after";
 type Dot = "publication" | "moment" | "own" | "story-moment" | "episode" | "document" | "news";
 
@@ -63,7 +67,7 @@ const DOT: Record<Exclude<Dot, "own">, string> = {
 };
 
 /** One row of the axis: when on the left, its dot on the line, what happened on the right. */
-interface AxisItem {
+export interface AxisItem {
   key: string;
   part: Part;
   when?: ReactNode;
@@ -83,6 +87,7 @@ export function TijdlijnTab() {
   const { input, findings } = exploration;
   const chrono = useMemo(() => chronology(input), [input]);
   const [allBefore, setAllBefore] = useState(false);
+  const questions = useQuestions();
 
   const parts = useMemo(() => {
     const own: Own[] = findings.flatMap((finding) => {
@@ -90,14 +95,15 @@ export function TijdlijnTab() {
       const t = entry?.kind === "moment" && entry.date ? Date.parse(`${entry.date}T12:00:00`) : NaN;
       return Number.isNaN(t) ? [] : [{ kind: "own" as const, t, finding }];
     });
-    const ownIn = (part: Part) => own.filter((row) => partOf(row.t, chrono.span) === part);
+    const rounds: Round[] = researchRounds(questions).map((round) => ({ kind: "research" as const, t: round.t, round }));
+    const ownIn = (part: Part) => [...own, ...rounds].filter((row) => partOf(row.t, chrono.span) === part);
     const byTime = (a: { t: number }, b: { t: number }) => a.t - b.t;
     return {
       before: [...chrono.before, ...ownIn("before")].sort(byTime),
       news: [...chrono.rows, ...ownIn("news")].sort(byTime),
       after: [...chrono.after, ...ownIn("after")].sort(byTime),
     };
-  }, [chrono, findings]);
+  }, [chrono, findings, questions]);
 
   const timing = findings.find((finding) => finding.body.type === "timing");
   // A jump to "Wie was er het eerst?" or to a moment of the analysis lands on the axis
@@ -173,7 +179,7 @@ function lineTone(a: AxisItem, b: AxisItem): string {
   return a.part === "news" && b.part === "news" ? "bg-ink-900" : "bg-ink-200";
 }
 
-function AxisRow({ item, up, down }: { item: AxisItem; up: string | null; down: string | null }) {
+export function AxisRow({ item, up, down }: { item: AxisItem; up: string | null; down: string | null }) {
   const dotY = item.dotY ?? 18;
   return (
     <li className="flex">
@@ -199,9 +205,10 @@ function AxisRow({ item, up, down }: { item: AxisItem; up: string | null; down: 
   );
 }
 
-function storyItem(row: StoryRow | Own, part: Part, i: number): AxisItem {
+function storyItem(row: StoryRow | Own | Round, part: Part, i: number): AxisItem {
   const when = row.kind === "moment" && row.yearOnly ? String(new Date(row.t).getFullYear()) : dayLabel(row.t);
   if (row.kind === "own") return ownItem(row, part, when);
+  if (row.kind === "research") return roundItem(row, part, when);
   if (row.kind === "episode") {
     return { key: `${part}e${row.episode.eventId}`, part, when, dot: "episode", body: <EpisodeLink episode={row.episode} /> };
   }
@@ -232,8 +239,9 @@ function storyItem(row: StoryRow | Own, part: Part, i: number): AxisItem {
   };
 }
 
-function newsItem(row: ChronologyRow | Own, i: number): AxisItem {
+function newsItem(row: ChronologyRow | Own | Round, i: number): AxisItem {
   if (row.kind === "own") return ownItem(row, "news", null);
+  if (row.kind === "research") return roundItem(row, "news", clock.format(new Date(row.t)));
   const when = row.kind === "publication" || hasClock(row.t) ? clock.format(new Date(row.t)) : null;
   if (row.kind === "publication") {
     return { key: `p${row.outletKey}`, part: "news", when, dot: "publication", body: <Publication outletKey={row.outletKey} lagMinutes={row.lagMinutes} /> };
@@ -261,6 +269,17 @@ function newsItem(row: ChronologyRow | Own, i: number): AxisItem {
         <EntityText text={row.headline} />
       </p>
     ),
+  };
+}
+
+/** A round of looking up: when it was done, how many questions and how many with a find */
+function roundItem(row: Round, part: Part, when: ReactNode): AxisItem {
+  return {
+    key: `${part}r${row.round.round}`,
+    part,
+    when,
+    dot: part === "news" ? "moment" : "story-moment",
+    body: <p className={`py-2 text-sm leading-5 ${part === "news" ? "text-ink-900" : "text-ink-700"}`}>{roundLine(row.round)}</p>,
   };
 }
 

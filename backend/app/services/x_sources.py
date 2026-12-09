@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -36,6 +36,7 @@ import structlog
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from backend.app.ingestion.profiles import load_source_profiles
 from backend.app.llm.post_check import (
     BATCH,
     PostToCheck,
@@ -43,6 +44,7 @@ from backend.app.llm.post_check import (
     apply_post_check,
     post_check_prompt,
 )
+from backend.app.services.background_sources import public_body
 from backend.app.services.social_posts import (
     PLATFORM_NAMES,
     POST_SOURCES,
@@ -100,7 +102,51 @@ PLATFORMS = frozenset(
         "facebook.com",
     }
     | {"substack.com", "instagram.com", "linkedin.com", "t.co", "wikipedia.org"}
+    # Copies of X (a source reads an X account through xcancel), other platforms, no news
+    | {"xcancel.com", "nitter.net", "threads.net", "threads.com", "reddit.com", "tiktok.com"}
+    | {"mastodon.social", "mastodon.nl", "medium.com", "spotify.com", "apple.com", "omny.fm"}
+    | {"imdb.com", "tradingview.com", "biggo.com"}
 )
+# News and opinion sites that are no source of the app (owner 2026-12-08: "Joop mag erbij", "staan
+# de anderen er ook bij"): a post that links to them forwards an article, and their own account is
+# no find. The sources of the app and every outlet of the last 60 days count by themselves; these
+# are the Dutch and Flemish ones the app does not read. Joop's articles are on bnnvara.nl/joop.
+OTHER_NEWS_SITES = frozenset(
+    # National: newspapers, opinion, radio, television, agencies, aggregators
+    {"joop.nl", "bnnvara.nl", "tpo.nl", "fd.nl", "nd.nl", "rd.nl", "metronieuws.nl", "bnr.nl"}
+    | {"hartvannederland.nl", "nltimes.nl", "dutchnews.nl", "nieuws.nl", "anp.nl", "msn.com"}
+    | {"npo.nl", "nporadio1.nl", "avrotros.nl", "kro-ncrv.nl", "vpro.nl", "human.nl", "eo.nl"}
+    | {"ntr.nl", "omroepmax.nl", "maxvandaag.nl", "powned.tv", "wnl.tv", "ongehoordnederland.tv"}
+    | {"hpdetijd.nl", "investico.nl", "sargasso.nl", "blckbx.tv", "frontnieuws.com"}
+    | {"tweakers.net", "businessinsider.nl", "quotenet.nl"}
+    # Regional newspapers and broadcasters
+    | {"dvhn.nl", "lc.nl", "frieschdagblad.nl", "limburger.nl", "pzc.nl", "bndestem.nl"}
+    | {"tubantia.nl", "gelderlander.nl", "bd.nl", "ed.nl", "destentor.nl", "gooieneemlander.nl"}
+    | {"noordhollandsdagblad.nl", "haarlemsdagblad.nl", "leidschdagblad.nl", "ijmuidercourant.nl"}
+    | {"rtvnoord.nl", "omropfryslan.nl", "rtvdrenthe.nl", "rtvoost.nl", "omroepgelderland.nl"}
+    | {"rtvutrecht.nl", "nhnieuws.nl", "at5.nl", "omroepwest.nl", "rijnmond.nl", "omroepzeeland.nl"}
+    | {"omroepbrabant.nl", "l1.nl", "omroepflevoland.nl"}
+    # Flanders
+    | {"vrt.be", "hln.be", "standaard.be", "demorgen.be", "nieuwsblad.be", "gva.be", "hbvl.be"}
+    | {"tijd.be", "knack.be", "apache.be", "dewereldmorgen.be", "bruzz.be"}
+)
+# Their accounts on X by name (a handle or name that is one of these, see is_outlet_account);
+# names that are also a common word (Metro, Quote, Max) stay out
+OTHER_OUTLET_NAMES = frozenset(
+    {"Joop", "ThePostOnline", "Het Financieele Dagblad", "Nederlands Dagblad", "BNR Nieuwsradio"}
+    | {"Reformatorisch Dagblad", "EenVandaag", "Nieuwsuur", "Hart van Nederland", "Zembla"}
+    | {"Ongehoord Nederland", "PowNed", "Omroep West", "NH Nieuws", "Omroep Brabant"}
+    | {"Omroep Gelderland", "RTV Utrecht", "RTV Noord", "RTV Oost", "RTV Drenthe", "Rijnmond"}
+    | {"Dagblad van het Noorden", "Leeuwarder Courant", "De Limburger", "Tubantia"}
+    | {"De Gelderlander", "Brabants Dagblad", "Eindhovens Dagblad", "De Stentor", "BN DeStem"}
+    | {"Noordhollands Dagblad", "Haarlems Dagblad", "VRT NWS", "De Standaard", "De Morgen"}
+    | {"Het Nieuwsblad", "Knack", "Tweakers", "NL Times", "DutchNews"}
+)
+# bbc.co.uk, abc.net.au: the site is three labels
+_SECOND_LEVEL = frozenset({"co", "com", "net", "org", "gov", "ac", "edu", "or", "ne", "go"})
+# Never a news site: a government, a university or the army (a foreign outlet list from Google
+# News holds nasa.gov and gov.uk); Dutch public bodies by public_body
+_OFFICIAL_LABELS = frozenset({"gov", "edu", "mil"})
 _LETTERS = re.compile(r"[^a-z0-9]+")
 
 
@@ -126,8 +172,35 @@ class NewsItem:
 
 
 def site(url: str) -> str:
-    host = (urlsplit(url).hostname or "").lower()
-    return ".".join(host.split(".")[-2:])
+    labels = (urlsplit(url).hostname or "").lower().split(".")
+    keep = 3 if len(labels) > 2 and labels[-2] in _SECOND_LEVEL else 2
+    return ".".join(labels[-keep:])
+
+
+def news_sites_of(sites: Iterable[str]) -> set[str]:
+    """The news sites among these: never a platform where anyone writes, never a government, a
+    university or a public body (a post that links to one gives a source, it forwards no article).
+    """
+
+    return {
+        name
+        for name in sites
+        if name not in PLATFORMS
+        and not _OFFICIAL_LABELS & set(name.split("."))
+        and not public_body(f"https://{name}/")
+    }
+
+
+def configured_sites() -> set[str]:
+    """The sites of every source in source_profiles.yaml: a source that has not polled yet (NRC
+    and the magazines while the news was paused) has no row in news_sources and no articles."""
+
+    try:
+        profiles = load_source_profiles()
+    except Exception as exc:  # noqa: BLE001 - the other lists still count
+        logger.warning("source_profiles_unreadable", error=str(exc)[:200])
+        return set()
+    return {site(str(profile.feed_url)) for profile in profiles.values() if profile.feed_url}
 
 
 def _key(value: str) -> str:
@@ -348,15 +421,16 @@ class PostFinder:
             sources = (
                 await session.execute(text("select display_name, feed_url from news_sources"))
             ).all()
-            # An outlet without a row in news_sources (NRC) still has its articles here
+            # An outlet without a row in news_sources still has its articles here; a foreign outlet
+            # of the last 60 days (Google News) counts by its site, not by its name ("Metro")
             recent = (
                 await session.execute(
                     text(
                         """
-                        select distinct source_name, substring(url from '://([^/]+)') as host
+                        select distinct source_name, substring(url from '://([^/]+)') as host,
+                               coalesce(is_international, false) as foreign
                           from articles
                          where published_at > now() - interval '60 days'
-                           and not coalesce(is_international, false)
                         """
                     )
                 )
@@ -378,27 +452,39 @@ class PostFinder:
                 summary=row.summary,
                 headlines=[a.title for a in articles if a.title and not a.foreign],
                 names=[name for name in names if name],
-                news_sites={site(s.feed_url) for s in sources if s.feed_url}
-                | {site(a.url) for a in articles if a.url}
-                | {site(f"https://{r.host}") for r in recent if r.host},
+                news_sites=news_sites_of(
+                    {site(s.feed_url) for s in sources if s.feed_url}
+                    | {site(a.url) for a in articles if a.url}
+                    | {site(f"https://{r.host}") for r in recent if r.host}
+                    | configured_sites()
+                    | OTHER_NEWS_SITES
+                ),
                 outlet_names={s.display_name for s in sources if s.display_name}
                 | {a.source_name for a in articles if a.source_name}
-                | {r.source_name for r in recent if r.source_name},
+                | {r.source_name for r in recent if r.source_name and not r.foreign}
+                | OTHER_OUTLET_NAMES,
                 stored={ref.post_id for url in stored if (ref := parse_post_url(url))},
             )
-        item.news_sites -= PLATFORMS
         return item
 
     async def _free_search(self, item: NewsItem, note: dict[str, Any]) -> dict[str, str]:
         """Addresses from Google, Bluesky and Mastodon, each with who found it."""
 
         found: dict[str, str] = {}
+        # A platform switched off in Beheer is not searched (INFRA-4)
+        from backend.app.services.source_list import SourceListService
+
+        off = await SourceListService(self._session_factory).off("platform")
         google = self._search_google
         if google is None:
             from backend.app.services.x_web_search import search_x_posts as google
         try:
-            for post in await google(
-                item.title, item.first, names=item.names, headlines=item.headlines
+            for post in (
+                []
+                if "x" in off
+                else await google(
+                    item.title, item.first, names=item.names, headlines=item.headlines
+                )
             ):
                 found.setdefault(post.url, "google")
         except SearchBlockedError:
@@ -411,7 +497,11 @@ class PostFinder:
             from backend.app.services.bluesky_search import search_bluesky_posts as bluesky
         before = len(found)
         try:
-            for post in await bluesky(item.title, item.first, news_sites=item.news_sites):
+            for post in (
+                []
+                if "bluesky" in off
+                else await bluesky(item.title, item.first, news_sites=item.news_sites)
+            ):
                 found.setdefault(post.url, "bluesky")
         except Exception as exc:  # noqa: BLE001 - Bluesky down: X still counts
             note["bluesky"] = f"mislukt: {str(exc)[:200]}"
@@ -421,7 +511,11 @@ class PostFinder:
             from backend.app.services.mastodon_search import search_mastodon_posts as mastodon
         before = len(found)
         try:
-            for post in await mastodon(item.title, item.first, news_sites=item.news_sites):
+            for post in (
+                []
+                if "mastodon" in off
+                else await mastodon(item.title, item.first, news_sites=item.news_sites)
+            ):
                 found.setdefault(post.url, "mastodon")
         except Exception as exc:  # noqa: BLE001 - Mastodon down: X and Bluesky still count
             note["mastodon"] = f"mislukt: {str(exc)[:200]}"

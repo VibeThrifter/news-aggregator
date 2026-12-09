@@ -56,7 +56,16 @@ def looks_like_code(text: str) -> bool:
 # Blocks inside an article that are no article text, and that the extraction returned instead of
 # the article: NU.nl's "Stel een vraag" (log in to ask a question). With that block on the page
 # the stored text of 38 of 228 NU.nl articles in a week was the block (2026-11-19).
-_FURNITURE_XPATH = '//*[contains(@class, "qa-block-login-wall")]'
+# NRC ends every article with a hidden block asking to choose it as preferred source in Google;
+# in every NRC text, it would make two NRC articles in one news item look like the same text.
+# The Nederlands Dagblad ends an article with comments a call to subscribe ("Word abonnee om alle
+# reacties te lezen"); the Vredessite starts its lead with the day (<span class='datum'>)
+_FURNITURE_XPATH = (
+    '//*[contains(@class, "qa-block-login-wall")]'
+    ' | //*[contains(concat(" ", @class, " "), " dmt-preferred-source ")]'
+    ' | //*[@id="openweb-subscribe-cta"]'
+    ' | //span[@class="datum"]'
+)
 
 
 def _line_breaks(text: str) -> str:

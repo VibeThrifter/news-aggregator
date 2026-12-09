@@ -230,10 +230,14 @@ class EventVectorCache:
 
     # ------------------------------------------------------------------ derived data
     def is_candidate(self, event_id: int) -> bool:
-        """Events without an LLM title are never shown as related events."""
+        """Events without an LLM title or without articles are never shown as related events.
+
+        An item that lost all its articles (merged into another, Story 14.54) keeps its title and
+        centroid; as a candidate it took places in the top-k that only lead to the item it went to.
+        """
 
         event = self.events.get(event_id)
-        return event is not None and bool(event.title)
+        return event is not None and bool(event.title) and event.article_count > 0
 
     def _ensure_derived(self) -> None:
         if self._matrix_dirty:

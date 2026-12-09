@@ -338,6 +338,7 @@ class _World:
         event_type=None,
         fetched_ago=timedelta(0),
         published_ago: timedelta | None = None,
+        supplementary: bool = False,
     ) -> int:
         async with self.session_factory() as session:
             article = Article(
@@ -346,7 +347,8 @@ class _World:
                 title=title,
                 content=f"{title}. Volledige tekst.",
                 source_name=source,
-                source_metadata={"name": source},
+                source_metadata={"name": source, **({"supplementary": True} if supplementary else {})},
+                enriched_at=self.now - fetched_ago,
                 normalized_text="volledige tekst",
                 embedding=_serialize_embedding(list(embedding)),
                 tfidf_vector=dict(tfidf),
@@ -457,6 +459,59 @@ async def test_an_article_the_llm_had_to_judge_waits_while_it_is_unavailable(
             assert len(await world.events()) == 1
         else:
             assert result is not None and result.created
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("answer", "joins"), [("EVENT_1", True), ("NEW_EVENT", False)])
+async def test_a_magazine_joins_news_and_never_starts_it(tmp_path: Path, answer: str, joins: bool) -> None:
+    """Owner 2026-12-07: the magazines are supplementary sources. On its own a column would be a
+    news item without a main source: never on the front page, but an analysis all the same."""
+    llm = StubLLM(answer=answer)
+    async with _World(tmp_path, llm) as world:
+        event_id = await world.event(title="Protest in Den Haag", **PROTEST)
+        article_id = await world.article(
+            guid="ew-1", title="Column over het protest", source="EW", supplementary=True, **PROTEST_OTHER_WORDS
+        )
+        await world.index()
+
+        result = await world.service.assign_article(article_id)
+
+        assert len(await world.events()) == 1
+        if joins:
+            assert result is not None and result.event_id == event_id
+            return
+        assert result is None
+        assert await world.event_of(article_id) is None
+
+
+@pytest.mark.asyncio
+async def test_the_catch_up_asks_about_a_waiting_magazine_article_only_now_and_then(tmp_path: Path) -> None:
+    """Every poll's catch-up would ask the LLM again about a column without news to join."""
+    from sqlalchemy import update
+
+    from backend.app.services.event_service import SUPPLEMENTARY_RETRY_HOURS
+
+    llm = StubLLM(answer="NEW_EVENT")
+    async with _World(tmp_path, llm) as world:
+        await world.event(title="Protest in Den Haag", **PROTEST)
+        article_id = await world.article(
+            guid="ew-2", title="Column over het protest", source="EW", supplementary=True, **PROTEST_OTHER_WORDS
+        )
+        await world.index()
+
+        assert (await world.service.assign_orphaned_articles())["orphans"] == 1
+        assert (await world.service.assign_orphaned_articles())["orphans"] == 0
+
+        earlier = (world.now - timedelta(hours=SUPPLEMENTARY_RETRY_HOURS + 1)).isoformat()
+        async with world.session_factory() as session:
+            await session.execute(
+                update(Article)
+                .where(Article.id == article_id)
+                .values(source_metadata={"name": "EW", "supplementary": True, "supplementary_checked_at": earlier})
+            )
+            await session.commit()
+        assert (await world.service.assign_orphaned_articles())["orphans"] == 1
+        assert len(await world.events()) == 1
 
 
 def test_an_article_stops_waiting_before_the_catch_up_stops_looking() -> None:

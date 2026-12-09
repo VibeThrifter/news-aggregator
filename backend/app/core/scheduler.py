@@ -28,6 +28,7 @@ from ..services.copy_detection import get_copy_detection_service
 from ..services.official_sources import get_official_sources_service
 from ..services.voice_search import get_voice_search_service
 from ..services.bias_requests import get_bias_request_service
+from ..services.post_search_requests import get_post_search_request_service
 from ..services.source_suggestions import get_source_suggestion_service
 from ..services.bias_service import BiasDetectionService, get_bias_detection_service
 from ..services.exploration_service import get_exploration_service
@@ -74,6 +75,8 @@ TALKSHOWS_TIMEOUT_SECONDS = 900
 VOICE_SEARCH_TIMEOUT_SECONDS = 900
 # One bias request: up to BIAS_REQUEST_ARTICLE_CAP LLM calls, behind the news pipeline
 BIAS_REQUEST_TIMEOUT_SECONDS = 1800
+# One search for posts: six Google queries a few seconds apart, reading the posts, one LLM step
+POST_SEARCH_TIMEOUT_SECONDS = 1500
 # Story 14.42: a few sites, each a handful of pages with a 12 s timeout
 SOURCE_SUGGESTIONS_TIMEOUT_SECONDS = 240
 # Maximum time allowed for the propaganda-model sync (Story 11.17)
@@ -92,6 +95,9 @@ COPY_DETECTION_TIMEOUT_SECONDS = 300
 BACKGROUND_DOCUMENTS_TIMEOUT_SECONDS = 600
 # Officiële bronnen: an SRU page, up to 60 sets and 60 releases read with a pause, the comparison
 OFFICIAL_SOURCES_TIMEOUT_SECONDS = 900
+# Tweede blik (Story 14.54): up to EVENT_SECOND_LOOK_MAX_ASKS (20) verdicts behind the news
+# pipeline, and the moves with their centroids
+EVENT_SECOND_LOOK_TIMEOUT_SECONDS = 900
 LOCAL_BACKUP_INTERVAL_HOURS = 24
 # Pauze (owner 2026-11-19, to save AI tokens): the admin switches off everything that looks for
 # something new. These jobs stop: the news and its analyses. What the website needs goes on:
@@ -103,6 +109,8 @@ LOCAL_BACKUP_INTERVAL_HOURS = 24
 PAUSED_JOB_IDS = (
     "poll_rss_feeds",
     "insight_backfill",
+    # The second look asks the LLM by itself (Story 14.54)
+    "event_second_look",
     "international_enrichment",
     "bias_analysis",
     "article_digest",
@@ -110,7 +118,18 @@ PAUSED_JOB_IDS = (
     "talkshows",
     "background_documents",
     "official_sources",
+    "research_rounds",
 )
+
+# Doorzoeken in rondes (Story 14.53): one news item per run
+RESEARCH_ROUNDS_MINUTES = 5
+RESEARCH_ROUNDS_TIMEOUT_SECONDS = 1500
+# Zoek verder: a round someone asks with a button (looks in Supabase after a signal, else now and then)
+RESEARCH_REQUEST_SECONDS = 5
+RESEARCH_REQUEST_FALLBACK_SECONDS = 300
+
+# How often the job switches of Beheer are applied (INFRA-4)
+SETTINGS_WATCH_SECONDS = 30
 
 logger = structlog.get_logger()
 
@@ -176,6 +195,8 @@ class NewsAggregatorScheduler:
         # Story 14.29: the last search for background documents that searched something
         self._background_documents_last_run: dict | None = None
         self._official_sources_last_run: dict | None = None
+        # Story 14.54: the last second look that judged, moved or failed something
+        self._event_second_look_last_run: dict | None = None
         # Story INFRA-2: the voice search waits for a signal from Supabase instead of asking every
         # few seconds (None: Supabase is the one database, ask as before)
         self._voice_listener: SupabaseListener | None = (
@@ -189,6 +210,20 @@ class NewsAggregatorScheduler:
         self._source_suggestions_last_run: dict | None = None
         self._bias_listener: SupabaseListener | None = (
             SupabaseListener("bias_request", self.settings.bias_request_fallback_seconds)
+            if self.settings.supabase_database_url
+            else None
+        )
+        # Story 14.50: searches for posts requested in the app (same way)
+        self._post_search_last_run: dict | None = None
+        self._post_listener: SupabaseListener | None = (
+            SupabaseListener("post_search", self.settings.post_search_fallback_seconds)
+            if self.settings.supabase_database_url
+            else None
+        )
+        # Story 14.53: research rounds requested in the app (same way)
+        self._research_request_last_run: dict | None = None
+        self._research_listener: SupabaseListener | None = (
+            SupabaseListener("research_request", RESEARCH_REQUEST_FALLBACK_SECONDS)
             if self.settings.supabase_database_url
             else None
         )
@@ -311,6 +346,28 @@ class NewsAggregatorScheduler:
             max_instances=1,
             coalesce=True,
         )
+
+        # Tweede blik (Story 14.54): items of a few Dutch articles judged again, so that news that
+        # got split comes together. Pauses with the news (it asks the LLM by itself)
+        if self.settings.event_second_look_enabled:
+            self.scheduler.add_job(
+                func=self._event_second_look_job,
+                trigger=IntervalTrigger(minutes=self.settings.event_second_look_interval_minutes),
+                id="event_second_look",
+                name="Event Second Look",
+                replace_existing=True,
+                max_instances=1,
+                coalesce=True,
+            )
+            logger.info(
+                "Event second look job enabled",
+                interval_minutes=self.settings.event_second_look_interval_minutes,
+                max_asks=self.settings.event_second_look_max_asks,
+            )
+        else:
+            logger.info(
+                "Event second look job disabled (set EVENT_SECOND_LOOK_ENABLED=true to enable)"
+            )
 
         # Foreign article digest - Dutch gist of what foreign articles report ("Wat schreef …?")
         if self.settings.article_digest_enabled:
@@ -467,6 +524,25 @@ class NewsAggregatorScheduler:
         else:
             logger.info("Bias request job disabled (set BIAS_REQUEST_ENABLED=true to enable)")
 
+        # Vind meer op X (Story 14.50) - searches for posts a paying user or the admin requested.
+        # Someone asks with a button: it goes on during the pause (not in PAUSED_JOB_IDS)
+        if self.settings.post_search_enabled:
+            self.scheduler.add_job(
+                func=self._post_search_job,
+                trigger=IntervalTrigger(seconds=self.settings.post_search_interval_seconds),
+                id="post_searches",
+                name="Post Searches",
+                replace_existing=True,
+                max_instances=1,
+                coalesce=True,
+            )
+            logger.info(
+                "Post search job enabled",
+                interval_seconds=self.settings.post_search_interval_seconds,
+            )
+        else:
+            logger.info("Post search job disabled (set POST_SEARCH_ENABLED=true to enable)")
+
         # Bron voorstellen (Story 14.42) - what is there on the sites readers asked for. No AI and
         # no news: it goes on while the news is paused
         if self.settings.source_suggestions_enabled:
@@ -593,6 +669,41 @@ class NewsAggregatorScheduler:
             logger.info(
                 "Evidence research job disabled (set EVIDENCE_RESEARCH_ENABLED=true to enable)"
             )
+
+        # Doorzoeken in rondes (Story 14.53): looks up what an analysis leaves open, one news
+        # item per run; the levels and budgets are settings of Beheer. Pauses with the news
+        self.scheduler.add_job(
+            func=self._research_rounds_job,
+            trigger=IntervalTrigger(minutes=RESEARCH_ROUNDS_MINUTES),
+            id="research_rounds",
+            name="Research Rounds",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+        )
+
+        # Zoek verder (Story 14.53): someone asks with a button, so it goes on during the pause
+        self.scheduler.add_job(
+            func=self._research_request_job,
+            trigger=IntervalTrigger(seconds=RESEARCH_REQUEST_SECONDS),
+            id="research_requests",
+            name="Research Requests",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+        )
+
+        # Instellingen (INFRA-4): the switches of Beheer that turn a job on or off while the
+        # backend runs (llm_config ``job_<id>``); a job that .env leaves out stays out
+        self.scheduler.add_job(
+            func=self._settings_watch_job,
+            trigger=IntervalTrigger(seconds=SETTINGS_WATCH_SECONDS),
+            id="settings_watch",
+            name="Settings Watch",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+        )
 
     async def _poll_feeds_job(self) -> None:
         """Job function for RSS feed polling with correlation ID and global timeout."""
@@ -752,7 +863,10 @@ class NewsAggregatorScheduler:
             maintenance_service = self._get_maintenance_service()
             try:
                 stats = await asyncio.wait_for(
-                    maintenance_service.run(correlation_id=correlation_id),
+                    # While the news is paused nothing is archived: it would empty the website
+                    maintenance_service.run(
+                        correlation_id=correlation_id, archive=self.paused_since() is None
+                    ),
                     timeout=MAINTENANCE_TIMEOUT_SECONDS,
                 )
             except asyncio.TimeoutError:
@@ -772,6 +886,44 @@ class NewsAggregatorScheduler:
         # Story 11.8: refresh exploration data (own timeout, outside the maintenance timeout)
         await self._run_exploration_refresh(correlation_id)
         return True
+
+    async def _event_second_look_job(self) -> None:
+        """Judge again the news items of a few Dutch articles (Story 14.54). Runs on the poll's
+        own event service: it shares its vector index and takes its turn with the assignments of
+        a running poll. Never raises."""
+
+        correlation_id = str(uuid.uuid4())
+        job_logger = logger.bind(correlation_id=correlation_id, job="event_second_look")
+        run: dict = {"started_at": datetime.now(timezone.utc).isoformat(), "success": False}
+        try:
+            if not await ensure_healthy_connection():
+                run["error"] = "database connection unhealthy"
+                job_logger.error("Database connection unhealthy, skipping second look")
+                self._reset_services()
+            else:
+                event_service = self._get_ingest_service().event_service
+                stats = await asyncio.wait_for(
+                    event_service.second_look(correlation_id=correlation_id),
+                    timeout=EVENT_SECOND_LOOK_TIMEOUT_SECONDS,
+                )
+                result = {key: value for key, value in stats.items() if key != "items"}
+                run.update(success=True, result=result)
+        except asyncio.TimeoutError:
+            run["error"] = f"timed out after {EVENT_SECOND_LOOK_TIMEOUT_SECONDS} seconds"
+            job_logger.error("Event second look timed out")
+        except Exception as exc:  # noqa: BLE001 - never stop the scheduler
+            run["error"] = str(exc) or type(exc).__name__
+            job_logger.error("Event second look failed", error=run["error"][:300])
+            self._reset_services()
+        run["finished_at"] = datetime.now(timezone.utc).isoformat()
+        result = run.get("result") or {}
+        if (
+            run.get("error")
+            or result.get("looked")
+            or result.get("stopped")
+            or self._event_second_look_last_run is None
+        ):
+            self._event_second_look_last_run = run
 
     async def _local_backup_when_due(self) -> None:
         """A pg_dump of the local working database when the newest backup is a day old (Story
@@ -1077,6 +1229,47 @@ class NewsAggregatorScheduler:
         ):
             self._bias_request_last_run = run
 
+    async def _post_search_job(self) -> None:
+        """Run the searches for posts requested in the app (Story 14.50). Never raises."""
+
+        correlation_id = str(uuid.uuid4())
+        job_logger = logger.bind(correlation_id=correlation_id, job="post_searches")
+        run: dict = {"started_at": datetime.now(timezone.utc).isoformat(), "success": False}
+        try:
+            # Only look in Supabase after a signal of the website (or now and then)
+            signals = await self._post_listener.due() if self._post_listener else []
+            if signals is None:
+                return
+            if signals:
+                run["signals"] = signals[:10]
+            if not await ensure_healthy_connection():
+                run["error"] = "database connection unhealthy"
+                self._reset_services()
+            else:
+                stats = await asyncio.wait_for(
+                    get_post_search_request_service().run_pending(
+                        limit=1, correlation_id=correlation_id
+                    ),
+                    timeout=POST_SEARCH_TIMEOUT_SECONDS,
+                )
+                run.update(success=True, result=stats)
+                if stats.get("ran"):
+                    job_logger.info("Post search job completed", **stats)
+        except asyncio.TimeoutError:
+            run["error"] = f"timed out after {POST_SEARCH_TIMEOUT_SECONDS} seconds"
+            job_logger.error("Post search job timed out")
+        except Exception as exc:
+            run["error"] = str(exc) or type(exc).__name__
+            job_logger.error("Post search job failed", error=run["error"])
+        run["finished_at"] = datetime.now(timezone.utc).isoformat()
+        # Keep the last run that did something (the job runs every few seconds)
+        if (
+            run.get("error")
+            or (run.get("result") or {}).get("ran")
+            or self._post_search_last_run is None
+        ):
+            self._post_search_last_run = run
+
     async def _source_suggestions_job(self) -> None:
         """Check the sites readers asked for (Story 14.42). Never raises."""
 
@@ -1268,10 +1461,15 @@ class NewsAggregatorScheduler:
                         result = await asyncio.wait_for(
                             enrichment_service.enrich_event(
                                 event_id=event.id,
-                                max_articles_per_country=self.settings.international_enrichment_max_per_country,
+                                # Story 14.54 D (2026-12-09): 3 judged the same news, was 5
+                                max_articles_per_country=self.settings.international_max_per_country,
                                 correlation_id=correlation_id,
                             ),
-                            timeout=120,  # 2 min per event
+                            # The search now holds one LLM call (the check, Story 14.54 D)
+                            # and reads the kept pages for their time: 20-70 s an item
+                            # with a free slot (2026-12-09), longer while analyses hold
+                            # both. A cut-off item is searched again in the next round
+                            timeout=240,
                         )
                         total_added += result.articles_added
                         successful += 1
@@ -1409,6 +1607,96 @@ class NewsAggregatorScheduler:
         if not paused and self.scheduler.get_job("poll_rss_feeds") is not None:
             self.scheduler.modify_job("poll_rss_feeds", next_run_time=datetime.now(timezone.utc))
 
+    def job_ids(self) -> dict[str, bool] | None:
+        """Job id -> whether the scheduler has it, for the switchable jobs; None while it does
+        not run (INFRA-4)."""
+
+        if not self._is_running:
+            return None
+        from backend.app.core.settings_registry import JOB_SWITCHES
+
+        return {job_id: self.scheduler.get_job(job_id) is not None for job_id in JOB_SWITCHES}
+
+    def apply_job_switches(self, values: dict) -> dict[str, str]:
+        """Pause the jobs whose switch in Beheer is off and resume the others (INFRA-4). A job of
+        ``PAUSED_JOB_IDS`` stays paused while the backend is paused. Returns what changed."""
+
+        from backend.app.core.settings_registry import JOB_SWITCHES
+
+        changed: dict[str, str] = {}
+        if not self._is_running:
+            return changed
+        paused = self.paused_since() is not None
+        for job_id, key in JOB_SWITCHES.items():
+            job = self.scheduler.get_job(job_id)
+            if job is None:
+                continue
+            wanted = bool(values.get(key, True)) and not (paused and job_id in PAUSED_JOB_IDS)
+            runs = job.next_run_time is not None
+            if wanted and not runs:
+                self.scheduler.resume_job(job_id)
+                changed[job_id] = "resumed"
+            elif not wanted and runs:
+                self.scheduler.pause_job(job_id)
+                changed[job_id] = "paused"
+        if changed:
+            logger.info("job_switches_applied", **changed)
+        return changed
+
+    async def _research_rounds_job(self) -> None:
+        from backend.app.services.research_rounds import get_research_rounds_service
+
+        correlation_id = str(uuid.uuid4())
+        try:
+            await asyncio.wait_for(
+                get_research_rounds_service().run_pending(limit=1, correlation_id=correlation_id),
+                timeout=RESEARCH_ROUNDS_TIMEOUT_SECONDS,
+            )
+        except asyncio.TimeoutError:
+            logger.warning("research_rounds_timeout", correlation_id=correlation_id)
+        except Exception as exc:  # noqa: BLE001 - never stop the scheduler
+            logger.warning(
+                "research_rounds_failed", error=str(exc)[:300], correlation_id=correlation_id
+            )
+
+    async def _research_request_job(self) -> None:
+        """Run the research rounds requested in the app (Story 14.53). Never raises."""
+
+        from backend.app.services.research_requests import get_research_request_service
+
+        correlation_id = str(uuid.uuid4())
+        run: dict = {"started_at": datetime.now(timezone.utc).isoformat(), "success": False}
+        try:
+            # Only look in Supabase after a signal of the website (or now and then)
+            signals = await self._research_listener.due() if self._research_listener else []
+            if signals is None:
+                return
+            stats = await asyncio.wait_for(
+                get_research_request_service().run_pending(limit=1, correlation_id=correlation_id),
+                timeout=RESEARCH_ROUNDS_TIMEOUT_SECONDS,
+            )
+            run.update(success=True, result=stats)
+        except asyncio.TimeoutError:
+            run["error"] = f"timed out after {RESEARCH_ROUNDS_TIMEOUT_SECONDS} seconds"
+        except Exception as exc:  # noqa: BLE001 - never stop the scheduler
+            run["error"] = str(exc) or type(exc).__name__
+            logger.warning("research_request_job_failed", error=run["error"][:300])
+        run["finished_at"] = datetime.now(timezone.utc).isoformat()
+        if (
+            run.get("error")
+            or (run.get("result") or {}).get("ran")
+            or self._research_request_last_run is None
+        ):
+            self._research_request_last_run = run
+
+    async def _settings_watch_job(self) -> None:
+        from backend.app.core import settings_registry
+
+        try:
+            self.apply_job_switches(await settings_registry.read_all())
+        except Exception as exc:  # noqa: BLE001 - never stop the scheduler
+            logger.warning("settings_watch_failed", error=str(exc)[:200])
+
     def shutdown(self) -> None:
         """Shutdown the scheduler gracefully."""
         if self._is_running:
@@ -1422,6 +1710,10 @@ class NewsAggregatorScheduler:
             await self._voice_listener.close()
         if self._bias_listener is not None:
             await self._bias_listener.close()
+        if self._post_listener is not None:
+            await self._post_listener.close()
+        if self._research_listener is not None:
+            await self._research_listener.close()
         await dispose_supabase_engine()
 
     def _storage_status(self) -> dict:
@@ -1435,6 +1727,7 @@ class NewsAggregatorScheduler:
             "publish_last_error": self._publish_last_error,
             "voice_search_listening": bool(self._voice_listener and self._voice_listener.connected),
             "bias_request_listening": bool(self._bias_listener and self._bias_listener.connected),
+            "post_search_listening": bool(self._post_listener and self._post_listener.connected),
             "local_backup_last_run": self._local_backup_last_run,
         }
 
@@ -1449,6 +1742,7 @@ class NewsAggregatorScheduler:
                 "status": "stopped",
                 "jobs": [],
                 "event_maintenance_last_run": self._maintenance_last_run_text(),
+                "event_second_look_last_run": self._event_second_look_last_run,
                 "exploration_last_run": self._exploration_last_run,
                 "propagandamodel_last_run": self._propaganda_sync_last_run,
                 "entity_research_last_run": self._entity_research_last_run,
@@ -1458,6 +1752,7 @@ class NewsAggregatorScheduler:
                 "talkshows_last_run": self._talkshows_last_run,
                 "voice_search_last_run": self._voice_search_last_run,
                 "bias_request_last_run": self._bias_request_last_run,
+                "post_search_last_run": self._post_search_last_run,
                 "source_suggestions_last_run": self._source_suggestions_last_run,
                 "copy_detection_last_run": self._copy_detection_last_run,
                 "background_documents_last_run": self._background_documents_last_run,
@@ -1482,6 +1777,7 @@ class NewsAggregatorScheduler:
             "status": "running",
             "jobs": jobs,
             "event_maintenance_last_run": self._maintenance_last_run_text(),
+            "event_second_look_last_run": self._event_second_look_last_run,
             "exploration_last_run": self._exploration_last_run,
             "propagandamodel_last_run": self._propaganda_sync_last_run,
             "entity_research_last_run": self._entity_research_last_run,
@@ -1491,6 +1787,7 @@ class NewsAggregatorScheduler:
             "talkshows_last_run": self._talkshows_last_run,
             "voice_search_last_run": self._voice_search_last_run,
             "bias_request_last_run": self._bias_request_last_run,
+            "post_search_last_run": self._post_search_last_run,
             "source_suggestions_last_run": self._source_suggestions_last_run,
             "copy_detection_last_run": self._copy_detection_last_run,
             "background_documents_last_run": self._background_documents_last_run,
@@ -1540,7 +1837,9 @@ class NewsAggregatorScheduler:
                 }
 
             maintenance_service = self._get_maintenance_service()
-            stats = await maintenance_service.run(correlation_id=correlation_id)
+            stats = await maintenance_service.run(
+                correlation_id=correlation_id, archive=self.paused_since() is None
+            )
             self._record_maintenance_run()
             return {"success": True, "correlation_id": correlation_id, **stats.as_dict()}
         except Exception as e:
@@ -1565,6 +1864,26 @@ class NewsAggregatorScheduler:
             older_than_hours=older_than_hours,
             limit=limit,
             dry_run=dry_run,
+            correlation_id=correlation_id,
+        )
+
+    async def second_look_now(
+        self,
+        *,
+        limit: int | None,
+        dry_run: bool,
+        since: datetime | None = None,
+        until: datetime | None = None,
+    ) -> dict:
+        """Judge again the news items of a few Dutch articles now (admin, Story 14.54), on the
+        poll's own event service; ``since``/``until`` judge that window instead (a backfill)."""
+        correlation_id = str(uuid.uuid4())
+        event_service = self._get_ingest_service().event_service
+        return await event_service.second_look(
+            limit=limit,
+            dry_run=dry_run,
+            since=since,
+            until=until,
             correlation_id=correlation_id,
         )
 

@@ -347,8 +347,12 @@ class PressReleasesService:
             known = set((await session.execute(select(PressRelease.url))).scalars())
         stats: dict[str, Any] = {"read": 0, "failed": 0, "sites": {}}
         now = time.monotonic()
+        # A sender switched off in Beheer is not read (INFRA-4)
+        from backend.app.services.source_list import SourceListService
+
+        off = await SourceListService(self._session_factory).off("persbericht")
         for site in SITES:
-            if not self._due(site, now, backfill):
+            if site.key in off or not self._due(site, now, backfill):
                 continue
             try:
                 if site.kind == "politie":

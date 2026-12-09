@@ -241,6 +241,110 @@ async def test_items_that_are_no_news_are_never_fetched(monkeypatch, ingest_serv
 
 
 @pytest.mark.asyncio
+async def test_a_paywalled_page_is_not_stored_and_not_fetched_again(monkeypatch, ingest_service, session_factory):
+    """De Groene behind its paywall gives ~50 words (min_words in source_profiles.yaml, 2026-12-07)."""
+    fetched: list[str] = []
+
+    async def fake_fetch(url: str, **_: object) -> str:
+        fetched.append(url)
+        words = " ".join(["woord"] * (2000 if "open" in url else 40))
+        return f"<html><body><article><h1>Kop</h1><p>{words}.</p></article></body></html>"
+
+    monkeypatch.setattr("backend.app.services.ingest_service.fetch_article_html", fake_fetch)
+
+    def item(slug: str) -> FeedItem:
+        return FeedItem(
+            guid=f"groene-{slug}",
+            url=f"https://www.groene.nl/artikel/{slug}",
+            title=f"Een verhaal {slug}",
+            summary="Een korte inleiding.",
+            published_at=datetime.now(timezone.utc) - timedelta(hours=2),
+            source_metadata={"name": "De Groene Amsterdammer", "supplementary": True},
+        )
+
+    profile = ingest_service.reader_profiles.get("degroene_atom")
+    items = [item("dicht"), item("open")]
+    first = await ingest_service.process_feed_items(reader_id="degroene_atom", items=items, profile=profile)
+    again = await ingest_service.process_feed_items(reader_id="degroene_atom", items=items, profile=profile)
+
+    assert first["ingested"] == 1 and again["ingested"] == 0
+    assert fetched == ["https://www.groene.nl/artikel/dicht", "https://www.groene.nl/artikel/open"]
+    async with session_factory() as session:
+        stored = (await session.execute(select(Article))).scalars().one()
+    assert stored.guid == "groene-open"
+
+
+@pytest.mark.asyncio
+async def test_the_feeds_lead_goes_before_the_free_start_of_a_paywalled_page(
+    monkeypatch, ingest_service, session_factory
+):
+    """The Nederlands Dagblad (2026-12-08): the page of an own article shows its first paragraphs
+    without the lead, which stands only in the feed (``lead_from_feed``)."""
+    body = " ".join(["Het gaat om een wet die ten tijde van Islamitische Staat kwam."] * 8)
+
+    async def fake_fetch(url: str, **_: object) -> str:
+        return f"<html><body><article><h1>Kop</h1><p>{body}</p></article></body></html>"
+
+    monkeypatch.setattr("backend.app.services.ingest_service.fetch_article_html", fake_fetch)
+    lead = "De Tweede Kamer heeft dinsdag voor de omstreden terrorismewet gestemd."
+    item = FeedItem(
+        guid="https://www.nd.nl/nieuws/politiek/1341833/terrorismewet",
+        url="https://www.nd.nl/nieuws/politiek/1341833/terrorismewet",
+        title="Ruime Kamermeerderheid akkoord met permanente terrorismewet",
+        summary=lead,
+        published_at=datetime.now(timezone.utc) - timedelta(hours=1),
+        source_metadata={"name": "Nederlands Dagblad", "supplementary": True,
+                         "text_is_intro": True, "lead_from_feed": lead},
+    )
+
+    profile = ingest_service.reader_profiles.get("nd_rss")
+    result = await ingest_service.process_feed_items(reader_id="nd_rss", items=[item], profile=profile)
+
+    assert result["ingested"] == 1
+    async with session_factory() as session:
+        stored = (await session.execute(select(Article))).scalars().one()
+    assert stored.content.startswith(lead + "\n")
+    assert stored.content.count(lead) == 1
+    assert "Islamitische Staat" in stored.content
+
+
+@pytest.mark.asyncio
+async def test_a_crawl_delay_spaces_the_page_fetches_of_a_source(monkeypatch, ingest_service):
+    """The Vredessite's robots.txt asks for 5 seconds between two requests (``crawl_delay``)."""
+    words = " ".join(["vrede"] * 300)
+    waits: list[float] = []
+
+    async def fake_fetch(url: str, **_: object) -> str:
+        return f"<html><body><article><p>{url} {words}</p></article></body></html>"
+
+    async def fake_sleep(seconds: float) -> None:
+        waits.append(seconds)
+
+    monkeypatch.setattr("backend.app.services.ingest_service.fetch_article_html", fake_fetch)
+    monkeypatch.setattr("backend.app.services.ingest_service.asyncio.sleep", fake_sleep)
+
+    def item(slug: str) -> FeedItem:
+        return FeedItem(
+            guid=f"https://www.vredessite.nl/nieuws/{slug}.html",
+            url=f"https://www.vredessite.nl/nieuws/{slug}.html",
+            title=f"Vredesnieuws {slug}",
+            summary="Een korte inleiding.",
+            published_at=datetime.now(timezone.utc) - timedelta(hours=1),
+            source_metadata={"name": "Vredessite", "supplementary": True},
+        )
+
+    profile = ingest_service.reader_profiles.get("vredessite_html")
+    assert profile.crawl_delay == 5
+    result = await ingest_service.process_feed_items(
+        reader_id="vredessite_html", items=[item("sipri_2686"), item("strafhof_2687")], profile=profile
+    )
+
+    assert result["ingested"] == 2
+    # Nothing before the first page, about 5 seconds before the second
+    assert len(waits) == 1 and 4 < waits[0] <= 5
+
+
+@pytest.mark.asyncio
 async def test_items_published_more_than_a_day_ago_are_never_fetched(
     monkeypatch, ingest_service, sample_html, session_factory
 ):

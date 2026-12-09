@@ -173,6 +173,7 @@ p { margin: 0; }
 .says { display: flex; flex-direction: column; gap: 10px; }
 .says .row { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
 .says .row p { font-size: 14px; color: var(--ink-2); line-height: 1.4; }
+.says .row p.quote { border-left: 2px solid var(--line-2); padding-left: 10px; margin-left: 4px; }
 .sides { display: flex; flex-direction: column; gap: 12px; }
 .sides .side-row { display: flex; flex-direction: column; gap: 6px; }
 .sides .side-row p { font-size: 14px; color: var(--ink-2); line-height: 1.4; }
@@ -239,7 +240,7 @@ p { margin: 0; }
     <ul>
       <li>Het nieuws en de 21 artikelen zijn echt. De invalshoeken, wat elke outlet benadrukt, de tegenspraak, ‘zelfde tekst’ en wat niemand belicht staan zo in de app.</li>
       <li>Van de zes ontbrekende stemmen uit de app staan er drie buiten de kring. De andere drie staan er anders in: UNHCR en IOM worden genoemd, de Spaanse premier en een jurist komen aan het woord.</li>
-      <li>Wie bij welke outlet praat of alleen genoemd wordt, is voor deze schets met de hand uit de teksten gehaald.</li>
+      <li>Wie bij welke outlet praat of alleen genoemd wordt, is voor deze schets met de hand uit de teksten gehaald. Tik op een stem en je leest per outlet de passage uit het artikel zelf, woordelijk (… = weggelaten).</li>
       <li>Welke wolk naast welke staat is uitgerekend: outlets die stemmen of tekst delen zo dicht mogelijk bij elkaar. De afstand tussen twee wolken zegt niets.</li>
       <li>Vijf invalshoeken: deze analyse is van vóór de regel van hoogstens vier.</li>
       <li>Niet in de schets: vijf buitenlandse outlets (daarvan is alleen de kop bekend) en de talkshow.</li>
@@ -331,6 +332,125 @@ p { margin: 0; }
     { a: "ad", b: "parool", from: "DPG Media" },
     { a: "trouw", b: "dds", from: "ANP" },
   ];
+  // What each outlet's article says about a voice: the passage itself, word for word ("…" = left out)
+  const QUOTES = {
+    berendsen: {
+      nos: `"Terugkeer is een essentieel onderdeel van ons asielsysteem en cruciaal voor draagvlak van opvang", zegt minister Berendsen van Buitenlandse Zaken, die zijn collega Van den Brink van asielzaken vervangt in Wenen. "Mensen die geen recht hebben op verblijf moeten Nederland daarom ook daadwerkelijk verlaten. Deze terugkeerhub moet daar aan bijdragen."`,
+      nu: `Minister van Buitenlandse Zaken Tom Berendsen, die namens Nederland aanwezig was in Wenen, zegt tegen NU.nl te snappen dat die organisaties "waarde hechten aan de bescherming van mensenrechten". Dat doen de bij deze deal betrokken landen zelf ook.`,
+      ad: `Minister Tom Berendsen (Buitenlandse Zaken, CDA) kondigt maandag in Wenen aan dat er zicht is op een deal met het land.`,
+      parool: `Minister Tom Berendsen (Buitenlandse Zaken, CDA) kondigde maandag op een internationale migratieconferentie in Wenen aan dat er zicht is op een akkoord met Rwanda.`,
+      dds: `Het kabinet hoopt dat het wegsturen van geweigerde asielzoekers naar Rwanda een "afschrikkende werking" heeft die anderen doet afzien van de overtocht richting Europa. Dat zegt buitenlandminister Tom Berendsen (CDA) … "Wat hiermee cruciaal is, is dat we laten zien dat het geen zin heeft om je leven te wagen om naar Europa te komen."`,
+      telegraaf: `Minister Bart van den Brink (Migratie) moest het PR-moment in Wenen afzeggen vanwege de politieke crisis in Den Haag. Hij werd vervangen door buitenlandminister Tom Berendsen.`,
+      volkskrant: `Nederland werd vertegenwoordigd door Tom Berendsen, minister van Buitenlandse Zaken (CDA).`,
+      trouw: `Buitenlandminister Tom Berendsen (CDA) heeft daarvoor maandag de eerste officiële stappen gezet samen met Oostenrijk, Duitsland, Denemarken en Griekenland.`,
+      geenstijl: `En als u denkt: huh maar op de foto hierboven zie ik Tom Berendsen en niet Bartje van den Brink? Dat klopt, want Van den Brink is ook vicepremier en zit ondertussen ook op het Catshuis het kabinet-Krakkemikkig I te lijmen.`,
+    },
+    vdbrink: {
+      volkskrant: `Minister Van den Brink zei eerder: ‘Terugkeer is een cruciaal onderdeel van een goedwerkend asielsysteem. Iedereen die geen recht heeft op verblijf moet ons land verlaten. Deze concrete stap moet zorgen voor meer terugkeer en geeft de migrant de mogelijkheid om te bouwen aan een nieuwe toekomst. …’`,
+      geenstijl: `Bartje van den Brink: "Terugkeer is een cruciaal onderdeel van een goed werkend asielsysteem. Iedereen die geen recht heeft op verblijf moet ons land verlaten. Samen met Rwanda en Europese partners zetten we daarom in op de ontwikkeling van een terugkeerhub in Rwanda. …"`,
+      parool: `Toch vindt Van den Brink het een belangrijke stap: inzetten op wegsturen van mensen die niet in Nederland mogen blijven is een belangrijk speerpunt van het kabinet-Jetten.`,
+      dds: `In juni werden de Europese landen en het Europees Parlement het eens over de terugkeerwet die dat mogelijk maakt, meldde de NOS. Van den Brink noemde dat "goed nieuws".`,
+      nos: `… zegt minister Berendsen van Buitenlandse Zaken, die zijn collega Van den Brink van asielzaken vervangt in Wenen.`,
+      telegraaf: `Minister Bart van den Brink (Migratie) moest het PR-moment in Wenen afzeggen vanwege de politieke crisis in Den Haag.`,
+      nu: `Asielminister Bart van den Brink zou namens Nederland gaan, maar werd op het laatste moment vervangen door collega-minister Tom Berendsen (Buitenlandse Zaken).`,
+      ad: `Berendsen verving asielminister Bart van den Brink, die voor crisisoverleg in Den Haag moest blijven, bij het overleg met Duitsland, Denemarken, Oostenrijk en Griekenland.`,
+      trouw: `… de Nederlandse minister van Buitenlandse Zaken Tom Berendsen, die vanwege de kabinetscrisis inviel voor minister van Asiel en Migratie Bart van den Brink …`,
+    },
+    unhcr: {
+      nu: `De VN-Vluchtelingenorganisatie en de Internationale Organisatie voor Migratie (IOM) worden betrokken bij de uitvoering van de hub.`,
+      ad: `VN-vluchtelingenorganisatie UNHCR zou toezicht moeten houden op de omstandigheden.`,
+      parool: `VN-vluchtelingenorganisatie UNHCR zou toezicht moeten houden op de omstandigheden.`,
+      volkskrant: `Voor de daadwerkelijke uitvoering wordt samenwerking gezocht met de Internationale Organisatie voor Migratie en de UNHCR, de VN-vluchtelingenorganisatie, wat voor de Europese Commissie reden is het initiatief te verwelkomen.`,
+      dds: `De bedoeling is dat de Internationale Organisatie voor Migratie (IOM) en VN-vluchtelingenorganisatie UNHCR toezicht houden op het uitzetcentrum.`,
+    },
+    iom: {
+      nu: `De VN-Vluchtelingenorganisatie en de Internationale Organisatie voor Migratie (IOM) worden betrokken bij de uitvoering van de hub.`,
+      ad: `De vijf EU-landen zijn in gesprek met migratieorganisatie IOM, in de hoop dat die het complex gaat beheren.`,
+      parool: `De vijf EU-landen zijn in gesprek met migratieorganisatie IOM, in de hoop dat die het complex gaat beheren.`,
+      volkskrant: `Voor de daadwerkelijke uitvoering wordt samenwerking gezocht met de Internationale Organisatie voor Migratie en de UNHCR, de VN-vluchtelingenorganisatie, wat voor de Europese Commissie reden is het initiatief te verwelkomen.`,
+      dds: `De bedoeling is dat de Internationale Organisatie voor Migratie (IOM) en VN-vluchtelingenorganisatie UNHCR toezicht houden op het uitzetcentrum.`,
+    },
+    vluchtelingenwerk: {
+      rtl: `Vluchtelingenwerk zei eerder tegen RTL Nieuws dat onafhankelijke toezichthouders hebben aangegeven dat daar mensenrechten worden geschonden. Directeur Sjoerd Warmerdam: "De IND heeft zelf geconstateerd dat Rwanda niet aangemerkt kan worden als een veilig derde land. Het Verenigd Koninkrijk heeft eerder een deal proberen te sluiten met Rwanda maar die ketste – terecht - af op de mensenrechtensituatie."`,
+      volkskrant: `Diverse maatschappelijke organisaties, zoals Human Rights Watch en VluchtelingenWerk, hebben grote bedenkingen bij wat zij ‘deportatiecentra’ noemen. Zij spreken van ‘cynische politiek’ om mensen naar een land te sturen waarmee zij geen enkele binding hebben, in de valse verwachting dat zij op die manier een nieuw bestaan zouden kunnen leiden.`,
+      nu: `De 46 organisaties, waaronder het Nederlandse VluchtelingenWerk en Stichting Vluchteling, stellen in een gezamenlijk statement …`,
+      dds: `De Nederlandse ondertekenaars zijn Stichting Vluchteling, Vluchtelingenwerk Nederland, Stichting Here to Support en Amsterdams Solidariteits Komitee Vluchtelingen (ASKV).`,
+    },
+    hulp46: {
+      nu: `De 46 organisaties, waaronder het Nederlandse VluchtelingenWerk en Stichting Vluchteling, stellen in een gezamenlijk statement dat "geen enkele keuze voor een partnerland, juridische waarborg of institutioneel toezicht de fundamentele risico's kan wegnemen die met dergelijke 'terugkeercentra' gepaard gaan".`,
+      dds: `De landen "accepteren het risico van ernstige mensenrechtenschendingen", schrijven de organisaties. … De tientallen hulporganisaties vinden dat te vrijblijvend. "Toezicht is alleen effectief als schendingen kunnen worden gestopt."`,
+    },
+    amnesty: {
+      trouw: `Mensenrechtenorganisatie Amnesty International reageerde maandag verbolgen op de ‘schandelijke’ plannen en roept Nederland, Duitsland, Oostenrijk, Griekenland en Denemarken op om zich ‘onmiddellijk’ terug te trekken. “Mensen naar een land sturen waar ze nog nooit zijn geweest is onverantwoord”, reageert Aimée Stuflesser, werkzaam bij de Oostenrijkse tak van Amnesty, in een verklaring van de organisatie.`,
+      nos: `Mensenrechtenorganisaties als Amnesty International en Save the Children hebben echter grote zorgen over hoe migranten in Rwanda behandeld zullen worden.`,
+    },
+    strik: {
+      dds: `"Er is geen enkele aanleiding om te denken dat herkomstlanden ineens wel meewerken aan de terugkeer van iemand die vanuit Rwanda komt in plaats van Nederland", zegt Strik. "Deze deal zal alleen maar leiden tot een verkwanseling van geld en mensen die vast komen te zitten in miserabele situaties."`,
+      trouw: `Een dergelijke deal zou de repressieve praktijken van de Rwandese autoriteiten ook kunnen ‘legitimeren’, zei Europarlementariër Tineke Strik in september tegen Trouw.`,
+    },
+    biruta: {
+      dds: `Volgens de Rwandese binnenlandminister Vincent Biruta doet zijn land niet uit eigenbelang mee aan het plan om geweigerde asielzoekers vanuit Europa naar Rwanda te sturen. … "Onze drijfveer is om bij te dragen aan een oplossing voor de wereldwijde uitdaging die illegale migratie vormt."`,
+      volkskrant: `De Rwandese minister Vincent Biruta (Binnenlandse Zaken) was bij de bijeenkomst aanwezig.`,
+    },
+    ec: {
+      dds: `Hoe hard het nodig is, schrijft de Europese Commissie zelf. Van de migranten met een bevel om de EU te verlaten, vertrok in 2025 maar 29 procent echt, staat in haar jaarrapport van 6 november.`,
+      volkskrant: `Voor de daadwerkelijke uitvoering wordt samenwerking gezocht met de Internationale Organisatie voor Migratie en de UNHCR, de VN-vluchtelingenorganisatie, wat voor de Europese Commissie reden is het initiatief te verwelkomen.`,
+    },
+    ingewijden: {
+      ad: `Ingewijden wijzen erop dat Nederlandse rechters ook mensen terugsturen naar landen als Tunesië, Marokko en Somalië, waar op de mensenrechten ook van alles is af te dingen. ,,We gaan met dit project geen wereldvrede maken”, zegt een betrokkene.`,
+      parool: `Ingewijden wijzen erop dat Nederlandse rechters ook mensen terugsturen naar landen als Tunesië, Marokko en Somalië, waar op de mensenrechten ook van alles is af te dingen. “We gaan met dit project geen wereldvrede maken,” zegt een betrokkene.`,
+    },
+    frederiksen: {
+      trouw: `Er waren veel ministers … maar ook de Deense premier Mette Frederiksen en de Oostenrijkse bondskanselier Christian Stocker.`,
+      dds: `Vooral de Deense premier Mette Frederiksen en de Italiaanse premier Giorgia Meloni verwijten hem te weinig te doen tegen de komst van migranten.`,
+    },
+    kagame: {
+      volkskrant: `Zet drie recente nieuwsverhalen over Rwanda op een rij en je vraagt je af waarom vijf EU-landen zouden willen samenwerken met het regime van Paul Kagame.`,
+      ad: `President Kagame regeert al 26 jaar met harde hand, een oppositieleider werd recent nog onthoofd teruggevonden.`,
+    },
+    hrw: {
+      volkskrant: `Diverse maatschappelijke organisaties, zoals Human Rights Watch en VluchtelingenWerk, hebben grote bedenkingen bij wat zij ‘deportatiecentra’ noemen. Zij spreken van ‘cynische politiek’ om mensen naar een land te sturen waarmee zij geen enkele binding hebben, in de valse verwachting dat zij op die manier een nieuw bestaan zouden kunnen leiden.`,
+    },
+    freedomhouse: {
+      volkskrant: `Mensenrechtenorganisatie Freedom House concludeert over Rwanda: ‘Hoewel het regime een stabiele economische groei weet te behouden, blijft de overheid afwijkende politieke standpunten onderdrukken door alomtegenwoordige surveillance, intimidatie, willekeurige detentie, foltering en vermoedelijke moorden op in ballingschap levende dissidenten.’`,
+    },
+    palmer: {
+      volkskrant: `‘Rwanda speelt in op de groeiende wens van rijke landen om hun migratieprobleem over te hevelen naar het buitenland’, zegt Nicola Palmer, die als specialist op het gebied van internationaal recht en Rwanda verbonden is aan de Universiteit van Kaapstad. … Palmer: ‘De vraag zou daarom niet moeten zijn wat er mis is met Rwanda, maar waarom het mogelijk is dat rijke landen hun verantwoordelijkheden jegens vluchtelingen op deze manier afschuiven?’`,
+    },
+    reyntjens: {
+      volkskrant: `Filip Reyntjens, Rwanda-kenner en emeritus hoogleraar Recht en Politiek aan de Universiteit van Antwerpen, kijkt op van de afspraak. ‘Door deze deal te sluiten zegt Nederland eigenlijk: wat jullie met je eigen mensen doen, interesseert ons niet, zolang wij ons eigen probleem maar oplossen.’ … ‘Vanaf nu ben je dus chantabel.’`,
+    },
+    nyirubugara: {
+      volkskrant: `De van oorsprong Rwandese Olivier Nyirubugara, die aan de Erasmus Universiteit onderzoek doet naar het Rwandese medialandschap, noemt het een ‘terugkerend cliché’. … ‘Deze mensen gaan een soort koninklijk onthaal krijgen, want Rwanda wil zijn reputatie goed houden.’`,
+    },
+    bodskov: {
+      trouw: `De Deense minister van Migratie Morten Bødskov noemde het een ‘gigantische doorbraak’ …`,
+    },
+    stocker: {
+      trouw: `… terwijl bondskanselier Stocker zei dat hij ‘verheugd’ was met de ‘werkelijk historische paradigmaverschuiving’ binnen het migratiebeleid.`,
+    },
+    karner: {
+      trouw: `De Oostenrijkse binnenlandminister Gerhard Karner zei dat de ‘concrete’ onderhandelingen met Rwanda nu van start zullen gaan, maar de vijf EU-landen hopen dat de eerste deportaties snel beginnen.`,
+    },
+    sanchez: {
+      dds: `De Spaanse premier Pedro Sánchez heeft zich uitgesproken tegen de deal die vijf Europese landen met Rwanda hebben gesloten voor de opening van een uitzetcentrum. Hij zei in een interview op televisie "geen toekomst of menselijkheid" te zien in het plan. "Dit is niet de oplossing."`,
+    },
+    lenaers: {
+      dds: `Europarlementariër Jeroen Lenaers (CDA) is juist positief. … Volgens Lenaers werkt een asielsysteem "alleen als mensen zonder recht op verblijf ook echt vertrekken".`,
+    },
+    kamp: {
+      dds: `Oud-VVD-minister Henk Kamp zei zondag nog dat er al vijf jaar lang gemiddeld 800 asielzoekers en nareizigers per week bijkomen. Elke week dat het terugsturen niet werkt, groeit de stapel.`,
+    },
+    clingendael: {
+      ad: `Onderzoekers van denktank Clingendael deden dit voorjaar uitgebreid onderzoek naar het fenomeen. De conclusie: juridisch kan het, in principe. Dan volgt er een belangrijke ‘maar’: op individueel niveau kan het leiden tot ingewikkelde rechtszaken.`,
+    },
+    ministerie: {
+      rtl: `Het ministerie zegt dat Nederland alleen afspraken maakt met landen waar de rechten van uitgeprocedeerde asielzoekers kunnen worden gegarandeerd.`,
+    },
+    clubs: {
+      telegraaf: `Mensenrechtenclubs hebben felle kritiek op wat zij ’deportatiecentra’ noemen.`,
+    },
+  };
   const CORE = "Nederland en vier andere Europese landen maakten maandag in Wenen bekend dat ze samen met Rwanda een terugkeerhub willen opzetten, een uitzetcentrum buiten Europa. De kopgroep bestaat uit Nederland, Duitsland, Denemarken, Oostenrijk en Griekenland.";
 
   // ---- Helpers -------------------------------------------------------------------------------
@@ -932,6 +1052,16 @@ p { margin: 0; }
     return el("div", { class: "block" }, el("div", { class: "label" }, el("span", { text: label })), box);
   }
   const inRing = (list) => RING.filter((key) => list.includes(key)).map((key) => outletOf[key]);
+  /** Per outlet what its article says about this voice: the outlet, then the passage. */
+  function quoteBlock(label, glyph, v, keys) {
+    if (!keys.length) return null;
+    const says = el("div", { class: "says" });
+    for (const o of inRing(keys)) {
+      const text = (QUOTES[v.id] || {})[o.key];
+      says.append(el("div", { class: "row" }, outletChip(o), text ? el("p", { class: "quote", text }) : null));
+    }
+    return el("div", { class: "block" }, el("div", { class: "label" }, el("i", { class: "dot" + (glyph === "open" ? " open" : "") }), el("span", { text: label })), says);
+  }
 
   /** Add to the panel what is there (a block without content is nothing). */
   function put() { for (let i = 0; i < arguments.length; i++) if (arguments[i]) readout.append(arguments[i]); }
@@ -1002,9 +1132,7 @@ p { margin: 0; }
     } else if (f.type === "voice") {
       const v = VOICES.find((x) => x.id === f.id);
       put(el("div", { class: "who" }, el("h3", { text: v.name }), v.role ? el("p", { class: "sub", text: v.role }) : null));
-      put(block("Aan het woord bij", "filled", inRing(v.s).map(outletChip)), block("Alleen genoemd bij", "open", inRing(v.n).map(outletChip)));
-      const rest = RING.filter((key) => !v.all.includes(key)).map((key) => outletOf[key].name);
-      if (rest.length) put(el("p", { class: "plain", text: "Niet bij " + rest.join(", ") + "." }));
+      put(quoteBlock("Aan het woord bij", "filled", v, v.s), quoteBlock("Alleen genoemd bij", "open", v, v.n));
     } else if (f.type === "clash") {
       const c = CLASHES.find((x) => x.id === f.id);
       put(el("div", { class: "who" }, el("h3", { text: c.topic })));

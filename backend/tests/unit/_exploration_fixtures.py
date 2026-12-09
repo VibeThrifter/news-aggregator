@@ -65,8 +65,13 @@ async def seed_event(
     archived: bool = False,
     last_updated_at: datetime | None = None,
     event_title: str = "Artikelkop die nooit getoond mag worden",
+    article_count: int | None = None,
 ) -> int:
-    """Insert an event with articles and (optionally) an LLM insight whose summary has a title."""
+    """Insert an event with articles and (optionally) an LLM insight whose summary has a title.
+
+    Without seeded articles it still counts one (`article_count`): an item without articles is a
+    merged one and never a related event.
+    """
 
     updated = last_updated_at or BASE_TIME
     async with factory() as session:
@@ -77,7 +82,7 @@ async def seed_event(
             centroid_embedding=embedding,
             detected_countries=countries,
             event_type=event_type,
-            article_count=len(articles),
+            article_count=article_count if article_count is not None else max(len(articles), 1),
             first_seen_at=updated - timedelta(days=1),
             last_updated_at=updated,
             archived_at=updated if archived else None,

@@ -4,6 +4,8 @@ import { FlaskConical } from "lucide-react";
 
 import { ExploreHeader } from "./ExploreHeader";
 import { ExploreShell, ExploreSkeleton } from "./ExploreShell";
+import { LooseNote } from "./LooseNote";
+import { NearbyNews } from "./NearbyNews";
 import { FindingsTabs } from "./map/FindingsTabs";
 import { NewsFigure } from "./map/NewsFigure";
 import { SourcesRow } from "./sources/SourcesRow";
@@ -25,8 +27,8 @@ export function DemoBanner() {
 
 /**
  * The event page (Epic 14 "Eén beeld"): the head, "Wie zegt wat?" as one picture with the findings
- * per question underneath, what talk shows said about it (Story 14.46), who is behind it, and the
- * sources.
+ * per question underneath, what talk shows said about it (Story 14.46), who is behind it, the
+ * sources, and other news close to it (Dichtbij dit nieuws).
  */
 export function ExploreScreen({ eventId }: { eventId: string }) {
   return (
@@ -35,12 +37,14 @@ export function ExploreScreen({ eventId }: { eventId: string }) {
         <div data-explore className="mx-auto max-w-3xl space-y-7 pb-16">
           {exploration.input.event.isDemo ? <DemoBanner /> : null}
           <ExploreHeader />
+          {exploration.input.event.isDemo ? null : <LooseNote eventId={exploration.input.event.id} />}
           <div className="space-y-4">
             <NewsFigure />
             <FindingsTabs />
           </div>
           <WhoIsBehind />
           <SourcesRow />
+          <NearbyNews />
         </div>
       )}
     </ExploreShell>

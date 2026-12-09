@@ -118,9 +118,21 @@ class Event(Base):
     international_enriched_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # The story above the items (Story 14.54, migration 033). No foreign keys: the publish sweep
+    # removes old items from Supabase, and a story key must outlive its first item there.
+    # story_id: the id of the story's first item; follows_event_id: the item this one follows (the
+    # FOLLOWS line of the event assignment); merged_into_event_id: where the articles of an item
+    # that lost them all went (its page redirects there)
+    story_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    follows_event_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    merged_into_event_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )
+    # Nog niet in de krant (Story 14.52, migration 034): since when the item counts as news no
+    # main source brings (two independent sources, see services/loose_items.py) and who brings it
+    loose_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    loose_sources: Mapped[list[str] | None] = mapped_column(JSONBType, nullable=True)
 
     def __repr__(self) -> str:  # pragma: no cover - debugging helper
         return f"<Event id={self.id} title={self.title!r}>"
@@ -153,6 +165,34 @@ class EventArticle(Base):
 
     def __repr__(self) -> str:  # pragma: no cover - debugging helper
         return f"<EventArticle event_id={self.event_id} article_id={self.article_id}>"
+
+
+class EventSecondLook(Base):
+    """A news item the job "Event Second Look" judged again (Story 14.54, migration 033).
+
+    Local working database only (not in PUBLISHED_TABLES): one row per item, so each item is
+    judged once. ``outcome``: kept (the LLM kept it apart), kept_unchanged (nothing new to show
+    the LLM, not asked), merged (all its newspaper articles moved), partly (some moved), skipped
+    (readers' content). ``details``: per article the item it went to, what it follows, the calls.
+    """
+
+    __tablename__ = "event_second_looks"
+    __table_args__ = (Index("idx_event_second_looks_at", "looked_at"),)
+
+    event_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("events.id", ondelete="CASCADE"),
+        primary_key=True,
+        autoincrement=False,
+    )
+    looked_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, server_default=func.now()
+    )
+    outcome: Mapped[str] = mapped_column(String(20), nullable=False)
+    details: Mapped[Dict[str, Any] | None] = mapped_column(JSONBType, nullable=True)
+
+    def __repr__(self) -> str:  # pragma: no cover - debugging helper
+        return f"<EventSecondLook event_id={self.event_id} outcome={self.outcome!r}>"
 
 
 class LLMInsight(Base):
@@ -211,6 +251,10 @@ class NewsSource(Base):
     spectrum: Mapped[str | None] = mapped_column(String(32), nullable=True)
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     is_main_source: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Counts as a source for "Nog niet in de krant" (Story 14.52, migration 035)
+    counts_loose: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )
@@ -1062,7 +1106,7 @@ class TalkshowVideo(Base):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     duration: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    # split | too_short | too_long | no_captions | no_topics | failed
+    # split | too_short | too_long | no_captions | no_topics | failed | repeat
     status: Mapped[str] = mapped_column(String(32), nullable=False)
     transcript: Mapped[list[Any] | None] = mapped_column(JSONBType, nullable=True)
     parts: Mapped[list[Any] | None] = mapped_column(JSONBType, nullable=True)
@@ -1074,3 +1118,107 @@ class TalkshowVideo(Base):
         DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow,
         server_default=func.now()
     )
+
+
+class OtherSource(Base):
+    """A source that is no outlet with a feed: a sender of press releases, a talk show, a platform
+    (INFRA-4, migration 035). Local working database only; Beheer lists them with the outlets.
+
+    ``source_key`` is ``<kind>:<id>`` (``persbericht:politie``, ``talkshow:buitenhof``,
+    ``platform:x``). ``enabled`` off: the backend does not read it. ``counts_loose``: it counts as
+    a source for "Nog niet in de krant" (Story 14.52).
+    """
+
+    __tablename__ = "other_sources"
+
+    source_key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    display_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
+    counts_loose: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow,
+        server_default=func.now()
+    )
+
+
+class EventQuestion(Base):
+    """A question the analysis of a news item leaves open, and what searching it gave
+    (Story 14.53, migration 036). Published: the event page says what was looked up.
+
+    ``kind``: stem (a party that does not speak), bewering (a claim without support), context
+    (context no article gives), tegenspraak (outlets contradict each other). ``key`` makes the
+    same question of a later analysis the same row. ``status``: open, gevonden, niets (searched,
+    nothing found), beantwoord (a later analysis no longer has it). ``routes``: what was tried,
+    ``found``: what it brought (address, title, source).
+    """
+
+    __tablename__ = "event_questions"
+    __table_args__ = (
+        UniqueConstraint("event_id", "key", name="uq_event_questions_event_key"),
+        Index("idx_event_questions_event", "event_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    event_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("events.id", ondelete="CASCADE"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    key: Mapped[str] = mapped_column(String(64), nullable=False)
+    question: Mapped[str] = mapped_column(Text, nullable=False)
+    details: Mapped[Dict[str, Any]] = mapped_column(
+        JSONBType, nullable=False, default=dict, server_default=text("'{}'")
+    )
+    priority: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    status: Mapped[str] = mapped_column(
+        String(12), nullable=False, default="open", server_default="open"
+    )
+    round: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    routes: Mapped[list[Dict[str, Any]]] = mapped_column(
+        JSONBType, nullable=False, default=list, server_default=text("'[]'")
+    )
+    found: Mapped[list[Dict[str, Any]]] = mapped_column(
+        JSONBType, nullable=False, default=list, server_default=text("'[]'")
+    )
+    searched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow,
+        server_default=func.now()
+    )
+
+
+class EventResearchRun(Base):
+    """One round of looking up a news item's open questions (Story 14.53, migration 036). Local
+    only: what it cost and why it stopped."""
+
+    __tablename__ = "event_research_runs"
+    __table_args__ = (Index("idx_event_research_runs_event", "event_id", "started_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    event_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("events.id", ondelete="CASCADE"), nullable=False
+    )
+    round: Mapped[int] = mapped_column(Integer, nullable=False)
+    level: Mapped[str] = mapped_column(String(12), nullable=False)
+    # item kind that gave the level: lead | loose | default | request
+    reason: Mapped[str] = mapped_column(String(12), nullable=False)
+    questions: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    found: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    reanalysed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Why no further round follows: max_rounds | nothing_found | no_new_questions | budget |
+    # too_old | level_off; empty while another round may follow
+    stopped: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    cost: Mapped[Dict[str, Any]] = mapped_column(
+        JSONBType, nullable=False, default=dict, server_default=text("'{}'")
+    )
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, server_default=func.now()
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -1,4 +1,4 @@
-import { dayLabel, frontClaim, groupByDay, outletQuotes, pickTopStories, sortByNews, storyHook, storySection, teaserOf } from "@/lib/front-page";
+import { bundleStories, dayLabel, frontClaim, groupByDay, outletQuotes, pickTopStories, sortByNews, storyHook, storySection, teaserOf } from "@/lib/front-page";
 import type { EventListItem } from "@/lib/types";
 
 const SUMMARY = `Premier Kulbergs wint verkiezingen in Letland ruim
@@ -274,5 +274,64 @@ NU.nl is de enige Nederlandse bron.`;
     expect(storyHook({ summary: STORY, claims: named })?.kind).toBe("claim");
     expect(storyHook({ summary: STORY, claims: own })).toEqual({ kind: "section", section: storySection(STORY) });
     expect(storyHook({ summary: "Titel\n\nIets.", claims: own })).toBeNull();
+  });
+});
+
+describe("one card per story per day (Story 14.54)", () => {
+  const now = new Date(2026, 10, 19, 22, 0);
+  const at = (day: number, hour: number) => new Date(2026, 10, day, hour).toISOString();
+  const cards = (entries: { event: EventListItem; more: EventListItem[] }[]) => entries.map((entry) => [entry.event.id, ...entry.more.map((item) => item.id)]);
+
+  it("bundles the items of one story on the same day under the first of them", () => {
+    const days = groupByDay(
+      [
+        event(1, { last_updated_at: at(19, 9), story_id: 7 }),
+        event(2, { last_updated_at: at(19, 12) }),
+        event(3, { last_updated_at: at(19, 15), story_id: 7 }),
+        event(4, { last_updated_at: at(19, 18), story_id: 7 }),
+      ],
+      now,
+    );
+    expect(cards(days[0].entries)).toEqual([[4, 3, 1], [2]]);
+    // Every item of the day is still there
+    expect(days[0].events.map((item) => item.id)).toEqual([4, 3, 2, 1]);
+  });
+
+  it("does not bundle the same story on different days", () => {
+    const days = groupByDay([event(1, { last_updated_at: at(18, 9), story_id: 7 }), event(2, { last_updated_at: at(19, 9), story_id: 7 })], now);
+    expect(days.map((day) => cards(day.entries))).toEqual([[[2]], [[1]]]);
+  });
+
+  it("leaves items without a story as they are", () => {
+    const items = [event(1, { story_id: null }), event(2), event(3, { story_id: 5 })];
+    expect(cards(bundleStories(items))).toEqual([[1], [2], [3]]);
+    expect(bundleStories([])).toEqual([]);
+  });
+
+  it("follows the order the reader chose: the first of the story in that order is the card", () => {
+    const days = groupByDay(
+      [
+        event(1, { last_updated_at: at(19, 9), story_id: 7, source_breakdown: outlets("NOS", "NU.nl", "AD") }),
+        event(2, { last_updated_at: at(19, 12), source_breakdown: outlets("NOS", "AD") }),
+        event(3, { last_updated_at: at(19, 15), story_id: 7, source_breakdown: outlets("NOS") }),
+      ],
+      now,
+      "bronnen",
+    );
+    expect(cards(days[0].entries)).toEqual([[1, 3], [2]]);
+  });
+
+  it("keeps the top stories out: they do not take the other items of their story", () => {
+    const items = [
+      event(1, { last_updated_at: at(19, 20), story_id: 7, summary: SUMMARY, source_breakdown: outlets("NOS", "RTL Nieuws", "NU.nl") }),
+      event(2, { last_updated_at: at(19, 18), story_id: 7 }),
+      event(3, { last_updated_at: at(19, 16), story_id: 7 }),
+      event(4, { last_updated_at: at(19, 14) }),
+    ];
+    // As the front page does it: the top story first, the rest per day
+    const top = pickTopStories(items, 1);
+    expect(top.map((item) => item.id)).toEqual([1]);
+    const days = groupByDay(items.filter((item) => !top.includes(item)), now);
+    expect(cards(days[0].entries)).toEqual([[2, 3], [4]]);
   });
 });
