@@ -137,3 +137,24 @@ De proeflijst van 19 november (19 items) had fouten. Hersteld in `loose_items.py
   ≥ 0,75; losser gaf valse paren tussen twee stukken van één outlet).
 
 De lijst van 19 november is nu 12 items. De drempels komen uit deze ene lijst: meet opnieuw op vers nieuws.
+
+### Elke krant is de krant (2026-12-10)
+
+Eigenaar: "ik wil geen onderscheid in grote of kleine kranten", "was dat niet nieuws dat uit andere bronnen komt
+dan de kranten?", "Doe maar een blok nog niet in de krant en als het wel in de krant is mag het bij het normale
+nieuws".
+
+- Regel 1 is nu: het item heeft geen artikel van een krant of nieuwssite, hoofdbron of niet (`Piece.paper`). De
+  twee onafhankelijke bronnen zijn dus een talkshow, een afzender van persberichten of een schrijver op een
+  platform; een krant telt nooit mee als een van de twee. "Elders in de krant" vergelijkt met alle kranten.
+- De voorpagina toont nieuws met een artikel van elke krant die wordt opgehaald (`listEvents` in
+  `frontend/lib/api.ts`), niet meer alleen van een hoofdbron. In de week van 12-19 november komen er 211 items
+  met een analyse bij de 771 (192 daarvan met één outlet).
+- De naam is weer "Nog niet in de krant" (één dag "Nog niet bij de grote media").
+- Beheer: het vinkje "Nog niet in de krant" staat alleen nog bij persberichten, talkshows en platforms.
+- Droog op de lokale database (2026-12-10): 0 items; de drie die er stonden (Rijksoverheid + NieuwRechts,
+  Rijksoverheid + De Dagelijkse Standaard, Rechtspraak + beide) zijn gewoon nieuws.
+- Het blok blijft leeg tot iets anders dan een krantenartikel of een talkshow een item kan starten (een
+  persbericht, een bericht): niet gebouwd.
+- De kaart, de onderwerpen en de topverhalen van het doorzoeken nemen nog alleen nieuws met een hoofdbron.
+- De drempels van "elders in de krant" zijn gemeten tegen de hoofdbronnen; tegen alle kranten niet opnieuw.

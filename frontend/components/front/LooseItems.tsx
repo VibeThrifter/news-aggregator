@@ -5,7 +5,7 @@ import { sourcesLine, useLooseItems } from "@/lib/loose-items";
 import { StoryCard } from "./StoryCards";
 
 /**
- * Nog niet in de krant (Story 14.52): news no main source brings while two independent sources
+ * Nog niet in de krant (Story 14.52): news no newspaper brings while two independent other sources
  * do. Each card says who brings it. Nothing without such news (or with the switch in Beheer off).
  */
 export function LooseItems() {

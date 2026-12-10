@@ -239,7 +239,7 @@ export default function EventFeed() {
     setForeignOutlets(names);
     storeForeignOutlets(names);
   }, []);
-  // Nog niet in de krant (Story 14.52): only news no main source brings; the choice shows only
+  // Nog niet in de krant (Story 14.52): only news no newspaper brings; the choice shows only
   // while there is such news
   const [looseOnly, setLooseOnly] = useState(false);
   const looseItems = useLooseItems();

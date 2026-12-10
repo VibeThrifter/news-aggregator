@@ -218,9 +218,12 @@ make clean             # Clean up generated files
   with its first sentence. The front page shows what is there, never what is missing ("Niet aan het woord" and
   questions not asked stay on the event page; `components/front/`, `lib/front-page.ts`).
   The lead is picked from the last 24 h, most Dutch outlets first.
-  It only shows news with an article of a main source ("Hoofdbron" in Beheer; since 2026-10-07 NOS, RTL Nieuws,
-  NU.nl, AD, De Telegraaf, Het Parool, de Volkskrant and Trouw; NRC since 2026-12-08, `DEFAULT_MAIN_SOURCES` in
-  `source_service.py` makes its row a main source), 120 per page sorted on `first_seen_at`; "Meer nieuws"
+  It shows news with an article of any newspaper or news site that is read (`news_sources`, enabled), big or
+  small (owner 2026-12-10: "ik wil geen onderscheid in grote of kleine kranten"; until then only news with a main
+  source: in a normal week that leaves out about 210 of 980 analysed items, mostly one article of GeenStijl, De
+  Dagelijkse Standaard or NieuwRechts). The main sources ("Hoofdbron" in Beheer; NOS, RTL Nieuws, NU.nl, AD, De
+  Telegraaf, Het Parool, de Volkskrant, Trouw and NRC, `DEFAULT_MAIN_SOURCES` in `source_service.py`) still decide
+  what the map, the topics and the top stories of the research rounds take. 120 per page sorted on `first_seen_at`; "Meer nieuws"
   loads the next page (`FEED_PAGE_SIZE`). Never sort the feed on `last_updated_at`: maintenance and re-analyses move it
 - **LLM provider per step**: `llm_config` keys `provider_<step>` (event assignment, classification, factual, critical, digest, voice search, bias) via `backend/app/llm/providers.py`; never hard-wire a provider. Values: mistral, deepseek, deepseek-r1, gemini, `gemini-fast[:model]` (Gemini 3.5 Flash with minimal thinking, 1-3 s a call; `backend/app/llm/gemini_fast.py`) or `claude-code[:haiku|sonnet|opus]`, which runs the local Claude Code CLI (`claude -p`, the owner's subscription, no API key; `backend/app/llm/claude_code.py`, `CLAUDE_CODE_*`). Selectable on /admin/llm-config. Since 2026-10-04 every step runs on Claude Code (DeepSeek credit ran out); since 2026-10-14 every Claude Code step runs on Haiku, the analyses too (owner: Sonnet used too much of the subscription), and a bare `claude-code` means Haiku (`CLAUDE_CODE_MODEL`). At most `CLAUDE_CODE_MAX_PARALLEL` (2) calls run at once; a waiting call of the news pipeline (classification, event assignment) gets the next free slot before analyses, digests and the rest (`NEWS_PIPELINE_PRIORITY`): the analyses that every link starts held both slots while the poll waited (2026-10-08). Every call runs with `--effort medium` (`CLAUDE_CODE_EFFORT`, owner 2026-10-09; without it Sonnet ran on medium and Haiku probably on high)
 - **Kaart (Story 14.38)**: `/kaart` shows where the news happens: the Netherlands per place (CBS provinces) and the
@@ -368,20 +371,26 @@ make clean             # Clean up generated files
   `counts_loose`) and the senders of press releases, the talk shows and the platforms (local table
   `other_sources`, migration 035), each with Aan and "Telt mee voor Nog niet in de krant"; a sender, a
   programme or a platform that is off is not read. Keys, passwords and paths stay in `.env`
-- **Nog niet in de krant (Story 14.52, 2026-12-08)**: news no main source brings but two independent sources
-  do (owner: "ja doe maar 1 sowieso"). `backend/app/services/loose_items.py`, no AI, in the exploration
-  refresh: an item without an article of a main source, with two families of sources (one publisher is one
-  family, a copy group too, all government senders together one), older than `loose_wait_hours` (24) and
-  younger than 7 days, with an analysis, whose news no main source brings in another item (tf-idf ≥ 0.30; or
-  ≥ 0.20 with an embedding ≥ 0.75; or ≥ 0.15 with that embedding at three main sources: a short piece on big
-  news scores low in words; thresholds from 19 items of 19 November, a small sample) and that is not the smaller
+- **Nog niet in de krant (Story 14.52, 2026-12-08)**: news no newspaper or news site brings, big or small, but
+  two independent other sources do: a talk show, a sender of press releases, the writer of a post (owner
+  2026-12-10: "Doe maar een blok nog niet in de krant en als het wel in de krant is mag het bij het normale
+  nieuws"; until then "no main source", so an item at De Dagelijkse Standaard and NieuwRechts stood in the
+  block, for a day under the name "Nog niet bij de grote media"). `backend/app/services/loose_items.py`, no AI,
+  in the exploration refresh: an item without an article of a newspaper (`Piece.paper`: every article that is no
+  talk show piece or press release), with two families of other sources (a talk show is one, the writer of a
+  post too, all government senders together one), older than `loose_wait_hours` (24) and
+  younger than 7 days, with an analysis, whose news no paper brings in another item (tf-idf ≥ 0.30; or
+  ≥ 0.20 with an embedding ≥ 0.75; or ≥ 0.15 with that embedding at three papers: a short piece on big
+  news scores low in words; thresholds from 19 items of 19 November against the main sources only, a small
+  sample) and that is not the smaller
   of two such items with the same news gets `events.loose_since`
   and `loose_sources` (migration 034, published). The switch `loose_items` is off by default; off clears the
   marks, so the website shows nothing. The front page shows them in the block "Nog niet in de krant" under
   the top stories with "Bij <bronnen>" (`frontend/components/front/LooseItems.tsx`, `lib/loose-items.ts`), the
-  filter "Alleen nog niet in de krant", and a line on the event page. Not built: a press release or a
-  supplementary magazine that starts an item (waits for Story 14.54). An item whose news stands in the papers
-  under a split cluster can still count; "not in a main source" means not in our feeds.
+  filter "Alleen nog niet in de krant", and a line on the event page. Only a newspaper article or a talk show
+  topic (`talkshow_start_items`) starts an item, so the block holds only talk show items that a release or a post
+  joined: empty on 2026-12-10. Not built: a press release or a post that starts an item. An item whose news
+  stands in the papers under a split cluster can still count; "not in the papers" means not in our feeds.
   `POST /admin/trigger/loose-items?dry_run=true&assume_on=true`
 - **Doorzoeken in rondes (Story 14.53, 2026-12-08)**: the backend looks up what an analysis leaves open
   (owner: "maak een slim systeem"). The questions come from the newest analysis without AI

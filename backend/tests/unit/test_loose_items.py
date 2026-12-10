@@ -1,4 +1,4 @@
-"""Nog niet in de krant (Story 14.52): news no main source brings, with two independent sources."""
+"""Nog niet in de krant (Story 14.52): news no newspaper brings, with two independent sources."""
 
 from __future__ import annotations
 
@@ -14,29 +14,33 @@ def _piece(family: str, name: str, hours_ago: float, **kwargs) -> Piece:
     return Piece(family, name, NOW - timedelta(hours=hours_ago), **kwargs)
 
 
-def test_two_outlets_of_different_publishers_count_after_the_wait() -> None:
+def test_two_other_sources_count_after_the_wait() -> None:
     pieces = [
-        _piece("outlet:dds", "De Dagelijkse Standaard", 30),
-        _piece("outlet:nr", "NieuwRechts", 26),
+        _piece(GOVERNMENT, "Politie", 30),
+        _piece("talkshow:vandaag inside", "Vandaag Inside", 26),
     ]
     verdict = judge(pieces, now=NOW, wait=WAIT)
     assert verdict.loose
-    assert verdict.sources == ("De Dagelijkse Standaard", "NieuwRechts")
+    assert verdict.sources == ("Politie", "Vandaag Inside")
 
 
-def test_a_main_source_makes_it_ordinary_news() -> None:
+def test_any_newspaper_makes_it_ordinary_news() -> None:
+    # Big or small: an item at De Dagelijkse Standaard is in the papers
     pieces = [
-        _piece("outlet:dds", "De Dagelijkse Standaard", 30),
-        _piece("outlet:nr", "NieuwRechts", 26),
-        _piece("outlet:nos", "NOS", 2, main=True),
+        _piece(GOVERNMENT, "Rijksoverheid", 30),
+        _piece("talkshow:buitenhof", "Buitenhof", 28),
+        _piece("outlet:dds", "De Dagelijkse Standaard", 26, counts=False, paper=True),
     ]
-    assert judge(pieces, now=NOW, wait=WAIT).reason == "hoofdbron"
+    assert judge(pieces, now=NOW, wait=WAIT).reason == "in_de_krant"
 
 
-def test_the_main_sources_get_time_first_and_old_news_is_gone() -> None:
-    fresh = [_piece("outlet:dds", "DDS", 5), _piece("outlet:nr", "NieuwRechts", 3)]
+def test_the_papers_get_time_first_and_old_news_is_gone() -> None:
+    fresh = [_piece(GOVERNMENT, "Politie", 5), _piece("talkshow:pauw", "Pauw & De Wit", 3)]
     assert judge(fresh, now=NOW, wait=WAIT).reason == "te_vers"
-    old = [_piece("outlet:dds", "DDS", 24 * 9), _piece("outlet:nr", "NieuwRechts", 24 * 8)]
+    old = [
+        _piece(GOVERNMENT, "Politie", 24 * 9),
+        _piece("talkshow:pauw", "Pauw & De Wit", 24 * 8),
+    ]
     assert judge(old, now=NOW, wait=WAIT).reason == "te_oud"
 
 
@@ -49,7 +53,10 @@ def test_the_same_release_at_two_government_senders_is_one_source() -> None:
 
 
 def test_a_source_that_does_not_count_is_no_second_source() -> None:
-    pieces = [_piece("outlet:dds", "DDS", 30), _piece(GOVERNMENT, "Ajax", 28, counts=False)]
+    pieces = [
+        _piece("talkshow:buitenhof", "Buitenhof", 30),
+        _piece(GOVERNMENT, "Ajax", 28, counts=False),
+    ]
     assert judge(pieces, now=NOW, wait=WAIT).reason == "een_bron"
 
 
@@ -66,7 +73,7 @@ def test_one_publisher_or_one_text_is_one_family() -> None:
     ) != article_family("NieuwRechts", talkshow=False, publisher=None, copy_group=None)
 
 
-def test_a_main_source_with_the_same_news_elsewhere() -> None:
+def test_a_paper_with_the_same_news_elsewhere() -> None:
     from backend.app.services.loose_items import _cosine, same_news
 
     # Alike in words is enough; a little less alike needs the same meaning too

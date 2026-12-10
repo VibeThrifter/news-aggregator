@@ -81,7 +81,7 @@ export interface EventListFilters {
   limit?: number;
   /** Buitenlandse blik (Story 9.8): only news one of these outlets writes about too */
   foreignOutlets?: string[];
-  /** Nog niet in de krant (Story 14.52): only news no main source brings (events.loose_since) */
+  /** Nog niet in de krant (Story 14.52): only news no newspaper brings (events.loose_since) */
   looseOnly?: boolean;
 }
 
@@ -177,19 +177,22 @@ export async function listEvents(
 ): Promise<ApiResponse<EventListItem[]>> {
   const { startDate, endDate, category, minSources = 1, search, searchAllPeriods = false, includeWithoutInsights = false } = filters ?? {};
   const foreignOutlets = filters?.foreignOutlets ?? [];
-  // Nog niet in de krant: these items have no article of a main source by definition
+  // Nog niet in de krant: these items have no article of a newspaper by definition
   const looseOnly = filters?.looseOnly ?? false;
 
-  // Main sources: a news item is only shown with at least one article of an enabled main source.
+  // In de krant: a news item is shown with at least one article of a newspaper or news site that
+  // is read, big or small (owner 2026-12-10: "ik wil geen onderscheid in grote of kleine kranten";
+  // until then only the main sources counted). News with only a talk show, a press release or a
+  // post is not in the feed; with two of them it stands in the block "Nog niet in de krant".
   // - No sources configured at all (fresh system): show every news item.
-  // - Sources configured but no main source enabled: show nothing.
-  const [{ data: allSources }, { data: enabledMainSources }] = await Promise.all([
+  // - Sources configured but none enabled: show nothing.
+  const [{ data: allSources }, { data: enabledSources }] = await Promise.all([
     getSupabase().from('news_sources').select('id').limit(1),
-    getSupabase().from('news_sources').select('display_name').eq('is_main_source', true).eq('enabled', true),
+    getSupabase().from('news_sources').select('display_name').eq('enabled', true),
   ]);
   const hasAnySourcesConfigured = (allSources || []).length > 0;
-  const mainSourceNames = (enabledMainSources || []).map((s: { display_name: string }) => s.display_name);
-  if (hasAnySourcesConfigured && mainSourceNames.length === 0) {
+  const paperNames = (enabledSources || []).map((s: { display_name: string }) => s.display_name);
+  if (hasAnySourcesConfigured && paperNames.length === 0) {
     return { data: [] };
   }
 
@@ -222,7 +225,7 @@ export async function listEvents(
         claim1_question:unsubstantiated_claims->1->critical_questions->>0,
         claim1_as:unsubstantiated_claims->1->>presented_as
       ),
-      ${hasAnySourcesConfigured && !looseOnly ? 'main:event_articles!inner ( articles!inner ( source_name ) ),' : ''}
+      ${hasAnySourcesConfigured && !looseOnly ? 'paper:event_articles!inner ( articles!inner ( source_name ) ),' : ''}
       ${foreignOutlets.length ? 'picked:event_articles!inner ( articles!inner ( source_name ) ),' : ''}
       event_articles (
         articles (
@@ -241,11 +244,11 @@ export async function listEvents(
     .order('generated_at', { referencedTable: 'llm_insights', ascending: false })
     .limit(1, { referencedTable: 'llm_insights' });
 
-  // The main sources filter in the database ("main" is the same join, only for this filter; the
+  // The newspaper filter in the database ("paper" is the same join, only for this filter; the
   // event_articles above keep every outlet). Filtering here instead of afterwards fetched up to
   // 1000 news items (3 MB) to show fewer than 100, and the query ran into the statement timeout.
   if (hasAnySourcesConfigured && !looseOnly) {
-    query = query.in('main.articles.source_name', mainSourceNames);
+    query = query.in('paper.articles.source_name', paperNames);
   }
   if (looseOnly) {
     query = query.not('loose_since', 'is', null);

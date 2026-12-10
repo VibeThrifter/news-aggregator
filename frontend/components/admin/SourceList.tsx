@@ -85,12 +85,16 @@ function SourceRow({ source, onUpdate, busy }: { source: SourceListItem; onUpdat
       </td>
       <td className="px-4 py-3">
         <div className="flex justify-center">
-          <Toggle
-            checked={source.counts_loose}
-            onChange={(counts_loose) => onUpdate(source, { counts_loose })}
-            disabled={busy}
-            label={`${source.name} telt mee voor Nog niet in de krant`}
-          />
+          {outlet ? (
+            <span className="text-ink-400">–</span>
+          ) : (
+            <Toggle
+              checked={source.counts_loose}
+              onChange={(counts_loose) => onUpdate(source, { counts_loose })}
+              disabled={busy}
+              label={`${source.name} telt mee voor Nog niet in de krant`}
+            />
+          )}
         </div>
       </td>
     </tr>
@@ -126,15 +130,17 @@ function SourceItem({ source, onUpdate, busy }: { source: SourceListItem; onUpda
             />
           </label>
         )}
-        <label className="flex items-center justify-end gap-2">
-          <span className="max-w-[5.5rem] text-right">Nog niet in de krant</span>
-          <Toggle
-            checked={source.counts_loose}
-            onChange={(counts_loose) => onUpdate(source, { counts_loose })}
-            disabled={busy}
-            label={`${source.name} telt mee voor Nog niet in de krant`}
-          />
-        </label>
+        {outlet ? null : (
+          <label className="flex items-center justify-end gap-2">
+            <span className="max-w-[5.5rem] text-right">Nog niet in de krant</span>
+            <Toggle
+              checked={source.counts_loose}
+              onChange={(counts_loose) => onUpdate(source, { counts_loose })}
+              disabled={busy}
+              label={`${source.name} telt mee voor Nog niet in de krant`}
+            />
+          </label>
+        )}
       </div>
     </li>
   );
@@ -281,12 +287,12 @@ export function SourceList() {
           worden niet meer opgehaald.
         </p>
         <p>
-          <strong className="font-semibold text-ink-900">Hoofdbron:</strong> een nieuwsitem verschijnt alleen als het minstens één artikel van een hoofdbron
-          heeft. De andere bronnen vullen het aan voor de vergelijking. Tip: NOS als hoofdbron, de rest aanvullend.
+          <strong className="font-semibold text-ink-900">Hoofdbron:</strong> de voorpagina toont nieuws van elke krant en nieuwssite die wordt opgehaald,
+          hoofdbron of niet. De kaart, de onderwerpen en de topverhalen van het doorzoeken nemen alleen nieuws met een artikel van een hoofdbron.
         </p>
         <p>
           <strong className="font-semibold text-ink-900">Nog niet in de krant:</strong> de bron telt mee als een van de twee onafhankelijke bronnen bij nieuws
-          zonder hoofdbron.
+          waar geen krant of nieuwssite over schrijft. Een krant telt daar zelf nooit: met een artikel van een krant is het gewoon nieuws.
         </p>
       </div>
     </section>

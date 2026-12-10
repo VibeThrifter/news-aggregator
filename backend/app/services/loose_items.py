@@ -1,12 +1,15 @@
-"""Nog niet in de krant (Story 14.52): news no main source brings, with two independent sources.
+"""Nog niet in de krant (Story 14.52): news no newspaper brings, with two independent sources.
 
 No AI. A news item counts when
 
-1. it has no article of a main source ("Hoofdbron" in Beheer),
-2. two independent sources that count are about it (``counts_loose`` in the source list), and
-3. its oldest piece is at least ``loose_wait_hours`` old (the main sources get that time) and at
+1. it has no article of a newspaper or news site, big or small (owner 2026-12-10: "ik wil geen
+   onderscheid in grote of kleine kranten"; until then only the main sources counted as the
+   papers, so an item at De Dagelijkse Standaard and NieuwRechts stood here),
+2. two independent other sources that count are about it: a talk show, a sender of press
+   releases, the writer of a post (``counts_loose`` in the source list), and
+3. its oldest piece is at least ``loose_wait_hours`` old (the papers get that time) and at
    most ``MAX_AGE`` old,
-4. no main source brings the same news in another item (``covered_elsewhere``), nor is it the
+4. no paper brings the same news in another item (``covered_elsewhere``), nor is it the
    smaller of two such items with the same news, and
 5. it has an analysis (its title; without one the headline of one source would stand there).
 
@@ -16,7 +19,7 @@ of one publisher are one family (the propaganda model's owner). Articles that ar
 (Zelfde tekst, Story 14.27) are one. A talk show is its own family, and so is the writer of a
 post. Kamervragen do not count: they cite an article of the item.
 
-``events.loose_since`` is set when the rule first holds and cleared when a main source joins or
+``events.loose_since`` is set when the rule first holds and cleared when a paper joins or
 the switch ``loose_items`` is off; ``events.loose_sources`` names who brings it. Runs in the
 exploration refresh, after a change of the switch and from ``POST /admin/trigger/loose-items``.
 """
@@ -39,7 +42,7 @@ logger = get_logger(__name__)
 MAX_AGE = timedelta(days=7)
 MIN_FAMILIES = 2
 MAX_NAMES = 4
-# A main source wrote about it in another item: an article this much alike (tf-idf, as the press
+# A paper wrote about it in another item: an article this much alike (tf-idf, as the press
 # releases of Story 14.40), from a day before to three days after
 ELSEWHERE_MIN = 0.30
 # Or less alike in words but the same in meaning (both at once, for one pair of articles). A short
@@ -47,7 +50,7 @@ ELSEWHERE_MIN = 0.30
 # the embedding alone says too little (0.80 and more for other news about asylum).
 ELSEWHERE_NEAR_MIN = 0.20
 ELSEWHERE_NEAR_EMBEDDING = 0.75
-# Or still less alike in words, but then at this many main sources at once: big news that a short
+# Or still less alike in words, but then at this many papers at once: big news that a short
 # piece only touches (GeenStijl's four lines on the cabinet crisis: 0.16 to 0.20 at four papers)
 ELSEWHERE_MANY_MIN = 0.15
 ELSEWHERE_MANY_OUTLETS = 3
@@ -64,7 +67,8 @@ class Piece:
     name: str
     when: datetime | None
     counts: bool = True
-    main: bool = False
+    # An article of a newspaper or news site: with one the item is ordinary news
+    paper: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,8 +81,8 @@ class Verdict:
 def judge(pieces: Sequence[Piece], *, now: datetime, wait: timedelta) -> Verdict:
     """Whether the pieces of one news item make it "Nog niet in de krant"."""
 
-    if any(piece.main for piece in pieces):
-        return Verdict(False, reason="hoofdbron")
+    if any(piece.paper for piece in pieces):
+        return Verdict(False, reason="in_de_krant")
     counting = [piece for piece in pieces if piece.counts and piece.when is not None]
     families = {piece.family for piece in counting}
     if len(families) < MIN_FAMILIES:
@@ -99,7 +103,7 @@ def judge(pieces: Sequence[Piece], *, now: datetime, wait: timedelta) -> Verdict
 
 
 def same_news(words: float, meaning: float) -> bool:
-    """Whether an article of a main source brings the news of a piece: alike in words (tf-idf),
+    """Whether an article of a paper brings the news of a piece: alike in words (tf-idf),
     or a little less alike in words and the same in meaning (the cosine of the embeddings)."""
 
     if words >= ELSEWHERE_MIN:
@@ -126,6 +130,8 @@ SELECT ea.event_id, a.source_name, a.published_at,
        ea.scoring_breakdown::jsonb->'copy'->>'group' AS copy_group
 FROM event_articles ea JOIN articles a ON a.id = ea.article_id
 WHERE ea.event_id = ANY(:ids) AND NOT a.is_international
+  -- a press release as a source (Story 14.56) counts once, as its document (DOCUMENTS_SQL)
+  AND coalesce(a.source_metadata->>'media_type', '') <> 'persbericht'
 """
 
 DOCUMENTS_SQL = """
@@ -176,9 +182,6 @@ class LooseItemsService:
     ) -> dict[int, list[Piece]]:
         """Everything that is about each news item, with its family."""
 
-        from sqlalchemy import select
-
-        from backend.app.db.models import NewsSource
         from backend.app.services.release_sites import SITE_BY_KEY
         from backend.app.services.social_posts import PLATFORM_NAMES, POST_SOURCES
         from backend.app.services.source_list import SourceListService
@@ -186,9 +189,6 @@ class LooseItemsService:
         result: dict[int, list[Piece]] = {event_id: [] for event_id in event_ids}
         if not event_ids:
             return result
-        outlets = {
-            row.display_name: row for row in (await session.execute(select(NewsSource))).scalars()
-        }
         source_list = SourceListService(self._session_factory)
         senders = await source_list.switches("persbericht")
         platforms = await source_list.switches("platform")
@@ -201,13 +201,11 @@ class LooseItemsService:
         publishers = await self._publishers(session, (row["source_name"] for row in articles))
         for row in articles:
             outlet = row["source_name"] or ""
-            source = outlets.get(outlet)
-            main = bool(source and source.is_main_source and source.enabled)
             if row["talkshow"]:
                 show_id = show_names.get(outlet.lower())
                 counts = shows.get(show_id, {}).get("counts_loose", True) if show_id else True
             else:
-                counts = source.counts_loose if source else True
+                counts = False
             result[row["event_id"]].append(
                 Piece(
                     article_family(
@@ -219,7 +217,7 @@ class LooseItemsService:
                     outlet,
                     row["published_at"],
                     counts=counts,
-                    main=main and not row["talkshow"],
+                    paper=not row["talkshow"],
                 )
             )
 
@@ -262,13 +260,13 @@ class LooseItemsService:
         return result
 
     async def covered_elsewhere(
-        self, session: AsyncSession, event_ids: Sequence[int], main_outlets: Sequence[str]
+        self, session: AsyncSession, event_ids: Sequence[int], papers: Sequence[str]
     ) -> dict[int, float]:
-        """The items a main source did write about, in another news item: an article of a main
-        source from a day before to three days after the item's first article is about the same
-        (tf-idf of title and text, the measure of Story 14.40, ``ELSEWHERE_MIN`` or more, or
+        """The items a paper did write about, in another news item: an article of a newspaper
+        or news site from a day before to three days after the item's first article is about the
+        same (tf-idf of title and text, the measure of Story 14.40, ``ELSEWHERE_MIN`` or more, or
         ``ELSEWHERE_NEAR_MIN`` with an embedding of ``ELSEWHERE_NEAR_EMBEDDING`` or more, or
-        ``ELSEWHERE_MANY_MIN`` with that embedding at ``ELSEWHERE_MANY_OUTLETS`` main sources). The
+        ``ELSEWHERE_MANY_MIN`` with that embedding at ``ELSEWHERE_MANY_OUTLETS`` papers). The
         same news sometimes stands in two items; without this check the second one would count
         as "not in the papers". Returns item -> its best score."""
 
@@ -280,7 +278,7 @@ class LooseItemsService:
             topic_vectorizer,
         )
 
-        if not event_ids or not main_outlets:
+        if not event_ids or not papers:
             return {}
         own = (
             await session.execute(
@@ -313,7 +311,7 @@ class LooseItemsService:
                 },
             )
         ).all()
-        mains = [row for row in corpus if row.source_name in set(main_outlets)]
+        mains = [row for row in corpus if row.source_name in set(papers)]
         if len(corpus) < TOPIC_MIN_CORPUS or not mains:
             return {}
 
@@ -371,10 +369,10 @@ class LooseItemsService:
                 best[event_id] = round(float(max(outlets.values())), 3)
         return best
 
-    async def _main_outlets(self, session: AsyncSession) -> list[str]:
-        rows = await session.execute(
-            text("SELECT display_name FROM news_sources WHERE is_main_source AND enabled")
-        )
+    async def _papers(self, session: AsyncSession) -> list[str]:
+        """Every newspaper and news site that is read, main source or not."""
+
+        rows = await session.execute(text("SELECT display_name FROM news_sources WHERE enabled"))
         return [row[0] for row in rows]
 
     async def _show_names(self) -> dict[str, str]:
@@ -432,7 +430,7 @@ class LooseItemsService:
             elsewhere = await self.covered_elsewhere(
                 session,
                 [event_id for event_id, verdict in verdicts.items() if verdict.loose],
-                await self._main_outlets(session),
+                await self._papers(session),
             )
             stats["elsewhere"] = len(elsewhere)
             doubles = dict(self.doubles)

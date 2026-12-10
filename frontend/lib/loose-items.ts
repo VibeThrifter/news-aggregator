@@ -1,6 +1,7 @@
 /**
- * Nog niet in de krant (Story 14.52): news no main source brings, with two independent sources
- * about it (two publishers, the government and an outlet, a talk show and an outlet). The backend
+ * Nog niet in de krant (Story 14.52): news no newspaper or news site brings, big or small, with
+ * two independent other sources about it (the government and a talk show, a talk show and the
+ * writer of a post). The backend
  * decides without AI (`backend/app/services/loose_items.py`) and sets `events.loose_since` and
  * `events.loose_sources`; with the switch in Beheer off no item has them and the block is gone.
  */

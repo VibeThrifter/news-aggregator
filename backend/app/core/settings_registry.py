@@ -152,15 +152,16 @@ SETTINGS: tuple[Setting, ...] = (
         "loose_items",
         "items",
         "Nog niet in de krant",
-        "Nieuws zonder hoofdbron waar twee onafhankelijke bronnen over berichten krijgt een "
-        "eigen blok op de voorpagina en een filter. Uit: zulke items blijven van de voorpagina.",
+        "Nieuws waar geen krant of nieuwssite over schrijft en twee onafhankelijke andere "
+        "bronnen wel (een talkshow, een persbericht, een bericht op X) krijgt een eigen blok "
+        "op de voorpagina en een filter. Uit: zulke items blijven van de voorpagina.",
         default=False,
     ),
     Setting(
         "loose_wait_hours",
         "items",
         "Wachttijd voor Nog niet in de krant (uren)",
-        "Zo lang krijgen de hoofdbronnen de tijd om het zelf te brengen.",
+        "Zo lang krijgen de kranten de tijd om het zelf te brengen.",
         kind="number",
         default=24,
         minimum=1,
@@ -270,7 +271,7 @@ SETTINGS: tuple[Setting, ...] = (
         "research_level_loose",
         "doorzoeken",
         "Nog niet in de krant",
-        "Nieuws zonder hoofdbron met twee onafhankelijke bronnen.",
+        "Nieuws waar geen krant over schrijft, met twee onafhankelijke andere bronnen.",
         kind="choice",
         default="normaal",
         choices=RESEARCH_LEVELS,
