@@ -37,6 +37,10 @@ from backend.app.feeds.nieuwrechts import NieuwRechtsRssReader
 from backend.app.feeds.dagelijksestandaard import DagelijkseStandaardRssReader
 from backend.app.feeds.magazines import MAGAZINE_READERS
 from backend.app.feeds.nd import NederlandsDagbladRssReader
+from backend.app.feeds.national import NATIONAL_READERS
+from backend.app.feeds.opinion import OPINION_READERS
+from backend.app.feeds.regional import REGIONAL_READERS
+from backend.app.feeds.site_readers import SITE_READERS
 from backend.app.feeds.nrc import NrcRssReader
 from backend.app.feeds.vredessite import VredessiteReader
 from backend.app.feeds.indepen import IndepenRssReader
@@ -233,8 +237,17 @@ class IngestService:
             logger.info("Registered feed reader", reader_id=nrc_reader.id, url=nrc_reader.feed_url)
 
             # Register the supplementary sources that only join news: the magazines
-            # (feeds/magazines.py), the Nederlands Dagblad and the Vredessite (2026-12-08)
-            for magazine_cls in (*MAGAZINE_READERS, NederlandsDagbladRssReader, VredessiteReader):
+            # (feeds/magazines.py), the Nederlands Dagblad and the Vredessite (2026-12-08), and the
+            # regional, national, opinion and feedless outlets of 2026-12-11
+            for magazine_cls in (
+                *MAGAZINE_READERS,
+                NederlandsDagbladRssReader,
+                VredessiteReader,
+                *REGIONAL_READERS,
+                *NATIONAL_READERS,
+                *OPINION_READERS,
+                *SITE_READERS,
+            ):
                 magazine_profile = self._resolve_profile(
                     magazine_cls.reader_id, default_url=magazine_cls.default_url
                 )

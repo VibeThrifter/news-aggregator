@@ -64,12 +64,21 @@ def looks_like_code(text: str) -> bool:
 # NRC ends every article with a hidden block asking to choose it as preferred source in Google;
 # in every NRC text, it would make two NRC articles in one news item look like the same text.
 # The Nederlands Dagblad ends an article with comments a call to subscribe ("Word abonnee om alle
-# reacties te lezen"); the Vredessite starts its lead with the day (<span class='datum'>)
+# reacties te lezen"); the Vredessite starts its lead with the day (<span class='datum'>).
+# The outlets of 2026-12-11: the cookie banner of the Complianz plugin (Katholiek Nieuwsblad),
+# teasers of other articles under the text (Binnenlands Bestuur's c-teaser, Omroep Flevoland's
+# cards), and DutchNews' "See more DutchNews articles in your Google search results" and its
+# call to donate
 _FURNITURE_XPATH = (
     '//*[contains(@class, "qa-block-login-wall")]'
     ' | //*[contains(concat(" ", @class, " "), " dmt-preferred-source ")]'
     ' | //*[@id="openweb-subscribe-cta"]'
     ' | //span[@class="datum"]'
+    ' | //*[@id="cmplz-cookiebanner-container"]'
+    ' | //article[contains(concat(" ", @class, " "), " c-teaser ")]'
+    ' | //a[contains(concat(" ", @class, " "), " card--hover ")]'
+    ' | //div[p[starts-with(normalize-space(.), "See more DutchNews articles")]]'
+    ' | //div[h6[contains(., "Thank you for donating to DutchNews")]]'
 )
 
 

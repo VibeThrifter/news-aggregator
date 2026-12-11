@@ -1,5 +1,5 @@
 """
-Nederlands Dagblad feed reader (2026-12-08): a supplementary source.
+Nederlands Dagblad feed reader (2026-12-08): a main source since 2026-12-11.
 
 Owner 2026-12-08: "kunnen al deze bronnen als bron worden toegevoegd", after being told that the
 ND's robots.txt allows every fetcher (``User-agent: *``) but says ``Content-Signal: ai-input=no``
@@ -15,7 +15,8 @@ The ND is the Christian quality daily (protestant, centre). Measured 2026-12-08:
   (``paywalled``) and the analysis reads the text as clipped;
 - some of its own articles are Volkskrant articles (author "… / VK"); Copy Detection groups them
   with the Volkskrant's.
-Like the magazines it joins news that is there and never starts a news item.
+Until 2026-12-11 it joined news that was there, like the magazines; then the owner made it a main
+source ("Hoofdbron" in Beheer, and "ja doe maar" to its articles starting news items, like NRC's).
 """
 
 from .magazines import MagazineFeedReader
@@ -34,3 +35,4 @@ class NederlandsDagbladRssReader(MagazineFeedReader):
     }
     text_from = "page"
     paywalled = True
+    supplementary = False  # a main source: its article may start a news item (2026-12-11)

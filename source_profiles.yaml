@@ -244,6 +244,317 @@ sources:
     cookie_ttl_minutes: 0
     crawl_delay: 5
     min_words: 100
+  # Regional broadcasters (backend/app/feeds/regional.py, owner 2026-12-11): supplementary sources.
+  # The feed has a lead, the page the article. No news for us: the weather, the bulletin of the
+  # day and the round-ups of a day of local news (112, "teruglezen", "sport kort")
+  omroepbrabant_rss:
+    feed_url: https://www.omroepbrabant.nl/rss
+    fetch_strategy: simple
+    user_agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
+    parser: trafilatura
+    cookie_ttl_minutes: 0
+    skip_titles: &regional_skip_titles ['^(Het )?weer van', '^Dit wordt het weer', '^112-nieuws', '^Ochtendupdate', '^Teruglezen:', '^Lees terug:', '^Sport Kort', '^Het AT5 (Nieuws|weer) van']
+    min_words: 60
+  rtvnoord_rss:
+    feed_url: https://www.rtvnoord.nl/rss/index.xml
+    fetch_strategy: simple
+    user_agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
+    parser: trafilatura
+    cookie_ttl_minutes: 0
+    skip_titles: *regional_skip_titles
+    min_words: 60
+  nhnieuws_rss:
+    feed_url: https://rss.nhnieuws.nl/rss
+    fetch_strategy: simple
+    user_agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
+    parser: trafilatura
+    cookie_ttl_minutes: 0
+    skip_titles: *regional_skip_titles
+    min_words: 60
+  rijnmond_rss:
+    feed_url: https://www.rijnmond.nl/rss/index.xml
+    fetch_strategy: simple
+    user_agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
+    parser: trafilatura
+    cookie_ttl_minutes: 0
+    skip_titles: *regional_skip_titles
+    min_words: 60
+  omroepwest_rss:
+    feed_url: https://www.omroepwest.nl/rss/index.xml
+    fetch_strategy: simple
+    user_agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
+    parser: trafilatura
+    cookie_ttl_minutes: 0
+    skip_titles: *regional_skip_titles
+    min_words: 60
+  l1_rss:
+    feed_url: https://www.l1nieuws.nl/rss/index.xml
+    fetch_strategy: simple
+    user_agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
+    parser: trafilatura
+    cookie_ttl_minutes: 0
+    skip_titles: *regional_skip_titles
+    min_words: 60
+  at5_rss:
+    feed_url: https://rss.at5.nl/rss
+    fetch_strategy: simple
+    user_agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
+    parser: trafilatura
+    cookie_ttl_minutes: 0
+    skip_titles: *regional_skip_titles
+    min_words: 60
+  omroepgelderland_rss:
+    feed_url: https://www.gld.nl/rss/index.xml
+    fetch_strategy: simple
+    user_agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
+    parser: trafilatura
+    cookie_ttl_minutes: 0
+    skip_titles: *regional_skip_titles
+    min_words: 60
+  rtvoost_rss:
+    feed_url: https://www.oost.nl/rss/index.xml
+    fetch_strategy: simple
+    user_agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
+    parser: trafilatura
+    cookie_ttl_minutes: 0
+    skip_titles: *regional_skip_titles
+    min_words: 60
+  rtvdrenthe_rss:
+    feed_url: https://www.rtvdrenthe.nl/rss/index.xml
+    fetch_strategy: simple
+    user_agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
+    parser: trafilatura
+    cookie_ttl_minutes: 0
+    skip_titles: *regional_skip_titles
+    min_words: 60
+  omropfryslan_rss:
+    feed_url: https://www.omropfryslan.nl/rss/index.xml
+    fetch_strategy: simple
+    user_agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
+    parser: trafilatura
+    cookie_ttl_minutes: 0
+    skip_titles: *regional_skip_titles
+    min_words: 60
+  omroepzeeland_rss:
+    feed_url: https://www.omroepzeeland.nl/rss/index.xml
+    fetch_strategy: simple
+    user_agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
+    parser: trafilatura
+    cookie_ttl_minutes: 0
+    skip_titles: *regional_skip_titles
+    min_words: 60
+  rtvutrecht_rss:
+    feed_url: https://www.rtvutrecht.nl/rss/index.xml
+    fetch_strategy: simple
+    user_agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
+    parser: trafilatura
+    cookie_ttl_minutes: 0
+    skip_titles: *regional_skip_titles
+    min_words: 60
+  omroepflevoland_sitemap:
+    # No feed: the news sitemap is an index of week sitemaps (backend/app/feeds/site_readers.py)
+    feed_url: https://www.omroepflevoland.nl/sitemap/news.xml
+    fetch_strategy: simple
+    user_agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
+    parser: trafilatura
+    cookie_ttl_minutes: 0
+    skip_titles: *regional_skip_titles
+    min_words: 60
+  # DPG's regional newspapers (backend/app/feeds/regional.py): free regional articles only (the reader
+  # leaves out paid articles and the national sections the AD brings); the page sits behind DPG's
+  # privacy gate, like the AD's
+  gelderlander_rss:
+    feed_url: https://www.gelderlander.nl/home/rss.xml
+    fetch_strategy: playwright
+    user_agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
+    parser: trafilatura
+    requires_js: true
+    cookie_ttl_minutes: 0
+    skip_urls: ['/puzzels/', '/video/']
+    min_words: 100
+  brabantsdagblad_rss:
+    feed_url: https://www.bd.nl/home/rss.xml
+    fetch_strategy: playwright
+    user_agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
+    parser: trafilatura
+    requires_js: true
+    cookie_ttl_minutes: 0
+    skip_urls: ['/puzzels/', '/video/']
+    min_words: 100
+  tubantia_rss:
+    feed_url: https://www.tubantia.nl/home/rss.xml
+    fetch_strategy: playwright
+    user_agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
+    parser: trafilatura
+    requires_js: true
+    cookie_ttl_minutes: 0
+    skip_urls: ['/puzzels/', '/video/']
+    min_words: 100
+  pzc_rss:
+    feed_url: https://www.pzc.nl/home/rss.xml
+    fetch_strategy: playwright
+    user_agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
+    parser: trafilatura
+    requires_js: true
+    cookie_ttl_minutes: 0
+    skip_urls: ['/puzzels/', '/video/']
+    min_words: 100
+  # National outlets (backend/app/feeds/national.py, owner 2026-12-11): supplementary sources
+  eenvandaag_rss:
+    # The page has the text; a short one introduces a television item (min_words). No news: calls
+    # to join the panel, explainer videos
+    feed_url: https://eenvandaag.avrotros.nl/feed.rss
+    fetch_strategy: simple
+    user_agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
+    parser: trafilatura
+    cookie_ttl_minutes: 0
+    skip_urls: ['/doe-mee/', '/uitlegvideos/', '/opiniepanel/']
+    min_words: 150
+  fd_rss:
+    # For subscribers: the page gives the bullets "In het kort", the ingest puts the feed's lead
+    # before them. No news: the live blog of the stock exchange
+    feed_url: https://fd.nl/?rss
+    fetch_strategy: simple
+    user_agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
+    parser: trafilatura
+    cookie_ttl_minutes: 0
+    skip_titles: ['^Live:']
+    min_words: 40
+  metro_rss:
+    # WordPress feed with the full text. No news: lifestyle tips
+    feed_url: https://www.metronieuws.nl/feed/
+    fetch_strategy: simple
+    user_agent: News360Fetcher/1.0 (+https://github.com/news-aggregator)
+    parser: rss_only
+    cookie_ttl_minutes: 0
+    skip_urls: ['/lifestyle/']
+    min_words: 40
+  nltimes_rss:
+    # Dutch news in English; the feed has ten items and a one-line lead, the page the text
+    feed_url: https://nltimes.nl/rssfeed2
+    fetch_strategy: simple
+    user_agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
+    parser: trafilatura
+    cookie_ttl_minutes: 0
+    min_words: 80
+  dutchnews_rss:
+    # Dutch news in English; the feed has a one-line lead, the page the text
+    feed_url: https://www.dutchnews.nl/feed/
+    fetch_strategy: simple
+    user_agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
+    parser: trafilatura
+    cookie_ttl_minutes: 0
+    min_words: 80
+  tweakers_rss:
+    # DPG Media: the page sits behind DPG's privacy gate. The reader leaves out games
+    feed_url: https://tweakers.net/feeds/nieuws.xml
+    fetch_strategy: playwright
+    user_agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
+    parser: trafilatura
+    requires_js: true
+    cookie_ttl_minutes: 0
+    min_words: 80
+  binnenlandsbestuur_rss:
+    # The feed has a lead, the page the text
+    feed_url: https://www.binnenlandsbestuur.nl/feeds/articles.rss
+    fetch_strategy: simple
+    user_agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
+    parser: trafilatura
+    cookie_ttl_minutes: 0
+    min_words: 100
+  katholieknieuwsblad_rss:
+    # The feed has a one-line excerpt, the page the text
+    feed_url: https://www.kn.nl/feed/
+    fetch_strategy: simple
+    user_agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
+    parser: trafilatura
+    cookie_ttl_minutes: 0
+    min_words: 100
+  wnl_sitemap:
+    # No feed: the news sitemap (backend/app/feeds/site_readers.py)
+    feed_url: https://wnl.tv/news-sitemap.xml
+    fetch_strategy: simple
+    user_agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
+    parser: trafilatura
+    cookie_ttl_minutes: 0
+    min_words: 80
+  hartvannederland_sitemap:
+    # No feed: the news sitemap (backend/app/feeds/site_readers.py). Every page says "Geen tekst- en
+    # datamining" (Talpa); added like the Nederlands Dagblad, see the reader. No news: the weather
+    feed_url: https://www.hartvannederland.nl/sitemap-news.xml
+    fetch_strategy: simple
+    user_agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
+    parser: trafilatura
+    cookie_ttl_minutes: 0
+    skip_urls: ['/weer/']
+    min_words: 80
+  # Opinion and investigative sites (backend/app/feeds/opinion.py, site_readers.py; owner 2026-12-11)
+  tpo_rss:
+    # WordPress feed with the full text
+    feed_url: https://tpo.nl/feed/
+    fetch_strategy: simple
+    user_agent: News360Fetcher/1.0 (+https://github.com/news-aggregator)
+    parser: rss_only
+    cookie_ttl_minutes: 0
+    min_words: 100
+  sargasso_rss:
+    # WordPress feed with the full text. "Closing Time" is a music column
+    feed_url: https://sargasso.nl/feed/
+    fetch_strategy: simple
+    user_agent: News360Fetcher/1.0 (+https://github.com/news-aggregator)
+    parser: rss_only
+    cookie_ttl_minutes: 0
+    skip_titles: ['^Closing Time']
+    min_words: 150
+  frontnieuws_rss:
+    # WordPress feed with the full text (mostly translations of foreign alternative sites)
+    feed_url: https://www.frontnieuws.com/feed/
+    fetch_strategy: simple
+    user_agent: News360Fetcher/1.0 (+https://github.com/news-aggregator)
+    parser: rss_only
+    cookie_ttl_minutes: 0
+    min_words: 150
+  investico_rss:
+    # A few pieces a month; the feed has a teaser, the page the piece with its sources
+    feed_url: https://www.platform-investico.nl/feed/
+    fetch_strategy: simple
+    user_agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
+    parser: trafilatura
+    cookie_ttl_minutes: 0
+    min_words: 150
+  argos_rss:
+    # A few pieces a month; the feed has a teaser, the page the article
+    feed_url: https://argos.vpro.nl/rss.xml
+    fetch_strategy: simple
+    user_agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
+    parser: trafilatura
+    cookie_ttl_minutes: 0
+    min_words: 150
+  joop_html:
+    # No feed: the brand page's data lists the newest articles (backend/app/feeds/site_readers.py)
+    feed_url: https://www.bnnvara.nl/joop
+    fetch_strategy: simple
+    user_agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
+    parser: trafilatura
+    cookie_ttl_minutes: 0
+    min_words: 100
+  zembla_html:
+    # No feed: the brand page's data lists the newest articles; a few a month
+    feed_url: https://www.bnnvara.nl/zembla
+    fetch_strategy: simple
+    user_agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36
+    parser: trafilatura
+    cookie_ttl_minutes: 0
+    min_words: 100
+  kanttekening_wpapi:
+    # The feed holds every article since 2014 (62 MB): the WordPress API gives the newest 20 with
+    # their text (backend/app/feeds/site_readers.py)
+    feed_url: https://dekanttekening.nl/wp-json/wp/v2/posts?per_page=20&_fields=id,date_gmt,link,title,excerpt,content
+    fetch_strategy: simple
+    user_agent: News360Fetcher/1.0 (+https://github.com/news-aggregator)
+    parser: rss_only
+    cookie_ttl_minutes: 0
+    min_words: 100
   eenblikopdenos_rss:
     # The YouTube channel of Een Blik op de NOS: X answers 403 since 2025-12 (reading posts needs a
     # paid API plan) and the account has no website. The title and description are the content

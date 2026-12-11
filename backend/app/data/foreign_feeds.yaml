@@ -24,3 +24,39 @@ feeds:
     language: en
     # Video's (een kop en een clip, geen tekst om samen te vatten), programma's en podcasts
     skip_urls: ['/video/', '/program/', '/podcasts?/']
+
+  # --- Vlaanderen (eigenaar 2026-12-11: "bouw alles er maar in"). Uit tot de meting: niet gemeten ---
+  # Gemeten op 2026-12-11 is alleen de feed (koppen per dag, robots.txt); de AI-koppeling nog niet.
+  # robots.txt van alle vier sluit AI-agents bij naam uit; die van De Standaard behoudt in een
+  # opmerking ook tekst- en datamining voor (artikel 4 DSM-richtlijn). De feed geeft alleen kop en
+  # inleiding; Article Digest leest de pagina voor de Nederlandse kern.
+  vrtnws:
+    name: VRT NWS
+    # 50 koppen, ongeveer 45 per dag
+    feed_url: https://www.vrt.be/vrtnws/nl.rss.articles.xml
+    country: BE
+    language: nl
+    enabled: false
+  standaard:
+    name: De Standaard
+    # 50 koppen, ongeveer 50 per dag (de homepage antwoordt een browser 403, de feed niet)
+    feed_url: https://www.standaard.be/rss/
+    country: BE
+    language: nl
+    enabled: false
+  demorgen:
+    name: De Morgen
+    # 75 koppen, ongeveer 30 per dag, zonder inleiding; puzzels, boeken en leefstijl zijn geen nieuws
+    feed_url: https://www.demorgen.be/rss.xml
+    country: BE
+    language: nl
+    skip_urls: ['/puzzels-cartoons/', '/beter-leven/', '/boeken/']
+    enabled: false
+  hln:
+    name: HLN
+    # 30 koppen in twee uur: ongeveer 300 per dag, veel Belgisch binnenland en sport
+    feed_url: https://www.hln.be/rss.xml
+    country: BE
+    language: nl
+    skip_urls: ['/showbizz/', '/video/']
+    enabled: false

@@ -567,7 +567,7 @@ class TestMagazineReaders:
 
     @pytest.mark.asyncio
     async def test_the_nederlands_dagblad_gives_its_lead_for_the_free_start_of_the_page(self):
-        """Owner 2026-12-08: a supplementary source. An own article is for subscribers: the page
+        """Owner 2026-12-11: a main source (2026-12-08 supplementary). An own article is for subscribers: the page
         shows its first paragraphs, the feed the lead; ANP copy (/varia/) is left out."""
         from backend.app.feeds.nd import NederlandsDagbladRssReader
         from backend.app.ingestion.profiles import load_source_profiles
@@ -580,7 +580,7 @@ class TestMagazineReaders:
         assert item.image_url == "https://images.pubble.cloud/worker/jpg/default/840/854434/x"
         metadata = item.source_metadata
         assert metadata["name"] == "Nederlands Dagblad"
-        assert metadata["supplementary"] is True
+        assert "supplementary" not in metadata
         assert metadata["text_is_intro"] is True
         assert metadata["lead_from_feed"] == "De Tweede Kamer heeft dinsdag voor de terrorismewet gestemd."
         # The ingest fetches the page
@@ -938,7 +938,7 @@ class TestIngestService:
 
     def test_reader_registration(self):
         """Test that readers are properly registered."""
-        assert len(self.service.readers) == 26
+        assert len(self.service.readers) == 62  # 36 outlets added on 2026-12-11
         assert "nos_rss" in self.service.readers
         assert "nunl_rss" in self.service.readers
         assert "ad_rss" in self.service.readers
@@ -969,7 +969,7 @@ class TestIngestService:
     def test_get_reader_info(self):
         """Test reader info retrieval."""
         info = self.service.get_reader_info()
-        assert info["total_count"] == 26
+        assert info["total_count"] == 62
         assert "nos_rss" in info["readers"]
         assert "nunl_rss" in info["readers"]
         assert "ad_rss" in info["readers"]
@@ -1033,10 +1033,10 @@ class TestIngestService:
 
         # Verify results
         assert results["success"] is True
-        assert results["total_readers"] == 26
-        assert results["successful_readers"] == 26
+        assert results["total_readers"] == 62
+        assert results["successful_readers"] == 62
         assert results["failed_readers"] == 0
-        assert results["total_items"] == 26  # 1 item per reader
+        assert results["total_items"] == 62  # 1 item per reader
         assert len(results["errors"]) == 0
 
     @pytest.mark.asyncio
@@ -1074,9 +1074,9 @@ class TestIngestService:
 
         # Verify results
         assert results["success"] is False
-        assert results["successful_readers"] == 25  # 25 out of 26 succeed
+        assert results["successful_readers"] == 61  # 61 out of 62 succeed
         assert results["failed_readers"] == 1
-        assert results["total_items"] == 25
+        assert results["total_items"] == 61
         assert len(results["errors"]) == 1
         assert "Test error" in results["errors"][0]["error"]
 
@@ -1111,7 +1111,7 @@ class TestIngestService:
         results = await self.service.test_readers()
 
         # Verify all readers tested
-        assert len(results) == 26
+        assert len(results) == 62
         for reader_id in ["nos_rss", "nunl_rss", "ad_rss", "rtl_rss", "telegraaf_rss", "volkskrant_rss", "parool_rss", "anderekrant_rss", "trouw_rss", "geenstijl_atom", "ninefornews_rss", "nieuwrechts_rss", "dagelijksestandaard_rss", "indepen_rss", "nrc_rss", "ewmagazine_rss", "wyniasweek_rss", "vrijnederland_rss", "degroene_atom", "ftm_rss", "oneworld_rss", "decorrespondent_rss", "reportersonline_rss", "nd_rss", "vredessite_html", "eenblikopdenos_rss"]:
             assert reader_id in results
             assert results[reader_id]["status"] == "ok"

@@ -160,11 +160,18 @@ def _get_dpg_homepage(url: str) -> Optional[str]:
         "volkskrant.nl",
         "parool.nl",
         "trouw.nl",
+        # The regional newspapers and Tweakers (2026-12-11, feeds/regional.py, feeds/national.py)
+        "gelderlander.nl",
+        "bd.nl",
+        "tubantia.nl",
+        "pzc.nl",
+        "tweakers.net",
     ]
     from urllib.parse import urlparse
-    parsed = urlparse(url)
+    host = urlparse(url).netloc.lower()
     for domain in dpg_domains:
-        if domain in parsed.netloc:
+        # The host itself or a subdomain: "ad.nl" is also the end of noordhollandsdagblad.nl
+        if host == domain or host.endswith("." + domain):
             return f"https://www.{domain}/"
     return None
 

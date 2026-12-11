@@ -340,6 +340,7 @@ class _World:
         published_ago: timedelta | None = None,
         supplementary: bool = False,
         locations: list[str] | None = None,
+        metadata: dict | None = None,
     ) -> int:
         async with self.session_factory() as session:
             article = Article(
@@ -349,7 +350,11 @@ class _World:
                 content=f"{title}. Volledige tekst.",
                 extracted_locations=locations,
                 source_name=source,
-                source_metadata={"name": source, **({"supplementary": True} if supplementary else {})},
+                source_metadata={
+                    "name": source,
+                    **({"supplementary": True} if supplementary else {}),
+                    **(metadata or {}),
+                },
                 enriched_at=self.now - fetched_ago,
                 normalized_text="volledige tekst",
                 embedding=_serialize_embedding(list(embedding)),
@@ -684,6 +689,49 @@ async def test_the_catch_up_asks_about_a_waiting_magazine_article_only_now_and_t
             await session.commit()
         assert (await world.service.assign_orphaned_articles())["orphans"] == 1
         assert len(await world.events()) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("outlet", "joins"), [("NOS", True), ("GeenStijl", False)])
+async def test_a_regional_article_joins_only_news_of_a_main_source(
+    tmp_path: Path, outlet: str, joins: bool
+) -> None:
+    """Owner 2026-12-11: regional news matters only where it touches the main sources' news. An
+    item without a main source's article is no candidate: no LLM call, the article waits. Joining,
+    it takes the item's type instead of a classification call of its own."""
+    from backend.app.db.models import NewsSource
+
+    llm = StubLLM(answer="EVENT_1")
+    async with _World(tmp_path, llm) as world:
+        async with world.session_factory() as session:
+            for name, main in (("NOS", True), ("GeenStijl", False)):
+                session.add(
+                    NewsSource(
+                        source_id=name.lower(), display_name=name, feed_url="https://example.com/rss",
+                        enabled=True, is_main_source=main,
+                    )
+                )
+            await session.commit()
+        seed = await world.article(guid="seed", title="Protest in Den Haag", source=outlet, **PROTEST)
+        event_id = await world.event(
+            title="Protest in Den Haag", event_type="politics", articles=[seed], **PROTEST
+        )
+        article_id = await world.article(
+            guid="rijnmond-1", title="Ook Rotterdammers bij protest", source="Rijnmond",
+            supplementary=True, metadata={"joins_main_only": True}, **PROTEST_OTHER_WORDS,
+        )
+        await world.index()
+
+        result = await world.service.assign_article(article_id)
+
+        assert len(await world.events()) == 1
+        if joins:
+            assert result is not None and result.event_id == event_id
+            async with world.session_factory() as session:
+                assert (await session.get(Article, article_id)).event_type == "politics"
+            return
+        assert result is None
+        assert llm.calls == 0
 
 
 def test_an_article_stops_waiting_before_the_catch_up_stops_looking() -> None:

@@ -17,7 +17,14 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from backend.app.core.config import get_settings
 from backend.app.core.logging import get_logger
-from backend.app.db.models import Article, Event, EventArticle, EventDocument, EventSecondLook
+from backend.app.db.models import (
+    Article,
+    Event,
+    EventArticle,
+    EventDocument,
+    EventSecondLook,
+    NewsSource,
+)
 from backend.app.db.session import get_sessionmaker
 from backend.app.db.supabase import get_frontend_sessionmaker
 from backend.app.events.scoring import (
@@ -84,6 +91,12 @@ SUPPLEMENTARY_RETRY_HOURS = 6
 def is_supplementary(article: Article) -> bool:
     """True for an article of a source that only joins news (its reader sets ``supplementary``)."""
     return bool((article.source_metadata or {}).get("supplementary"))
+
+
+def joins_main_only(article: Article) -> bool:
+    """True for an article that joins only an item holding a main source's article (the regional
+    outlets, owner 2026-12-11: "als ze te maken hebben met de hoofdbronnen")."""
+    return bool((article.source_metadata or {}).get("joins_main_only"))
 
 
 TITLE_CANDIDATE_WINDOW = timedelta(hours=48)
@@ -1273,12 +1286,32 @@ class EventService:
         else:
             event_articles_map = {}
 
+        # A regional article joins only news of the main sources: items without a Dutch article
+        # of an enabled main source are no candidate (no scores, no LLM call)
+        main_names: set[str] = set()
+        if joins_main_only(article) and event_map:
+            main_names = set(
+                (
+                    await session.execute(
+                        sa_select(NewsSource.display_name).where(
+                            NewsSource.is_main_source.is_(True), NewsSource.enabled.is_(True)
+                        )
+                    )
+                ).scalars()
+            )
+
         scored: List[_Scored] = []
         article_title_words = _title_words(article.title)
 
         for candidate in candidates:
             event = event_map.get(candidate.event_id)
             if event is None:
+                continue
+
+            if joins_main_only(article) and not any(
+                ea.source_name in main_names and not ea.is_international
+                for ea in event_articles_map.get(event.id, [])
+            ):
                 continue
 
             # For @eenblikopdenos: only consider events that have NOS articles
@@ -2716,6 +2749,10 @@ class EventService:
                 was_archived_at=event.archived_at.isoformat(),
             )
             event.archived_at = None
+
+        if article.event_type is None and is_supplementary(article):
+            # A supplementary article is not classified (enrich_service): it takes its item's type
+            article.event_type = event.event_type
 
         boosted_score = breakdown.final + location_boost + date_boost
         scoring_dict = breakdown.as_dict()

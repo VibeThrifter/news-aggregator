@@ -17,7 +17,11 @@ Where the text comes from differs per magazine, measured 2026-12-07:
   text (De Correspondent).
 HP/De Tijd is not here: it answers every request with 403 and its robots.txt shuts out AI bots.
 Reporters Online (2026-12-08, owner) is a collective of independent journalists: full text in the
-feed. The Nederlands Dagblad (``nd.py``) and Vredessite (``vredessite.py``) build on this class.
+feed. The Nederlands Dagblad (``nd.py``) and Vredessite (``vredessite.py``) build on this class,
+and so do the outlets added on 2026-12-11 (owner: "bouw alles er maar in"): the regional
+broadcasters and DPG's regional newspapers (``regional.py``), the national outlets
+(``national.py``), opinion and investigative sites (``opinion.py``) and the sites without a
+usable feed (``site_readers.py``).
 """
 
 import html
@@ -53,6 +57,9 @@ class MagazineFeedReader(FeedReader):
     strip_query: ClassVar[bool] = False
     # Joins news that is there, never starts a news item; a newspaper sets False (NRC)
     supplementary: ClassVar[bool] = True
+    # Joins only a news item that holds an article of a main source (the regional outlets, owner
+    # 2026-12-11: regional news matters here only where it touches the main sources' news)
+    joins_main_only: ClassVar[bool] = False
     # The page shows only the start of an article (the Nederlands Dagblad's own articles): the
     # feed's lead goes before the page's text (``lead_from_feed``, added by the ingest) and the
     # analysis reads the text as clipped (``text_is_intro``)
@@ -60,6 +67,8 @@ class MagazineFeedReader(FeedReader):
     # The feed's text ends in a block of the site (Reporters Online's donation form): the text
     # stops at the first line that starts with this
     text_end: ClassVar[str | None] = None
+    # The language of the outlet's text: English for NL Times and DutchNews (feeds/national.py)
+    language: ClassVar[str] = "nl"
 
     @property
     def id(self) -> str:
@@ -67,10 +76,12 @@ class MagazineFeedReader(FeedReader):
 
     @property
     def source_metadata(self) -> dict[str, Any]:
-        metadata = {**self.metadata, "country": "NL", "language": "nl"}
+        metadata = {**self.metadata, "country": "NL", "language": self.language}
         if self.supplementary:
             # Joins news that is there, never starts a news item (event_service.is_supplementary)
             metadata["supplementary"] = True
+        if self.joins_main_only:
+            metadata["joins_main_only"] = True
         return metadata
 
     def skip_entry(self, entry: Any) -> bool:

@@ -223,7 +223,8 @@ make clean             # Clean up generated files
   source: in a normal week that leaves out about 210 of 980 analysed items, mostly one article of GeenStijl, De
   Dagelijkse Standaard or NieuwRechts). The main sources ("Hoofdbron" in Beheer; NOS, RTL Nieuws, NU.nl, AD, De
   Telegraaf, Het Parool, de Volkskrant, Trouw and NRC, `DEFAULT_MAIN_SOURCES` in `source_service.py`) still decide
-  what the map, the topics and the top stories of the research rounds take. 120 per page sorted on `first_seen_at`; "Meer nieuws"
+  what the map, the topics and the top stories of the research rounds take (the Nederlands Dagblad is one since
+  2026-12-11). 120 per page sorted on `first_seen_at`; "Meer nieuws"
   loads the next page (`FEED_PAGE_SIZE`). Never sort the feed on `last_updated_at`: maintenance and re-analyses move it
 - **LLM provider per step**: `llm_config` keys `provider_<step>` (event assignment, classification, factual, critical, digest, voice search, bias) via `backend/app/llm/providers.py`; never hard-wire a provider. Values: mistral, deepseek, deepseek-r1, gemini, `gemini-fast[:model]` (Gemini 3.5 Flash with minimal thinking, 1-3 s a call; `backend/app/llm/gemini_fast.py`) or `claude-code[:haiku|sonnet|opus]`, which runs the local Claude Code CLI (`claude -p`, the owner's subscription, no API key; `backend/app/llm/claude_code.py`, `CLAUDE_CODE_*`). Selectable on /admin/llm-config. Since 2026-10-04 every step runs on Claude Code (DeepSeek credit ran out); since 2026-10-14 every Claude Code step runs on Haiku, the analyses too (owner: Sonnet used too much of the subscription), and a bare `claude-code` means Haiku (`CLAUDE_CODE_MODEL`). At most `CLAUDE_CODE_MAX_PARALLEL` (2) calls run at once; a waiting call of the news pipeline (classification, event assignment) gets the next free slot before analyses, digests and the rest (`NEWS_PIPELINE_PRIORITY`): the analyses that every link starts held both slots while the poll waited (2026-10-08). Every call runs with `--effort medium` (`CLAUDE_CODE_EFFORT`, owner 2026-10-09; without it Sonnet ran on medium and Haiku probably on high)
 - **Kaart (Story 14.38)**: `/kaart` shows where the news happens: the Netherlands per place (CBS provinces) and the
@@ -377,7 +378,30 @@ make clean             # Clean up generated files
   Vredessite (`vredessite.py`: no feed, the reader reads the blocks of its news menu; `crawl_delay` in the
   profile keeps robots.txt's Crawl-Delay). Not added: the Reformatorisch Dagblad (robots.txt shuts out every
   fetcher but search engines, and forbids text mining and AI), Indymedia (empty feed, anonymous open
-  publishing, a post a month); Ongehoord Nederland goes through Talkshows (its site has only video pages)
+  publishing, a post a month); Ongehoord Nederland goes through Talkshows (its site has only video pages).
+  Since 2026-12-11 (owner: "bouw alles er maar in") 36 more, all supplementary (my default, not the owner's:
+  regional and specialist volume would start many items, each an analysis): the regional broadcasters (13 by
+  feed, Omroep Flevoland by its weekly news sitemap) and DPG's de Gelderlander, Brabants Dagblad, Tubantia and
+  PZC (`backend/app/feeds/regional.py`; only free articles outside the national sections the AD brings, pages
+  with the browser behind the privacy gate; `_get_dpg_homepage` now matches the host's end, "ad.nl" matched
+  noordhollandsdagblad.nl); EenVandaag, FD (paywalled like the ND: lead + "In het kort"), Metro, NL Times and
+  DutchNews (English, `language` en), Tweakers (no games), Binnenlands Bestuur, Katholiek Nieuwsblad
+  (`national.py`); ThePostOnline, Sargasso, Frontnieuws, Investico, Argos (`opinion.py`); WNL and Hart van
+  Nederland by their news sitemap, Joop and Zembla from BNNVARA's page data, De Kanttekening from the
+  WordPress API (its feed holds 10,000 articles, 62 MB) (`site_readers.py`). Hart van Nederland's pages say
+  "Geen tekst- en datamining" (added like the ND). About 650-700 articles a day together (regional 500). Owner
+  2026-12-11 ("regionale … misschien wel als ze te maken hebben met de hoofdbronnen"): a regional article joins
+  only an item with an article of an enabled main source (`joins_main_only` on the reader, `_candidates` in
+  `event_service.py`; other items are no candidate, so no LLM call), and no supplementary article is classified
+  (no call; it takes the type of the item it joins, like a talk show piece): a supplementary article costs an
+  assignment call only when there are candidates. NL Times and DutchNews are off in the source list (English
+  summaries of Dutch news, no own voice; the English Parool pages joined nothing). The Nederlands Dagblad is a
+  main source since 2026-12-11 (Hoofdbron, and its articles start items like NRC's). Beheer switches an outlet off. The
+  Flemish VRT NWS, De Standaard, De Morgen and HLN are foreign feeds (`foreign_feeds.yaml`), `enabled: false`
+  until measured. Not added: BNR (Cloudflare 403 on every request), PowNed (no feed, no sitemap, a JS app of
+  videos), Pointer (no feed or news sitemap, a piece or two a week), DvhN, Leeuwarder Courant, Noordhollands
+  Dagblad and Friesch Dagblad (pages answer 403 and the browser gets a bot check), De Limburger (its pages give
+  teasers of other articles instead of the text, also for some free ones)
 - **NRC (2026-12-08)**: a main source (owner: "NRC kan hoofdbron worden … omdat ze zo populair zijn"), not
   supplementary: `backend/app/feeds/nrc.py`. The feed has a teaser, a plain fetch of the page the article; the
   parser prunes the "Kies NRC als voorkeursbron" block under every article (`_FURNITURE_XPATH`), the reader

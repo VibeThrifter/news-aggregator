@@ -114,6 +114,12 @@ class ArticleEnrichmentService:
             # A talk show piece takes the type of its news item (Story 14.46)
             .where(not_talkshow_clause())
             .where(not_release_clause())
+            # A supplementary article takes the type of the item it joins (no call)
+            .where(
+                func.coalesce(
+                    Article.source_metadata["supplementary"].as_boolean(), False
+                ).is_(False)
+            )
             .order_by(published.desc(), Article.fetched_at.desc())
             .limit(limit)
         )
@@ -206,6 +212,11 @@ class ArticleEnrichmentService:
             # Classify event type using LLM
             for item in chunk:
                 article = item["article"]
+                if (article.source_metadata or {}).get("supplementary"):
+                    # A supplementary source only joins news (2026-12-11): no call, it takes the
+                    # type of the item it joins (event_service._append_to_existing_event)
+                    item["event_type"] = None
+                    continue
                 item["event_type"] = await classify_event_type_llm(
                     article.title, article.content, self.llm_client
                 )
