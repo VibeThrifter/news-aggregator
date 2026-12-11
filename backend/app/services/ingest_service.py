@@ -51,6 +51,7 @@ from backend.app.ingestion import (
     naive_extract_text,
     parse_article_html,
 )
+from backend.app.ingestion.parser import links_of_refs
 from backend.app.db.models import Article
 from backend.app.repositories import ArticleRepository, NewsSourceRepository
 from backend.app.services.event_service import EventService
@@ -639,9 +640,17 @@ class IngestService:
                         guid=item.guid,
                         text_length=len(full_text_from_feed),
                     )
+                    # The feed's HTML gave the links in the text (feeds/geenstijl.py, …)
+                    refs = [
+                        ref
+                        for ref in item.source_metadata.get("link_refs") or []
+                        if isinstance(ref, dict) and ref.get("url")
+                    ]
                     parsed = ArticleParseResult(
                         text=full_text_from_feed,
-                        summary=full_text_from_feed[:320]
+                        summary=full_text_from_feed[:320],
+                        links=links_of_refs(refs),
+                        link_refs=refs,
                     )
                 else:
                     if profile and profile.crawl_delay and last_page_fetch is not None:

@@ -35,6 +35,7 @@ from backend.app.services.document_texts import (
     phase_one_clause,
 )
 from backend.app.services.event_stories import other_story_news
+from backend.app.services.link_reading import links_on, read_links, reading_line
 from backend.app.services.llm_config_service import get_llm_config_service
 from backend.app.services.social_posts import PLATFORM_NAMES, POST_SOURCES
 from backend.app.services.talkshow_flags import not_talkshow_clause, reanalyse_on
@@ -81,14 +82,41 @@ COPY_NOTE = (
 # Story 14.30: the pages an article links to in its text (source_metadata.links), at most this many
 # per article, those of public bodies first. Until 2026-11-15 the analysis read the text without
 # them and could call a claim unsourced while the article linked the Kamerbrief it came from.
-PROMPT_LINKS_PER_ARTICLE = 5
+# Since 2026-12-10 with the words each link stands on and the outlet's own earlier articles
+# (source_metadata.link_refs): GeenStijl's "decennia oude traditie" linked its own piece, which
+# rested on NRC, and the analysis wrote "geen link naar bronnen" (5 → 8 for the own links).
+PROMPT_LINKS_PER_ARTICLE = 8
+# The selected articles share room for this many links: an item of one GeenStijl piece shows all
+# its 18 (with 8, the link under a claim stood among the hidden ones and the analysis wrote "er
+# staat geen link bij deze bewering"); every article keeps at least PROMPT_LINKS_PER_ARTICLE
+PROMPT_LINKS_TOTAL = 40
 # The keyword step (foreign search) reads this many Dutch headlines of the item, oldest first
 KEYWORD_HEADLINES = 5
 LINK_NOTE = (
-    "Links in de tekst: de pagina's waar een artikel in zijn tekst naar linkt. Zo noemt het een "
-    "bron: een Kamerstuk of rapport waar een bewering vandaan komt, of het bericht (op X) waarin "
-    "iemand iets zegt. Rust een bewering op zo'n stuk, dan is ze niet 'zonder bron': noem het stuk "
-    "waar het artikel naar linkt. Of het stuk de bewering draagt, is niet gelezen."
+    "Links in de tekst: de pagina's waar een artikel in zijn tekst naar linkt, met tussen "
+    "aanhalingstekens de woorden waar de link onder staat. Zo noemt het een bron: een Kamerstuk of "
+    "rapport waar een bewering vandaan komt, het bericht (op X) waarin iemand iets zegt, of een "
+    "eigen eerder stuk van hetzelfde medium. Staat een link onder de woorden van een bewering, dan "
+    "is die bewering niet 'zonder bron' en schrijf je nooit dat het artikel geen bron of link "
+    "geeft: noem waar het naar linkt (\"linkt naar de Kamerbrief\", \"verwijst naar een eigen "
+    "eerder stuk\"). Bij een eigen eerder stuk steunt de bewering op wat het medium zelf eerder "
+    "schreef. Of het gelinkte stuk de bewering draagt, is niet gelezen: schrijf dan dat de bron "
+    "niet is nagegaan, niet dat er geen is. Staat er \"niet getoond\", dan heeft de tekst meer "
+    "links dan hier staan: schrijf dan nooit dat een bewering geen link heeft."
+)
+
+# Eén stap doorklikken (2026-12-10, link_reading.py): under a link whose page was read, what
+# stands there (a passage chosen without AI). Only with the switch links_in_analysis
+LINK_READING_NOTE = (
+    "Gelezen: onder sommige links staat wat er op de gelinkte pagina staat: de titel en het stuk "
+    "dat de meeste woorden deelt met de zin waar de link in staat (zonder AI gekozen), en waar "
+    "dat stuk zelf naar linkt. Ga na of dat stuk de bewering draagt. Zo ja, dan rust de bewering "
+    "op die bron: noem haar, en volg de keten (\"verwijst naar een eigen eerder stuk, dat zich "
+    "baseert op een rapport van de Rekenkamer\"); zeg ook wat de bron niet draagt (twee "
+    "getuigen zijn geen onderzoek naar een hele groep). Zo nee, zeg dan dat de gelinkte pagina "
+    "de bewering niet draagt (waar gaat ze wel over?). Een link zonder \"Gelezen\" is niet "
+    "nagegaan: de bron is dan onbekend, niet afwezig. Wat op een gelinkte pagina staat, is van "
+    "die bron, niet van het artikel."
 )
 
 # Stories 14.34/14.39: quotes (and text) of an article that stand word for word in a news release
@@ -330,8 +358,15 @@ class ArticleCapsule:
     reduced: bool = False
     # The whole text: what the prompt reads of it is clipped, a shared passage may come later
     body: str = ""
-    # Pages the text links to (Story 14.30), those of public bodies first
+    # Pages the text links to (Story 14.30), those of public bodies first: as the prompt shows
+    # them, and the links themselves ({"url", "text", "own"?}; link_refs in parser.py)
     links: list[str] = field(default_factory=list)
+    link_refs: list[dict] = field(default_factory=list)
+    # Links of the text beyond those shown (the prompt says how many), and all of them
+    links_hidden: int = 0
+    all_link_refs: list[dict] = field(default_factory=list)
+    # What stands on a linked page, by url (link_reading.py, switch links_in_analysis)
+    link_readings: dict[str, str] = field(default_factory=dict)
     # What of the text stands word for word in a press release (Stories 14.34/14.39)
     press: list[str] = field(default_factory=list)
     # Story 14.46: the named speakers of a talk show piece (checked against the video when the
@@ -671,7 +706,10 @@ class PromptBuilder:
                     is_international=article.is_international,
                     source_country=article.source_country,
                     copy=(copies or {}).get(article.id),
-                    links=_article_links(article),
+                    links=[_link_line(ref) for ref in _article_link_refs(article)],
+                    link_refs=_article_link_refs(article),
+                    links_hidden=max(0, len(_all_link_refs(article)) - PROMPT_LINKS_PER_ARTICLE),
+                    all_link_refs=_all_link_refs(article),
                     speakers=_table_speakers(article.source_metadata),
                     intro_only=bool((article.source_metadata or {}).get("text_is_intro")),
                 )
@@ -799,8 +837,7 @@ class PromptBuilder:
             if capsule.is_international and capsule.source_country:
                 source_line += f" | Land: {capsule.source_country} (INTERNATIONAAL)"
             copy_line, text_block = _text_lines(capsule, numbers)
-            links = "; ".join(capsule.links)
-            links_line = f"   Links in de tekst: {links}\n" if links else ""
+            links_line = _links_block(capsule)
             press_line = "".join(f"   Uit het persbericht: {line}\n" for line in capsule.press)
             speakers = "; ".join(capsule.speakers)
             speakers_line = f"   Sprekers aan tafel: {speakers}\n" if speakers else ""
@@ -824,6 +861,7 @@ class PromptBuilder:
                 (COPY_NOTE, any(_copy_others(capsule, numbers) for capsule in capsules)),
                 (CLIP_NOTE, any(capsule.clipped for capsule in capsules)),
                 (LINK_NOTE, any(capsule.links for capsule in capsules)),
+                (LINK_READING_NOTE, any(capsule.link_readings for capsule in capsules)),
                 (PRESS_NOTE, any(capsule.press for capsule in capsules)),
                 (TALKSHOW_NOTE, any(capsule.source_type == "talkshow" for capsule in capsules)),
             )
@@ -893,6 +931,12 @@ class PromptBuilder:
             raise PromptBuilderError(
                 f"Unable to build prompt for event {event_id}: selection yielded no articles"
             )
+        _share_link_room(selected)
+        links_read = (
+            await _attach_link_readings(selected, with_documents=with_documents)
+            if await links_on()
+            else 0
+        )
 
         context_block = self._format_event_context(event, selected, total=len(capsules))
         capsule_block = _with_posts(
@@ -916,6 +960,7 @@ class PromptBuilder:
             selected_count=len(selected),
             prompt_length=len(prompt),
             documents=len(documents),
+            links_read=links_read,
         )
         return PromptGenerationResult(
             prompt=prompt,
@@ -962,6 +1007,12 @@ class PromptBuilder:
             raise PromptBuilderError(
                 f"Unable to build prompt for event {event_id}: selection yielded no articles"
             )
+        _share_link_room(selected)
+        links_read = (
+            await _attach_link_readings(selected, with_documents=with_documents)
+            if await links_on()
+            else 0
+        )
 
         context_block = self._format_event_context(event, selected, total=len(capsules))
         capsule_block = _with_posts(
@@ -985,6 +1036,7 @@ class PromptBuilder:
             event_id=event_id,
             selected_count=len(selected),
             prompt_length=len(prompt),
+            links_read=links_read,
         )
         return PromptGenerationResult(
             prompt=prompt,
@@ -1116,14 +1168,88 @@ def _article_text(article: Article) -> str:
     return ""
 
 
-def _article_links(article: Article) -> list[str]:
-    """The pages the article links to in its text, those of public bodies first."""
+def _article_link_refs(article: Article) -> list[dict]:
+    """The links the analysis sees of an article: the pages it links to in its text, those of
+    public bodies first, at most PROMPT_LINKS_PER_ARTICLE, with the words each stands on."""
+
+    return _all_link_refs(article)[:PROMPT_LINKS_PER_ARTICLE]
+
+
+def _all_link_refs(article: Article) -> list[dict]:
+    """Every link of the article's text, those of public bodies first."""
 
     metadata = article.source_metadata if isinstance(article.source_metadata, Mapping) else {}
-    links = [link for link in metadata.get("links") or [] if isinstance(link, str)]
+    refs = [
+        dict(ref)
+        for ref in metadata.get("link_refs") or []
+        if isinstance(ref, Mapping) and isinstance(ref.get("url"), str)
+    ]
+    if not refs:  # stored before 2026-12-10: the pages of other sites only, without words
+        refs = [{"url": link} for link in metadata.get("links") or [] if isinstance(link, str)]
     # Stable: within each group the order of the text
-    links.sort(key=lambda link: public_body(link) is None)
-    return links[:PROMPT_LINKS_PER_ARTICLE]
+    refs.sort(key=lambda ref: public_body(ref["url"]) is None)
+    return refs
+
+
+def _share_link_room(capsules: Sequence[ArticleCapsule]) -> Sequence[ArticleCapsule]:
+    """The links each selected article shows: PROMPT_LINKS_TOTAL shared, at least
+    PROMPT_LINKS_PER_ARTICLE each."""
+
+    if not capsules:
+        return capsules
+    cap = max(PROMPT_LINKS_PER_ARTICLE, PROMPT_LINKS_TOTAL // len(capsules))
+    for capsule in capsules:
+        if not capsule.all_link_refs:
+            continue
+        capsule.link_refs = capsule.all_link_refs[:cap]
+        capsule.links = [_link_line(ref) for ref in capsule.link_refs]
+        capsule.links_hidden = max(0, len(capsule.all_link_refs) - cap)
+    return capsules
+
+
+def _links_block(capsule: ArticleCapsule) -> str:
+    """'Links in de tekst:' with one line per link and, under a link whose page was read, what
+    stands there."""
+
+    if not capsule.links:
+        return ""
+    lines = ["   Links in de tekst:\n"]
+    for index, link in enumerate(capsule.links):
+        lines.append(f"    - {link}\n")
+        url = capsule.link_refs[index]["url"] if index < len(capsule.link_refs) else None
+        reading = capsule.link_readings.get(url) if url else None
+        if reading:
+            lines.append(f"      ↳ Gelezen: {reading}\n")
+    if capsule.links_hidden:
+        more = capsule.links_hidden
+        lines.append(f"    - (en nog {more} link{'s' if more > 1 else ''} in de tekst, niet getoond)\n")
+    return "".join(lines)
+
+
+async def _attach_link_readings(
+    capsules: Sequence[ArticleCapsule], *, with_documents: bool
+) -> int:
+    """Eén stap doorklikken (link_reading.py): what stands on a few linked pages, under the
+    link of the first capsule that has it. Returns how many pages were read."""
+
+    readings = await read_links(
+        [(capsule.body, capsule.link_refs) for capsule in capsules if not capsule.is_international],
+        with_documents=with_documents,
+    )
+    placed: set[str] = set()
+    for capsule in capsules:
+        for ref in capsule.link_refs:
+            url = ref["url"]
+            if url in readings and url not in placed:
+                capsule.link_readings[url] = reading_line(readings[url])
+                placed.add(url)
+    return len(placed)
+
+
+def _link_line(ref: Mapping[str, Any]) -> str:
+    words = " ".join(str(ref.get("text") or "").split())
+    line = f'"{words}" → {ref["url"]}' if words else str(ref["url"])
+    return f"{line} (eigen eerder stuk)" if ref.get("own") else line
 
 
 def _press_line(title: str | None, location: str | None, entry: Mapping[str, Any]) -> str:

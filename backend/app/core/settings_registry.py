@@ -379,6 +379,16 @@ SETTINGS: tuple[Setting, ...] = (
         cost="tokens",
     ),
     Setting(
+        "links_in_analysis",
+        "analyse",
+        "Gelinkte pagina's lezen",
+        "Staat een link onder een bewering, dan leest de analyse wat er op die pagina staat "
+        "(zonder AI gekozen, hoogstens 3 pagina's per item) en volgt de keten één stap verder. "
+        "Uit: de analyse ziet alleen de link en de woorden waar hij onder staat.",
+        default=False,
+        cost="tokens",
+    ),
+    Setting(
         "standards_enabled",
         "analyse",
         "Journalistieke maatstaven",

@@ -127,6 +127,9 @@ class ArticleRepository:
         metadata = dict(feed_item.source_metadata)
         if parsed.links:
             metadata["links"] = parsed.links
+        if parsed.link_refs:
+            # Every link with the words it stands on, own earlier articles too (prompt_builder)
+            metadata["link_refs"] = parsed.link_refs
         # Onderzoek in opdracht van (Story 14.36): who paid for a study the text reports
         sponsored = sponsored_research(parsed.text)
         if sponsored:

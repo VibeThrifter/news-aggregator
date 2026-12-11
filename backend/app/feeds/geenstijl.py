@@ -13,6 +13,8 @@ import feedparser
 import httpx
 from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
 
+from backend.app.ingestion.parser import fragment_link_refs
+
 from .base import FeedReader, FeedItem, FeedReaderError, http_client, DEFAULT_FEED_TIMEOUT
 
 # Browser-like User-Agent for GeenStijl
@@ -128,12 +130,15 @@ class GeenStijlAtomReader(FeedReader):
         # The content tag has the full HTML article content
         summary = None
         full_text = None
+        link_refs: list[dict] = []
 
         if hasattr(entry, "content") and entry.content:
             # feedparser stores Atom <content> in entry.content list
             for content_item in entry.content:
                 if content_item.get("type") in ("text/html", "html"):
                     full_text = self._clean_html(content_item.get("value", ""))
+                    # The links in the text, with the words they stand on (the page is not read)
+                    link_refs = fragment_link_refs(content_item.get("value", ""), url=url)
                     break
 
         # Use summary element as fallback or for short summary
@@ -163,6 +168,8 @@ class GeenStijlAtomReader(FeedReader):
             # Store full text in metadata for later use in ingestion
             "full_text_from_feed": full_text,
         }
+        if link_refs:
+            source_metadata["link_refs"] = link_refs
 
         # Extract image URL from enclosure link
         image_url = self._extract_image_url(entry)

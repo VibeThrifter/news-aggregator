@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import html as html_lib
 import json
 import re
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from textwrap import shorten
 from typing import Optional
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 
 import trafilatura
 
@@ -30,6 +31,10 @@ class ArticleParseResult:
     # Pages of other sites the article text links to (not the menu or footer): the documents,
     # reports and statements it rests on. Outlets that link to the same page share that source.
     links: list[str] = field(default_factory=list)
+    # Every link in the text with the words it stands on, also those to the outlet's own earlier
+    # articles (``own``): GeenStijl's claim of 9 December rested on its own piece, which rested
+    # on NRC, and the analysis called it unsourced (see ``link_refs``)
+    link_refs: list[dict] = field(default_factory=list)
 
 
 def _fallback_summary(text: str, max_chars: int = 320) -> str:
@@ -169,11 +174,16 @@ def parse_article_html(
     if not summary:
         summary = _fallback_summary(text)
 
-    return ArticleParseResult(text=text, summary=summary, links=extract_links(html, url=url))
+    refs = in_text(extract_link_refs(html, url=url), text)
+    return ArticleParseResult(
+        text=text, summary=summary, links=links_of_refs(refs), link_refs=refs
+    )
 
 
 # At most this many links per article; a live blog can hold hundreds
 LINK_LIMIT = 20
+# and at most this many to the outlet's own earlier articles
+OWN_LINK_LIMIT = 10
 # Sharing buttons and "volg ons" links inside the text are no source
 _SHARE_LINK = re.compile(
     r"^https?://(?:[\w-]+\.)*(?:"
@@ -188,7 +198,6 @@ _SHARE_LINK = re.compile(
 _TRACKING_PARAM = re.compile(
     r"^(?:utm_\w+|fbclid|gclid|mc_cid|mc_eid|at_\w+|xtor|ref_src)$", re.IGNORECASE
 )
-_REF_TARGET = re.compile(r'<ref target="([^"]+)"')
 # Two-letter country domains with a second level (bbc.co.uk, abc.net.au)
 _SECOND_LEVEL = {"co", "com", "net", "org", "gov", "ac", "edu"}
 
@@ -219,11 +228,65 @@ def clean_link(link: str) -> Optional[str]:
     return urlunsplit((parts.scheme, parts.netloc.lower(), parts.path or "/", query, ""))
 
 
-def extract_links(html: str, *, url: Optional[str] = None) -> list[str]:
-    """Links in the article text to pages of other sites, in order of appearance.
+# The words a link stands on are kept up to this length
+LINK_TEXT_CHARS = 120
+# Pages of the outlet's own site that are navigation, not an earlier article: tags, authors,
+# sections, search, comments
+_OWN_NAVIGATION = re.compile(
+    r"^/(?:$|tags?/|auteurs?/|authors?/|author/|categor(?:y|ie)/|rubrieken?/|zoeken|search|"
+    r"onderwerpen?/|thema/|dossiers?/|video/?$|nieuws/?$|$)",
+    re.IGNORECASE,
+)
+# Embedded players and scripts are no page
+_NO_PAGE = re.compile(r"\.(?:js|css|png|jpe?g|gif|webp|svg|mp4|mp3)(?:$|\?)", re.IGNORECASE)
+# The words of an embedded post's placeholder (GeenStijl: "Social") say nothing
+_PLACEHOLDER_WORDS = {"social"}
+_REF = re.compile(r'<ref target="([^"]+)"[^>]*>(.*?)</ref>', re.DOTALL)
+
+
+def _link_ref(target: str, words: str, own_site: str) -> Optional[dict]:
+    """One link as ``{"url", "text", "own"?}``; None for a sharing button, navigation or a
+    script."""
+
+    link = clean_link(target)
+    if not link or _SHARE_LINK.match(link) or _NO_PAGE.search(urlsplit(link).path):
+        return None
+    text = " ".join(html_lib.unescape(re.sub(r"<[^>]+>", " ", words)).split())
+    if text.casefold() in _PLACEHOLDER_WORDS:
+        text = ""
+    if text:
+        text = shorten(text, LINK_TEXT_CHARS, placeholder="…")
+    ref: dict = {"url": link, "text": text}
+    if own_site and site_of(urlsplit(link).hostname or "") == own_site:
+        if _OWN_NAVIGATION.match(urlsplit(link).path or "/"):
+            return None
+        ref["own"] = True
+    return ref
+
+
+def _unique_refs(refs: list[dict]) -> list[dict]:
+    """The first time each page is linked (its words there): at most LINK_LIMIT of other sites
+    and OWN_LINK_LIMIT of the outlet's own."""
+
+    seen: set[str] = set()
+    unique: list[dict] = []
+    counts = {False: 0, True: 0}
+    for ref in refs:
+        own = bool(ref.get("own"))
+        if ref["url"] in seen or counts[own] >= (OWN_LINK_LIMIT if own else LINK_LIMIT):
+            continue
+        seen.add(ref["url"])
+        counts[own] += 1
+        unique.append(ref)
+    return unique
+
+
+def extract_link_refs(html: str, *, url: Optional[str] = None) -> list[dict]:
+    """The links in the article text with the words they stand on, in order of appearance.
 
     Only the text Trafilatura takes as the article counts, so menus, footers and "lees ook"
-    blocks around it stay out. Links to the outlet's own site and sharing buttons are left out.
+    blocks around it stay out. A link to the outlet's own site is kept with ``own``: an earlier
+    article it rests on (its tag and author pages are left out); sharing buttons are left out.
     """
     try:
         extraction = trafilatura.extract(
@@ -241,20 +304,80 @@ def extract_links(html: str, *, url: Optional[str] = None) -> list[str]:
         return []
     if not extraction:
         return []
-
     own_site = site_of(urlsplit(url).hostname or "") if url else ""
-    links: list[str] = []
-    for target in _REF_TARGET.findall(extraction):
-        link = clean_link(target.replace("&amp;", "&"))
-        if not link or _SHARE_LINK.match(link):
-            continue
-        if own_site and site_of(urlsplit(link).hostname or "") == own_site:
-            continue
-        if link not in links:
-            links.append(link)
-        if len(links) >= LINK_LIMIT:
-            break
-    return links
+    refs = [
+        ref
+        for target, words in _REF.findall(extraction)
+        if (ref := _link_ref(html_lib.unescape(target), words, own_site))
+    ]
+    return _unique_refs(refs)
+
+
+class _AnchorCollector(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.anchors: list[tuple[str, str]] = []
+        self._href: Optional[str] = None
+        self._words: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, Optional[str]]]) -> None:
+        if tag == "a":
+            self._href = dict(attrs).get("href") or None
+            self._words = []
+
+    def handle_data(self, data: str) -> None:
+        if self._href is not None:
+            self._words.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "a" and self._href is not None:
+            self.anchors.append((self._href, "".join(self._words)))
+            self._href = None
+
+
+def fragment_link_refs(fragment: str, *, url: Optional[str] = None) -> list[dict]:
+    """The links in a piece of HTML that is all article text (a feed's full content), with the
+    words they stand on. Relative links resolve against ``url``; the same filters as
+    ``extract_link_refs``."""
+
+    if not fragment or "<a" not in fragment:
+        return []
+    collector = _AnchorCollector()
+    try:
+        collector.feed(fragment)
+    except Exception:  # pragma: no cover - defensive, links are extra
+        return []
+    own_site = site_of(urlsplit(url).hostname or "") if url else ""
+    refs = [
+        ref
+        for href, words in collector.anchors
+        if (ref := _link_ref(urljoin(url or "", href), words, own_site))
+    ]
+    return _unique_refs(refs)
+
+
+def in_text(refs: list[dict], text: str) -> list[dict]:
+    """``refs`` without the links to the outlet's own site whose words are not in the article
+    text: the "lees ook" blocks under it ("| 29-04-26 | 09:29 | 128 reacties")."""
+
+    flat = " ".join(text.split()).casefold()
+    return [
+        ref
+        for ref in refs
+        if not ref.get("own") or (len(ref["text"]) >= 2 and ref["text"].casefold() in flat)
+    ]
+
+
+def links_of_refs(refs: list[dict]) -> list[str]:
+    """``source_metadata.links``: the pages of other sites among ``refs`` (Story 14.30)."""
+
+    return [ref["url"] for ref in refs if not ref.get("own")]
+
+
+def extract_links(html: str, *, url: Optional[str] = None) -> list[str]:
+    """Links in the article text to pages of other sites, in order of appearance."""
+
+    return links_of_refs(extract_link_refs(html, url=url))
 
 
 class _HTMLStripper(HTMLParser):

@@ -7,7 +7,9 @@ import pytest
 from backend.app.ingestion import ArticleParseError
 from backend.app.ingestion.parser import (
     clean_link,
+    extract_link_refs,
     extract_links,
+    fragment_link_refs,
     looks_like_code,
     page_data_text,
     parse_article_html,
@@ -73,6 +75,54 @@ def test_links_in_the_text_to_other_sites():
 def test_extract_links_leaves_out_own_site_menu_and_sharing():
     links = extract_links(LINKED_ARTICLE, url="https://www.ad.nl/binnenland/brief~a1/")
     assert not any("ad.nl" in link or "facebook" in link or "dpgmedia" in link for link in links)
+
+
+def test_link_refs_keep_the_words_and_own_earlier_articles():
+    """2026-12-10: GeenStijl's claim linked its own earlier piece; the words show which claim."""
+    parsed = parse_article_html(LINKED_ARTICLE, url="https://www.ad.nl/binnenland/brief~a1/")
+    assert parsed.link_refs == [
+        {
+            "url": "https://www.rijksoverheid.nl/documenten/kamerstukken/2026/11/15/brief?id=7",
+            "text": "een brief aan de Kamer",
+        },
+        {"url": "https://www.ad.nl/binnenland/eerder~a2/", "text": "eerder nieuws", "own": True},
+        {"url": "https://www.cbs.nl/nl-nl/nieuws/2026/46/cijfers", "text": "CBS"},
+    ]
+    # source_metadata.links stays the pages of other sites
+    assert parsed.links == [ref["url"] for ref in parsed.link_refs if not ref.get("own")]
+
+
+def test_own_tag_pages_and_read_also_blocks_are_no_earlier_article():
+    html = LINKED_ARTICLE.replace(
+        "</article>",
+        '<p>Meer over <a href="/tag/kabinet">kabinet</a> en de uitvoering van de maatregel.</p></article>'
+        '<aside><a href="/binnenland/ander~a9/">| 29-04-26 | 09:29 | 128 reacties</a></aside>',
+    )
+    parsed = parse_article_html(html, url="https://www.ad.nl/binnenland/brief~a1/")
+    own = [ref["url"] for ref in parsed.link_refs if ref.get("own")]
+    assert own == ["https://www.ad.nl/binnenland/eerder~a2/"]
+    assert all("/tag/" not in ref["url"] for ref in extract_link_refs(html, url="https://www.ad.nl/a~a1/"))
+
+
+def test_links_of_a_feeds_html():
+    """GeenStijl, INDEPEN and the magazines are read from their feed: its HTML gives the links."""
+    fragment = (
+        '<p>Het ronselen bleek een traditie in de <a href="/5189419/stemfraude-gorinchem">lokale '
+        '<b>Turkse</b> gemeenschap</a>, schreef <a href="https://www.nrc.nl/nieuws/a?utm_source=x">NRC</a>.'
+        ' <a href="https://geenstijl.bbvms.com/p/geenstijl/c/1.js">Social</a>'
+        ' <a href="https://x.com/iemand/status/1?s=20">Social</a> <a href="/tag/gorinchem">gorinchem</a></p>'
+    )
+    refs = fragment_link_refs(fragment, url="https://www.geenstijl.nl/5193472/twee-raadsleden/")
+    assert refs == [
+        {
+            "url": "https://www.geenstijl.nl/5189419/stemfraude-gorinchem",
+            "text": "lokale Turkse gemeenschap",
+            "own": True,
+        },
+        {"url": "https://www.nrc.nl/nieuws/a", "text": "NRC"},
+        {"url": "https://x.com/iemand/status/1", "text": ""},
+    ]
+    assert fragment_link_refs("Geen links.", url="https://www.geenstijl.nl/1/") == []
 
 
 def test_site_of_country_second_level():

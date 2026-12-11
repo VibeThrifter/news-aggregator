@@ -521,7 +521,7 @@ def test_the_analysis_reads_the_links_of_an_article() -> None:
 
     builder = PromptBuilder(settings=Settings())
     kamerstuk = "https://zoek.officielebekendmakingen.nl/kst-32043-628.pdf"
-    posts = [f"https://x.com/iemand/status/{i}" for i in range(6)]
+    posts = [f"https://x.com/iemand/status/{i}" for i in range(PROMPT_LINKS_PER_ARTICLE + 1)]
     linked = _article(
         "links",
         "De landsadvocaat vond invaren te zwak onderbouwd.",
@@ -532,13 +532,39 @@ def test_the_analysis_reads_the_links_of_an_article() -> None:
     capsules = builder._build_capsules([linked, plain])
     block = builder._format_article_capsules(capsules)
 
-    # The document of a public body first, at most five
+    # The document of a public body first, at most PROMPT_LINKS_PER_ARTICLE
     assert capsules[0].links[0] == kamerstuk
     assert len(capsules[0].links) == PROMPT_LINKS_PER_ARTICLE
     assert block.startswith(LINK_NOTE)
-    assert f"   Links in de tekst: {kamerstuk}; {posts[0]}" in block
-    assert block.count("Links in de tekst: ") == 1 + 1  # the note and one article
+    assert f"   Links in de tekst:\n    - {kamerstuk}\n    - {posts[0]}\n" in block
+    assert block.count("   Links in de tekst:\n") == 1  # one article
+    # the article has one more link than the prompt shows: it says so
+    assert "    - (en nog 2 links in de tekst, niet getoond)\n" in block
     assert capsules[1].links == []
+
+
+def test_the_analysis_reads_the_words_of_a_link_and_own_earlier_articles() -> None:
+    """2026-12-10: GeenStijl's "decennia oude traditie" linked its own piece (which rested on NRC);
+    without the link the analysis wrote "geen link naar bronnen"."""
+    builder = PromptBuilder(settings=Settings())
+    own = "https://www.geenstijl.nl/5189419/stemfraude-gorinchem"
+    article = _article(
+        "gs",
+        "Het ronselen van volmachten bleek een decennia oude traditie in de lokale Turkse gemeenschap.",
+        source_metadata={
+            "spectrum": "alternatief",
+            "link_refs": [
+                {"url": "https://www.om.nl/actueel/nieuws/x", "text": "opgepakt"},
+                {"url": own, "text": "lokale Turkse gemeenschap", "own": True},
+                {"url": "https://x.com/iemand/status/1", "text": ""},
+            ],
+            "links": ["https://www.om.nl/actueel/nieuws/x", "https://x.com/iemand/status/1"],
+        },
+    )
+    block = builder._format_article_capsules(builder._build_capsules([article]))
+    assert '    - "opgepakt" → https://www.om.nl/actueel/nieuws/x\n' in block
+    assert f'    - "lokale Turkse gemeenschap" → {own} (eigen eerder stuk)\n' in block
+    assert "    - https://x.com/iemand/status/1\n" in block
 
 
 def test_no_link_note_without_links() -> None:
@@ -649,3 +675,49 @@ def test_press_line_names_the_share_of_own_text() -> None:
     line = _press_line("Wederopbouw Syrië", None, {"quotes": [], "share": 0.472})
     assert line == 'persbericht van de Rijksoverheid, "Wederopbouw Syrië": 47 % van de eigen tekst'
     assert _press_line("Titel", "BZ", {"quotes": [], "share": 0.01}) == 'persbericht van BZ, "Titel"'
+
+
+def test_a_read_link_shows_what_stands_there() -> None:
+    """Eén stap doorklikken: under a link whose page was read, what stands there, and the note."""
+    from backend.app.llm.prompt_builder import LINK_READING_NOTE
+
+    builder = PromptBuilder(settings=Settings())
+    own = "https://www.geenstijl.nl/5189419/stemfraude-gorinchem"
+    article = _article(
+        "gs",
+        "Het ronselen bleek een decennia oude traditie in de lokale Turkse gemeenschap.",
+        source_metadata={
+            "spectrum": "alternatief",
+            "link_refs": [{"url": own, "text": "lokale Turkse gemeenschap", "own": True}],
+        },
+    )
+    capsules = builder._build_capsules([article])
+    assert LINK_READING_NOTE not in builder._format_article_capsules(capsules)
+    capsules[0].link_readings[own] = 'daar staat: "al ruim twee decennia"'
+    block = builder._format_article_capsules(capsules)
+    assert (
+        f'    - "lokale Turkse gemeenschap" → {own} (eigen eerder stuk)\n'
+        '      ↳ Gelezen: daar staat: "al ruim twee decennia"\n'
+    ) in block
+    assert LINK_READING_NOTE in block
+
+
+def test_few_articles_show_more_links() -> None:
+    """The selected articles share PROMPT_LINKS_TOTAL links, at least PROMPT_LINKS_PER_ARTICLE each."""
+    from backend.app.llm.prompt_builder import (
+        PROMPT_LINKS_PER_ARTICLE,
+        PROMPT_LINKS_TOTAL,
+        _share_link_room,
+    )
+
+    builder = PromptBuilder(settings=Settings())
+    refs = [{"url": f"https://x.nl/{i}", "text": f"woord {i}"} for i in range(PROMPT_LINKS_TOTAL + 3)]
+    article = _article("one", "Tekst.", source_metadata={"spectrum": "rechts", "link_refs": refs})
+    capsules = builder._build_capsules([article])
+    assert len(capsules[0].links) == PROMPT_LINKS_PER_ARTICLE
+    _share_link_room(capsules)
+    assert len(capsules[0].links) == PROMPT_LINKS_TOTAL
+    assert capsules[0].links_hidden == 3
+    many = builder._build_capsules([article] * 10)
+    _share_link_room(many)
+    assert all(len(c.links) == PROMPT_LINKS_PER_ARTICLE for c in many)

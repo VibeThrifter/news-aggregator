@@ -19,6 +19,8 @@ import httpx
 from dateutil import parser
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
 
+from backend.app.ingestion.parser import fragment_link_refs
+
 from .base import FeedItem, FeedReader, FeedReaderError, http_client
 
 # Where a paragraph, heading or list item ends, the text gets a line break
@@ -138,9 +140,11 @@ class IndepenRssReader(FeedReader):
         # content:encoded (feedparser: entry.content) is the full article. Without it the excerpt
         # or the title is the text, so the page, full of comments, is never fetched
         full_text = ""
+        link_refs: list[dict] = []
         for content_item in getattr(entry, "content", None) or []:
             if content_item.get("type") in ("text/html", "html"):
                 full_text = self._text(content_item.get("value", ""))
+                link_refs = fragment_link_refs(content_item.get("value", ""), url=url)
                 break
         full_text = full_text or summary or title
 
@@ -161,6 +165,9 @@ class IndepenRssReader(FeedReader):
             # The ingest takes this as the article text (see the module docstring)
             "full_text_from_feed": full_text,
         }
+        if link_refs:
+            # The links in the text, with the words they stand on (the page is not read)
+            source_metadata["link_refs"] = link_refs
 
         return FeedItem(
             guid=guid,

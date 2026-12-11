@@ -31,6 +31,8 @@ import httpx
 from dateutil import parser
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
 
+from backend.app.ingestion.parser import fragment_link_refs
+
 from .base import FeedItem, FeedReader, FeedReaderError, http_client
 
 # Where a paragraph, heading or list item ends, the text gets a line break
@@ -162,10 +164,12 @@ class MagazineFeedReader(FeedReader):
         summary = " ".join(words[:SUMMARY_WORDS]) + ("…" if len(words) > SUMMARY_WORDS else "")
 
         full_text = ""
+        link_refs: list[dict] = []
         if self.text_from == "content":
             for content_item in getattr(entry, "content", None) or []:
                 if content_item.get("type") in ("text/html", "html"):
                     full_text = self._text(content_item.get("value", ""))
+                    link_refs = fragment_link_refs(content_item.get("value", ""), url=url)
                     break
             full_text = full_text or description
         elif self.text_from == "summary":
@@ -186,6 +190,9 @@ class MagazineFeedReader(FeedReader):
         if full_text:
             # The ingest takes this as the article text; without it the page is fetched
             source_metadata["full_text_from_feed"] = full_text
+            if link_refs:
+                # The links in that text, with the words they stand on
+                source_metadata["link_refs"] = link_refs
         if self.text_from == "summary" or self.paywalled:
             # Only the introduction: the analysis reads it as a clipped text (prompt_builder.py)
             source_metadata["text_is_intro"] = True
