@@ -304,6 +304,18 @@ export function buildExploreInput(raw: RawExploration): ExploreInput {
     });
   }
 
+  // A foreign paper in an angle of the analysis was read as a source (Story 14.57); the old prompt
+  // never put one there
+  const inAngles = new Set(
+    (raw.insight?.clusters ?? []).flatMap((cluster) => (cluster.sources ?? []).map((source) => normalizeUrl(source.url ?? ""))),
+  );
+  for (const article of articles) {
+    if (article.isInternational && inAngles.has(article.urlKey)) {
+      const outlet = outlets.get(article.outletKey);
+      if (outlet) outlet.asSource = true;
+    }
+  }
+
   const bias: Record<number, ArticleBiasAnalysis> = {};
   for (const analysis of raw.bias) {
     const existing = bias[analysis.article_id];

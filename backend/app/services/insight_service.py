@@ -20,6 +20,7 @@ from backend.app.db.models import (
     Event,
     EventArticle,
     EventDocument,
+    ForeignReanalysis,
     LLMInsight,
 )
 from backend.app.db.session import get_sessionmaker
@@ -42,7 +43,12 @@ from backend.app.llm.post_angles import (
     apply_post_angles,
     post_angles_prompt,
 )
-from backend.app.llm.prompt_builder import FOREIGN_RESERVE, PromptBuilder, PromptGenerationResult
+from backend.app.llm.prompt_builder import (
+    FOREIGN_RESERVE,
+    FOREIGN_RESERVE_SOURCE,
+    PromptBuilder,
+    PromptGenerationResult,
+)
 from backend.app.llm.providers import build_llm_client
 from backend.app.llm.schemas import (
     CriticalPayload,
@@ -62,6 +68,7 @@ from backend.app.services.social_posts import PLATFORM_NAMES, POST_SOURCES
 from backend.app.services.release_flags import not_release_clause, release_as_source_on
 from backend.app.services.talkshow_flags import not_talkshow_clause, reanalyse_on
 from backend.app.services.document_texts import STATUS_OK, documents_on, phase_one_clause
+from backend.app.services.foreign_text import foreign_as_source_on, readable
 
 logger = get_logger(__name__).bind(component="InsightService")
 
@@ -977,7 +984,10 @@ class InsightService:
                 if article_id in read.get(event_id, set()):
                     covered.setdefault(event_id, set()).add(outlet)
 
-        room = max(self.settings.llm_prompt_article_cap - FOREIGN_RESERVE, 1)
+        # With foreign papers as a source four places are kept for them (Story 14.57); counted
+        # with two, an item of 13-14 Dutch outlets would ask for a new analysis every round
+        reserve = FOREIGN_RESERVE_SOURCE if await foreign_as_source_on() else FOREIGN_RESERVE
+        room = max(self.settings.llm_prompt_article_cap - reserve, 1)
         return [
             event_id
             for event_id in candidates
@@ -1048,6 +1058,120 @@ class InsightService:
         ]
         return candidates[: min(limit, room)]
 
+    async def _events_with_unread_foreign(self, *, limit: int) -> list[int]:
+        """Active news items whose newest analysis did not read a foreign paper that has its own
+        text now (Story 14.57), the items with the most Dutch outlets first.
+
+        Only with the switch ``foreign_as_source``; only while the item's news is at most
+        ``foreign_reanalyse_hours`` old; once per item (``foreign_reanalyses``); at most
+        ``foreign_reanalyse_daily`` (Beheer) a day; and only when the analysis is
+        INSIGHT_REFRESH_TTL old. A foreign outlet counts as unread only while the prompt has a
+        place for it (four, ``FOREIGN_RESERVE_SOURCE``), so the new analysis always ends it. An
+        analysis from before the switch read no foreign text (``foreign_text_ids``), so recent
+        news with foreign papers gets its one extra analysis when the switch goes on.
+        """
+        if limit <= 0 or not await foreign_as_source_on():
+            return []
+        from backend.app.core import settings_registry
+
+        daily = int(await settings_registry.read("foreign_reanalyse_daily"))
+        now = datetime.now(timezone.utc)
+        since = now - timedelta(hours=self.settings.foreign_reanalyse_hours)
+        min_words = self.settings.foreign_min_words
+        async with self.session_factory() as session:
+            done: dict[int, datetime] = {
+                event_id: _as_utc(at)
+                for event_id, at in await session.execute(
+                    select(ForeignReanalysis.event_id, ForeignReanalysis.reanalysed_at)
+                )
+            }
+            room = daily - sum(1 for at in done.values() if at > now - timedelta(days=1))
+            if room <= 0:
+                return []
+            # Foreign outlets with a readable text per item, and their article ids
+            foreign: dict[int, dict[str, set[int]]] = {}
+            for event_id, article_id, source_name, content, first_seen_at in await session.execute(
+                select(
+                    EventArticle.event_id,
+                    Article.id,
+                    Article.source_name,
+                    Article.content,
+                    Event.first_seen_at,
+                )
+                .join(Article, Article.id == EventArticle.article_id)
+                .join(Event, Event.id == EventArticle.event_id)
+                .where(
+                    Event.archived_at.is_(None),
+                    Article.is_international.is_(True),
+                    # a Google line is about 100 characters; 150 words are many more
+                    func.length(Article.content) >= min_words * 3,
+                )
+            ):
+                if event_id in done or not first_seen_at or _as_utc(first_seen_at) < since:
+                    continue
+                if not readable(content, min_words):
+                    continue
+                outlets = foreign.setdefault(event_id, {})
+                outlets.setdefault(source_name or "onbekend", set()).add(article_id)
+            if not foreign:
+                return []
+            newest: dict[int, tuple[datetime, set[int]]] = {}
+            for event_id, generated_at, metadata in await session.execute(
+                select(
+                    LLMInsight.event_id, LLMInsight.generated_at, LLMInsight.prompt_metadata
+                ).where(LLMInsight.event_id.in_(list(foreign)))
+            ):
+                if not generated_at:
+                    continue
+                stamp = _as_utc(generated_at)
+                if event_id in newest and stamp <= newest[event_id][0]:
+                    continue
+                read = (metadata or {}).get("foreign_text_ids") or []
+                newest[event_id] = (stamp, {int(i) for i in read if isinstance(i, int)})
+            dutch_outlets: dict[int, int] = dict(
+                (
+                    await session.execute(
+                        select(
+                            EventArticle.event_id, func.count(func.distinct(Article.source_name))
+                        )
+                        .join(Article, Article.id == EventArticle.article_id)
+                        .where(
+                            EventArticle.event_id.in_(list(foreign)),
+                            Article.is_international.is_(False),
+                        )
+                        .group_by(EventArticle.event_id)
+                    )
+                ).all()
+            )
+
+        def unread(event_id: int) -> bool:
+            outlets = foreign[event_id]
+            read = newest[event_id][1]
+            covered = sum(1 for ids in outlets.values() if ids & read)
+            return covered < min(len(outlets), FOREIGN_RESERVE_SOURCE)
+
+        candidates = sorted(
+            (
+                event_id
+                for event_id in foreign
+                if event_id in newest
+                and newest[event_id][0] <= now - INSIGHT_REFRESH_TTL
+                and unread(event_id)
+            ),
+            key=lambda event_id: (dutch_outlets.get(event_id, 0), event_id),
+            reverse=True,
+        )
+        return candidates[: min(limit, room)]
+
+    async def _mark_foreign_reanalysis(self, event_id: int) -> None:
+        async with self.session_factory() as session:
+            row = await session.get(ForeignReanalysis, event_id)
+            if row is None:
+                session.add(ForeignReanalysis(event_id=event_id))
+            else:
+                row.reanalysed_at = datetime.now(timezone.utc)
+            await session.commit()
+
     async def _mark_document_reanalysis(self, event_id: int) -> None:
         async with self.session_factory() as session:
             row = await session.get(DocumentReanalysis, event_id)
@@ -1069,6 +1193,10 @@ class InsightService:
         document_urls = getattr(package, "document_urls", None)
         if document_urls:
             metadata["document_urls"] = list(document_urls)
+        # Story 14.57: the foreign articles it read with their text (a later one starts one more)
+        foreign_text_ids = getattr(package, "foreign_text_ids", None)
+        if foreign_text_ids:
+            metadata["foreign_text_ids"] = list(foreign_text_ids)
         return metadata
 
     async def backfill_missing_insights(
@@ -1104,6 +1232,13 @@ class InsightService:
             if event_id not in outdated
         ]
         outdated = outdated + documents
+        # Story 14.57: then items with a foreign paper whose text their analysis did not read
+        foreign = [
+            event_id
+            for event_id in await self._events_with_unread_foreign(limit=limit - len(outdated))
+            if event_id not in outdated
+        ]
+        outdated = outdated + foreign
         # An item that only has a talk show piece waits for a newspaper, unless the switch in
         # Beheer lets the analysis read talk shows (Story 14.46)
         readable = (
@@ -1159,6 +1294,8 @@ class InsightService:
                 processed += 1
                 if event_id in documents:
                     await self._mark_document_reanalysis(event_id)
+                if event_id in foreign:
+                    await self._mark_foreign_reanalysis(event_id)
                 log.info("backfill_event_completed", event_id=event_id)
             except Exception as exc:
                 failed += 1
@@ -1180,6 +1317,7 @@ class InsightService:
             "events_found": len(event_ids),
             "events_outdated": len(outdated),
             "events_documents": len(documents),
+            "events_foreign": len(foreign),
             "events_processed": processed,
             "events_failed": failed,
             "failed_event_ids": failed_ids if failed_ids else None,

@@ -455,6 +455,8 @@ export function buildFigure(exploration: Exploration, shown: (outlet: ExploreOut
   });
 
   const groups: FigureGroup[] = [];
+  // Foreign papers that stand in an angle of the analysis (Story 14.57), not under "Buitenland"
+  const inAngle = new Set<string>();
   if (mode === "perBron") {
     [...dutch, ...ownDutch].forEach((outlet, i) => {
       groups.push({
@@ -485,15 +487,22 @@ export function buildFigure(exploration: Exploration, shown: (outlet: ExploreOut
       if (finding.body.type !== "perspective") return;
       const index = finding.body.index;
       const members = dutch.filter((outlet) => (homes.has(outlet.key) ? homes.get(outlet.key) === index : !placed.has(outlet.key) && estimates.get(outlet.key)?.index === index));
-      if (members.length === 0) return;
-      members.forEach((outlet) => placed.add(outlet.key));
+      // A foreign paper the analysis read as a source stands in its angle, after the Dutch outlets
+      // (Story 14.57); one it gave no angle stays under "Buitenland" with its gist
+      const foreignMembers = foreign.filter((outlet) => !outlet.own && homes.get(outlet.key) === index);
+      if (members.length + foreignMembers.length === 0) return;
+      [...members, ...foreignMembers].forEach((outlet) => placed.add(outlet.key));
+      foreignMembers.forEach((outlet) => inAngle.add(outlet.key));
       const group: FigureGroup = {
         key: `p:${finding.body.index}`,
         kind: "perspective",
         label: finding.body.cluster.label,
         color: GROUP_COLORS[i % GROUP_COLORS.length],
         meta: null,
-        outlets: copiesFirst(members, copyRank).map((outlet) => balloon(outlet, !homes.has(outlet.key), finding)),
+        outlets: [
+          ...copiesFirst(members, copyRank).map((outlet) => balloon(outlet, !homes.has(outlet.key), finding)),
+          ...foreignMembers.map((outlet) => balloon(outlet, false, finding)),
+        ],
         speakers: [],
         ghosts: [],
       };
@@ -549,14 +558,15 @@ export function buildFigure(exploration: Exploration, shown: (outlet: ExploreOut
     }
   }
 
-  if (foreign.length) {
+  const abroad = foreign.filter((outlet) => !inAngle.has(outlet.key));
+  if (abroad.length) {
     groups.push({
       key: "foreign",
       kind: "foreign",
       label: "Buitenland",
       color: FOREIGN_COLOR,
       meta: null,
-      outlets: foreign.map((outlet) => balloon(outlet)),
+      outlets: abroad.map((outlet) => balloon(outlet)),
       speakers: [],
       ghosts: [],
     });

@@ -236,7 +236,16 @@ async def seed(
         return event.id
 
 
-async def make_service(tmp_path, factory, *, found, items, llm, max_asks: int = 30):
+# The page's own text (Story 14.57): enough words to be a source
+PAGE_TEXT = " ".join(
+    f"Paragraph {n}: Ecuadorian fishermen sued the United States over a strike on their boat, "
+    "saying the crew had nothing to do with drug smuggling." for n in range(10)
+)
+
+
+async def make_service(
+    tmp_path, factory, *, found, items, llm, max_asks: int = 30, text: str | None = PAGE_TEXT
+):
     return ForeignFeedService(
         feeds=[FEED],
         session_factory=factory,
@@ -245,7 +254,7 @@ async def make_service(tmp_path, factory, *, found, items, llm, max_asks: int = 
         llm_client=llm,
         settings=make_settings(foreign_feeds_max_asks=max_asks),
         state_path=tmp_path / "state.json",
-        text_fetcher=lambda url: _none(),
+        text_fetcher=lambda url: _text(text),
         reader_factory=FakeReader(items),
     )
 
@@ -254,8 +263,14 @@ async def _none():
     return None
 
 
+async def _text(value: str | None) -> str | None:
+    return value
+
+
 @pytest.mark.asyncio
-async def test_same_news_joins_the_item_without_starting_anything(tmp_path) -> None:
+async def test_same_news_joins_the_item_without_starting_anything(
+    tmp_path, _no_background_digests
+) -> None:
     factory, engine = await make_session_factory()
     try:
         event_id = await seed(factory, title="Ecuadoraanse vissers klagen VS aan")
@@ -279,7 +294,9 @@ async def test_same_news_joins_the_item_without_starting_anything(tmp_path) -> N
             ).scalar_one()
             events = (await session.execute(select(Event))).scalars().all()
         assert article.is_international and article.source_country == "QA"
-        assert article.embedding is None and article.content.startswith("Crew say")
+        # The page's text is the content (local only), the feed's intro the summary
+        assert article.embedding is None and article.content == PAGE_TEXT
+        assert article.summary.startswith("Crew say")
         assert article.source_metadata == {"feed": "aljazeera", "language": "en"}
         assert link.event_id == event_id and link.scoring_breakdown["source"] == "foreign_feed"
         assert link.scoring_breakdown["reason"] == "same lawsuit."
@@ -287,10 +304,36 @@ async def test_same_news_joins_the_item_without_starting_anything(tmp_path) -> N
         after = await _event(factory, event_id)
         assert after.article_count == before.article_count + 1
         assert after.last_updated_at == before.last_updated_at  # no new development
+        # Its Dutch gist is written right away, in the background
+        await asyncio.sleep(0)
+        assert _no_background_digests == [[article.id]]
 
         # The next run knows the article: no second question
         again = await service.run_cycle()
         assert again["known"] == 1 and len(llm.prompts) == 1
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_same_news_without_a_readable_page_is_no_source(tmp_path) -> None:
+    factory, engine = await make_session_factory()
+    try:
+        event_id = await seed(factory, title="Ecuadoraanse vissers klagen VS aan")
+        llm = FakeLLM()
+        service = await make_service(
+            tmp_path, factory, found={event_id: 0.68}, items=[item()], llm=llm, text="Subscribe"
+        )
+
+        result = await service.run_cycle()
+
+        assert result["no_text"] == 1 and "linked" not in result
+        async with factory() as session:
+            assert (
+                await session.execute(select(Article).where(Article.source_name == "Al Jazeera"))
+            ).first() is None
+        # Not remembered as a no: a later run reads the page again
+        assert not service._read_state(datetime.now(timezone.utc))
     finally:
         await engine.dispose()
 

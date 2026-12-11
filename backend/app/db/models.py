@@ -1155,6 +1155,23 @@ class DocumentReanalysis(Base):
     )
 
 
+class ForeignReanalysis(Base):
+    """A news item that got its one extra analysis for a foreign paper with a text that joined
+    after its analysis (Story 14.57, migration 041; local only)."""
+
+    __tablename__ = "foreign_reanalyses"
+    __table_args__ = (Index("idx_foreign_reanalyses_at", "reanalysed_at"),)
+
+    event_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("events.id", ondelete="CASCADE", name="fk_foreign_reanalyses_event"),
+        primary_key=True,
+    )
+    reanalysed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow, server_default=func.now()
+    )
+
+
 class PressRelease(Base):
     """A news release of the Rijksoverheid with its text (Story 14.34, migration 025).
 

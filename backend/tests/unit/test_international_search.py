@@ -6,6 +6,7 @@ article's own page. No network, no live LLM."""
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import re
 from datetime import datetime, timedelta, timezone
@@ -477,10 +478,28 @@ class FakeLLM:
         return SimpleNamespace(content=text)
 
 
-class FakePages:
-    """Article pages without the network: host → HTML (None: the page did not answer)."""
+# An article's own text, enough words to be a source (Story 14.57: ``foreign_min_words``)
+ARTICLE_BODY = "<article><h1>Kop</h1>" + "".join(
+    f"<p>Alinea {n} over de aanval op de Krimbrug: de brug werd in de nacht geraakt, het verkeer "
+    "lag urenlang stil en de autoriteiten spraken van schade aan de pijlers en het spoor.</p>"
+    for n in range(8)
+) + "</article>"
+ARTICLE_PAGE = f'<html lang="uk"><body>{ARTICLE_BODY}</body></html>'
 
-    def __init__(self, pages: dict[str, str | None] | None = None, default: str | None = None):
+
+def with_text(head: str) -> str:
+    """A page with ``head`` (its time) and the article's text."""
+
+    return f"<html><head>{head}</head><body>{ARTICLE_BODY}</body></html>"
+
+
+class FakePages:
+    """Article pages without the network: host → HTML (None: the page did not answer). Every
+    other page is an article with text and no time."""
+
+    def __init__(
+        self, pages: dict[str, str | None] | None = None, default: str | None = ARTICLE_PAGE
+    ):
         self.pages = pages or {}
         self.default = default
         self.calls: list[str] = []
@@ -585,6 +604,53 @@ async def test_a_real_run_stores_the_world_press_with_its_country_and_only_once(
     assert again.world_press_skipped == "has world press already"
     assert not calls
     await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_an_added_article_keeps_its_text_and_an_unreadable_page_is_left_out(
+    _no_background_digests,
+) -> None:
+    """Story 14.57: the page read for the time also gives the text, stored as the content (the
+    Google line stays the summary); a page with too few words is no source; the gists start."""
+
+    factory, engine = await make_session_factory()
+    event_id = await seed_item(factory)
+    # The New York Times: a paid page that shows only its start
+    pages = FakePages({"nytimes.com": "<html><body><p>Subscribe to read.</p></body></html>"})
+    service, _ = make_service(factory, pages=pages)
+
+    result = await service.enrich_event(
+        event_id, country_queries={"UA": UA_QUERY, "RU": RU_QUERY}, world_queries=WORLD
+    )
+
+    # Its place among the world press goes to the next outlet of the editions
+    assert result.articles_added == 5 and result.no_text == 1
+    assert [(u.outlet, u.reason) for u in result.unreadable] == [
+        ("The New York Times", "page gives too few words of text")
+    ]
+    async with factory() as session:
+        rows = (
+            await session.execute(select(Article).where(Article.is_international.is_(True)))
+        ).scalars().all()
+    names = {row.source_name for row in rows}
+    assert len(rows) == 5 and "The New York Times" not in names and "The Guardian" in names
+    assert all("Krimbrug" in row.content and len(row.content.split()) >= 150 for row in rows)
+    assert all(row.summary != row.content for row in rows)
+    assert all(row.source_metadata.get("language") == "uk" for row in rows)
+    await asyncio.sleep(0)
+    assert sorted(_no_background_digests[0]) == sorted(row.id for row in rows)
+
+    # The rule is a setting: 0 words keeps every page that answers
+    factory2, engine2 = await make_session_factory()
+    event_id = await seed_item(factory2)
+    service, _ = make_service(factory2, pages=pages, foreign_min_words=0)
+    result = await service.enrich_event(
+        event_id, country_queries={"UA": UA_QUERY, "RU": RU_QUERY}, world_queries=WORLD
+    )
+    assert result.no_text == 0
+    assert "The New York Times" in {a.outlet for a in result.additions}
+    await engine.dispose()
+    await engine2.dispose()
 
 
 @pytest.mark.asyncio
@@ -1171,13 +1237,16 @@ UA_DAY = [
     for i, letter in enumerate("abcde")
 ]
 PAGES = {
-    "a.com.ua": '<meta property="article:published_time" content="2026-11-17T09:45:00+02:00">',
+    "a.com.ua": with_text(
+        '<meta property="article:published_time" content="2026-11-17T09:45:00+02:00">'
+    ),
     "b.com.ua": "<html><body>Geen tijd</body></html>",
     # A week later: outside the query's days, not this article's time
-    "c.com.ua": '<script type="application/ld+json">{"datePublished": "2026-11-25T10:00:00Z"}'
-    "</script>",
-    "d.com.ua": '<time datetime="2026-11-17T12:30:00+00:00"></time>',
-    "e.com.ua": '<meta itemprop="datePublished" content="2026-11-16T22:10:00+00:00">',
+    "c.com.ua": with_text(
+        '<script type="application/ld+json">{"datePublished": "2026-11-25T10:00:00Z"}</script>'
+    ),
+    "d.com.ua": with_text('<time datetime="2026-11-17T12:30:00+00:00"></time>'),
+    "e.com.ua": with_text('<meta itemprop="datePublished" content="2026-11-16T22:10:00+00:00">'),
 }
 
 

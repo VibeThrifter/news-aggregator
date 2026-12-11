@@ -42,6 +42,7 @@ from backend.app.db.session import get_sessionmaker
 from backend.app.feeds.base import FeedItem, FeedReaderError
 from backend.app.feeds.foreign import ForeignFeed, ForeignRssReader, load_foreign_feeds
 from backend.app.llm.client import BaseLLMClient
+from backend.app.services.foreign_text import digest_soon, readable
 
 logger = get_logger(__name__)
 
@@ -88,6 +89,8 @@ class Judgement:
     choice: int | None = None
     reason: str | None = None
     status: str = "no_candidates"
+    # The page's text, read for the verdict and stored with the article (Story 14.57)
+    text: str | None = None
 
     @property
     def event_id(self) -> int | None:
@@ -298,6 +301,7 @@ class ForeignFeedService:
         stats: Counter[str] = Counter()
         errors: list[str] = []
         judgements: list[Judgement] = []
+        linked_ids: list[int] = []
 
         for feed in self.feeds:
             if not feed.enabled:
@@ -338,13 +342,25 @@ class ForeignFeedService:
                         c.event.id for c in judgement.candidates
                     }
                     state[item.url] = {"at": now.isoformat(), "judged": sorted(judged)}
+                if judgement.event_id is not None and not readable(
+                    judgement.text, self.settings.foreign_min_words
+                ):
+                    # The same news, but its page gives no text to read: no source (Story 14.57).
+                    # Not kept in the state: a later run reads the page again
+                    judgement.status = "no_text"
+                    stats["no_text"] += 1
+                    continue
                 if judgement.event_id is not None and not dry_run:
-                    if await self._link(feed, item, judgement, now=now):
+                    article_id = await self._link(feed, item, judgement, now=now)
+                    if article_id is not None:
                         stats["linked"] += 1
+                        linked_ids.append(article_id)
                         state.pop(item.url, None)
 
         if not dry_run:
             self._write_state(state)
+            # The Dutch gist right away, also when the job Article Digest is paused
+            digest_soon(linked_ids)
         result: dict[str, Any] = {**stats, "errors": errors, "asks_left": max(asks_left, 0)}
         if dry_run:
             result["judgements"] = [j.summary() for j in judgements]
@@ -380,6 +396,7 @@ class ForeignFeedService:
             return judgement
 
         text = await self.text_fetcher(item.url)
+        judgement.text = text
         prompt = build_prompt(feed=feed, item=item, text=text, candidates=candidates)
         judgement.asked = True
         try:
@@ -469,23 +486,24 @@ class ForeignFeedService:
 
     async def _link(
         self, feed: ForeignFeed, item: FeedItem, judgement: Judgement, *, now: datetime
-    ) -> bool:
-        """Store the article and put it in the news item (Epic 9's way: no embedding, no text)."""
+    ) -> int | None:
+        """Store the article with its page's text and put it in the news item (Epic 9's way: no
+        embedding, no tf-idf; the text stays local, Story 14.57). Returns the article's id, None
+        when it was not stored."""
 
         event_id = judgement.event_id
         similarity = judgement.similarity
         async with self.session_factory() as session:
             event = await session.get(Event, event_id)
             if event is None or event.archived_at is not None:
-                return False
+                return None
             article = Article(
                 guid=f"{feed.id}:{item.guid}"[:255],
                 url=item.url[:1024],
                 title=item.title[:512],
+                # The feed's intro is what the website shows; the page's text is the content
                 summary=item.summary,
-                # The intro of the feed, as Google News gives for Epic 9; the page's text is not
-                # stored (Article Digest reads it for the Dutch gist)
-                content=item.summary or "",
+                content=judgement.text or item.summary or "",
                 source_name=feed.name,
                 source_metadata={"feed": feed.id, "language": feed.language},
                 published_at=_as_aware(item.published_at),
@@ -498,7 +516,7 @@ class ForeignFeedService:
                 await session.flush()
             except IntegrityError:  # stored meanwhile (Google News, an earlier run)
                 await session.rollback()
-                return False
+                return None
             session.add(
                 EventArticle(
                     event_id=event_id,
@@ -523,7 +541,7 @@ class ForeignFeedService:
             )
             await session.commit()
         self.log.info("foreign_article_linked", feed=feed.id, event_id=event_id, url=item.url)
-        return True
+        return article.id
 
     def _read_state(self, now: datetime) -> dict[str, dict[str, Any]]:
         try:

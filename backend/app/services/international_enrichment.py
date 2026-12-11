@@ -57,6 +57,7 @@ from backend.app.services.country_detector import (
     get_country_mapper,
 )
 from backend.app.services.event_stories import StoryNews, other_story_news
+from backend.app.services.foreign_text import digest_soon, page_language, page_text, readable
 from backend.app.services.source_suggestions import is_public_host
 
 logger = get_logger(__name__)
@@ -485,6 +486,8 @@ class EnrichmentResult:
     page_times: int = 0  # kept articles whose time came from their own page
     no_time: int = 0  # kept articles left out: neither Google nor the page gave an hour
     untimed: list[RejectedArticle] = field(default_factory=list)  # those articles, with why
+    no_text: int = 0  # kept articles left out: their page gave too few words (Story 14.57)
+    unreadable: list[RejectedArticle] = field(default_factory=list)  # those articles, with why
 
 
 @dataclass
@@ -499,6 +502,10 @@ class InternationalArticleCandidate:
     world_press: WorldPressOutlet | None = None
     time_source: str = "google"  # see PlannedArticle
     check_reason: str | None = None
+    # The page's text (Story 14.57): stored as the article's content; None in a dry run that does
+    # not decode
+    text: str | None = None
+    language: str | None = None
 
 
 def _outlet_keys(domain: str | None, name: str | None) -> set[str]:
@@ -1051,7 +1058,7 @@ def page_published_time(html: str) -> datetime | None:
 
 
 async def fetch_page_html(url: str) -> str | None:
-    """The start of the page at ``url`` (at most PAGE_TIME_MAX_BYTES) for its publication time.
+    """The start of the page at ``url`` (at most PAGE_TIME_MAX_BYTES) for its time and its text.
 
     Only http(s) on a public host, also after every redirect (``is_public_host``, as
     ``source_suggestions.fetch_public`` does: the address comes from a search result); None when
@@ -1101,6 +1108,8 @@ class _FillStats:
     page_times: int = 0
     no_time: int = 0
     untimed: list[RejectedArticle] = field(default_factory=list)
+    no_text: int = 0
+    unreadable: list[RejectedArticle] = field(default_factory=list)
 
 
 class InternationalEnrichmentService:
@@ -1462,6 +1471,7 @@ class InternationalEnrichmentService:
             duplicates = stats.duplicates
             seen_urls: set[str] = set()
             additions: list[PlannedArticle] = []
+            added_ids: list[int] = []
 
             for candidate in candidates:
                 url = candidate.google_article.url
@@ -1494,6 +1504,7 @@ class InternationalEnrichmentService:
                                 )
                             )
                             await session.flush()
+                        added_ids.append(article.id)
                     except Exception as exc:  # noqa: BLE001
                         log.warning(
                             "international_article_not_stored",
@@ -1521,6 +1532,8 @@ class InternationalEnrichmentService:
                 event.international_enriched_at = datetime.now(timezone.utc)
                 event.article_count = (event.article_count or 0) + added
                 await session.commit()
+                # The Dutch gist right away, also when the job Article Digest is paused
+                digest_soon(added_ids)
 
             log.info(
                 "enrichment_complete",
@@ -1534,6 +1547,7 @@ class InternationalEnrichmentService:
                 rejected=len(rejected),
                 page_times=stats.page_times,
                 no_time=stats.no_time,
+                no_text=stats.no_text,
             )
 
             # NOTE: Insight regeneration is now handled by
@@ -1558,6 +1572,8 @@ class InternationalEnrichmentService:
                 page_times=stats.page_times,
                 no_time=stats.no_time,
                 untimed=stats.untimed,
+                no_text=stats.no_text,
+                unreadable=stats.unreadable,
             )
 
     async def _world_press(
@@ -1650,6 +1666,8 @@ class InternationalEnrichmentService:
 
         candidates: list[InternationalArticleCandidate] = []
         decoded = 0
+        text: str | None = None
+        language: str | None = None
         for hit in hits:
             if len(candidates) >= limit:
                 break
@@ -1669,12 +1687,25 @@ class InternationalEnrichmentService:
                 if (await session.execute(known)).scalar_one_or_none() is not None:
                     stats.duplicates += 1
                     continue
+                # One read of the page gives its time (when Google gave only the day) and its
+                # text (Story 14.57: a page without readable text is no source, it is left out)
+                html, unavailable = await self._page_html(article.url, log=log)
                 if not known_hour:
-                    when, why = await self._page_time(article.url, window, log=log)
+                    when, why = self._page_time(html, unavailable, article.url, window, log=log)
                     if when is None:
                         stats.no_time += 1
                         stats.untimed.append(self._rejected(hit, why))
                         continue
+                text = await page_text(html)
+                if not readable(text, self.settings.foreign_min_words):
+                    stats.no_text += 1
+                    stats.unreadable.append(
+                        self._rejected(hit, unavailable or "page gives too few words of text")
+                    )
+                    log.info("international_page_without_text", url=article.url[:120])
+                    continue
+                language = page_language(html)
+                if not known_hour:
                     article.published_at = when
                     time_source = "page"
                     stats.page_times += 1
@@ -1698,15 +1729,14 @@ class InternationalEnrichmentService:
                     world_press=hit.world_press,
                     time_source=time_source,
                     check_reason=hit.check_reason,
+                    text=text if decode else None,
+                    language=language if decode else None,
                 )
             )
         return candidates
 
-    async def _page_time(
-        self, url: str, window: tuple[datetime, datetime] | None, *, log: Any
-    ) -> tuple[datetime | None, str]:
-        """The publication time the article's page names when it lies in ``window``, and else
-        why there is none."""
+    async def _page_html(self, url: str, *, log: Any) -> tuple[str | None, str]:
+        """The article's page, and else why there is none."""
 
         try:
             html = await asyncio.wait_for(self.page_fetcher(url), PAGE_TIME_TOTAL_TIMEOUT)
@@ -1716,6 +1746,22 @@ class InternationalEnrichmentService:
         if not html:
             log.info("international_page_unavailable", url=url[:120])
             return None, "page did not answer or is not public"
+        return html, ""
+
+    @staticmethod
+    def _page_time(
+        html: str | None,
+        unavailable: str,
+        url: str,
+        window: tuple[datetime, datetime] | None,
+        *,
+        log: Any,
+    ) -> tuple[datetime | None, str]:
+        """The publication time the article's page names when it lies in ``window``, and else
+        why there is none."""
+
+        if not html:
+            return None, unavailable or "page did not answer or is not public"
         when = page_published_time(html)
         if when is None:
             log.info("international_page_without_time", url=url[:120])
@@ -1965,12 +2011,16 @@ class InternationalEnrichmentService:
             source_metadata["search_query"] = candidate.query
         if candidate.world_press is not None:
             source_metadata["world_press"] = True
+        if candidate.language:
+            source_metadata["language"] = candidate.language
         return Article(
             guid=f"gnews:{ga.url}",  # Synthetic GUID for Google News
             url=ga.url,
             title=ga.title,
+            # Google's line (the headline with the outlet) is what the website shows; the page's
+            # text is the article's content and stays local (Story 14.57, publish_service)
             summary=ga.summary,
-            content=ga.summary or "",  # Google News only provides summary
+            content=candidate.text or ga.summary or "",
             source_name=ga.source_name,
             source_metadata=source_metadata,
             published_at=ga.published_at,

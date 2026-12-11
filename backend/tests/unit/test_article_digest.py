@@ -63,6 +63,7 @@ async def add_article(
     linked: bool = True,
     metadata: dict[str, Any] | None = None,
     age_hours: float = 1,
+    content: str = "German wind developer NordVind expands in the Netherlands  DW",
 ) -> int:
     created = datetime.now(timezone.utc) - timedelta(hours=age_hours)
     async with factory() as session:
@@ -70,7 +71,7 @@ async def add_article(
             guid=f"gnews:{created.timestamp()}:{international}:{archived}:{linked}",
             url=f"https://www.dw.com/en/a-{created.timestamp()}",
             title="German wind developer NordVind expands in the Netherlands",
-            content="German wind developer NordVind expands in the Netherlands  DW",
+            content=content,
             source_name="DW",
             source_metadata=(
                 metadata
@@ -224,6 +225,26 @@ async def test_digest_from_the_fetched_text_is_stored_in_the_metadata() -> None:
         assert metadata["google_news_url"] == "g"
         assert metadata["digest"]["nl"] == outcome.digest["nl"]
         assert "digest_failures" not in metadata
+    finally:
+        await engine.dispose()
+
+
+async def test_a_stored_text_is_read_instead_of_the_page() -> None:
+    """Story 14.57: the text stored when the article came in; the page is not fetched again."""
+
+    factory, engine = await make_session_factory()
+    try:
+        stored = "Stored text of the article. " * 40
+        article_id = await add_article(factory, content=stored)
+        fetched: list[str] = []
+        service = make_service(factory, article_digest_text_chars=600)
+        service._fetch_text = lambda url: fetched.append(url) or TEXT
+        client = service._client
+
+        outcome = await service.digest_article(article_id)
+
+        assert outcome.digest["basis"] == "text" and fetched == []
+        assert stored[:600] in client.prompts[0] and TEXT not in client.prompts[0]
     finally:
         await engine.dispose()
 

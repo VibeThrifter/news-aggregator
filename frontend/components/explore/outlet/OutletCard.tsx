@@ -90,9 +90,11 @@ export function OutletCard({ outletKey, onNavigate }: { outletKey: string; onNav
   const estimate =
     perspective ? undefined : perspectiveEstimates(exploration.input, exploration.findings, exploration.index).get(outletKey);
   // What this outlet wrote: the summary sentences that name it (words of the analysis), then the
-  // titles as links (never their content). Of a foreign article only the headline is known, so it
-  // shows its Dutch gist (backend job "Article Digest") or "alleen de kop".
-  const sentences = outlet.isInternational ? [] : (outletSentences(exploration.input).get(outletKey) ?? []);
+  // titles as links (never their content). A foreign paper the analysis read as a source stands in
+  // an angle and gets its sentences too (Story 14.57); of another one the analysis knew only the
+  // headline, so it shows its Dutch gist (backend job "Article Digest") or "alleen de kop".
+  const sentences =
+    outlet.isInternational && !perspective ? [] : (outletSentences(exploration.input).get(outletKey) ?? []);
   const articles = outlet.articleIds
     .map((id) => exploration.index.article(id))
     .filter((article): article is NonNullable<typeof article> => Boolean(article))

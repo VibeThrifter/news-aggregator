@@ -187,14 +187,16 @@ export interface SourceSelection {
 
 /**
  * Dutch outlets are in the picture unless left out; foreign ones only when added — except one that
- * was added to the news for a missing voice (it is there to be seen).
+ * was added to the news for a missing voice (it is there to be seen) and one the analysis read as a
+ * source (Story 14.57).
  */
 export function isOutletShown(
-  outlet: { key: string; isInternational: boolean; foundVoice?: boolean; own?: boolean },
+  outlet: { key: string; isInternational: boolean; foundVoice?: boolean; own?: boolean; asSource?: boolean },
   selection?: SourceSelection | null,
 ): boolean {
-  // Foreign outlets are added by choice; one added for a missing voice or by the reader is in already
-  return outlet.isInternational && !outlet.foundVoice && !outlet.own
+  // Foreign outlets are added by choice; one added for a missing voice, by the reader or read as a
+  // source is in already
+  return outlet.isInternational && !outlet.foundVoice && !outlet.own && !outlet.asSource
     ? Boolean(selection?.added.includes(outlet.key))
     : !selection?.removed.includes(outlet.key);
 }

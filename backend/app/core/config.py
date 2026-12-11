@@ -304,6 +304,22 @@ class Settings(BaseSettings):
         description="Characters of article text sent to the LLM"
     )
 
+    # Buitenlandse krant als bron (Story 14.57): a foreign article is added only with its text
+    foreign_min_words: int = Field(
+        default=150,
+        ge=0,
+        le=2000,
+        description="A foreign article (Google News, a foreign feed) is added only when its page "
+        "gives at least this many words of text (a closed or paid page gives fewer)"
+    )
+    foreign_reanalyse_hours: int = Field(
+        default=72,
+        ge=1,
+        le=168,
+        description="Story 14.57: a foreign paper with a text that joins after the analysis starts "
+        "one more analysis only while the item's news is at most this old",
+    )
+
     # Buitenlandse outlets via hun feed (Story 9.8): backend/app/data/foreign_feeds.yaml
     foreign_feeds_enabled: bool = Field(
         default=False,

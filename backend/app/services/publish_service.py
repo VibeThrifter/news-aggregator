@@ -54,6 +54,20 @@ class PublishedTable:
     # SQL on alias ``t`` that holds while the row belongs to news the website still shows
     # (binds :window_since and :window_pinned); empty = always published
     window: str = ""
+    # Per row a column that stays local: (column, SQL condition on ``t``, SQL value sent instead)
+    masked: tuple[tuple[str, str, str], ...] = ()
+
+
+def _row_json(table: PublishedTable) -> str:
+    """SQL: the published row of alias ``t`` as JSON text (binds :left_out)."""
+
+    expr = "(to_jsonb(t) - CAST(:left_out AS text[]))"
+    for column, condition, value in table.masked:
+        expr = (
+            f"({expr} || CASE WHEN {condition} "
+            f"THEN jsonb_build_object('{column}', {value}) ELSE '{{}}'::jsonb END)"
+        )
+    return f"{expr}::text"
 
 
 def _shown(event_id: str) -> str:
@@ -110,6 +124,9 @@ PUBLISHED_TABLES: tuple[PublishedTable, ...] = (
             }
         ),
         window=_article_shown("t.id"),
+        # A foreign article's text stays local (Story 14.57: nothing on the website shows it);
+        # Supabase gets Google's line or the feed's intro, what it had before
+        masked=(("content", "t.is_international", "coalesce(t.summary, '')"),),
     ),
     PublishedTable(
         "events",
@@ -464,8 +481,7 @@ class PublishService:
                     text(
                         f"""
                         INSERT INTO publish_state (table_name, pk, row_hash)
-                        SELECT :t, {_key_object(table, "t")},
-                               md5((to_jsonb(t) - CAST(:left_out AS text[]))::text)
+                        SELECT :t, {_key_object(table, "t")}, md5({_row_json(table)})
                         FROM public.{_ident(table.name)} t
                         """  # noqa: S608 - names from PUBLISHED_TABLES
                     ),
@@ -752,8 +768,7 @@ class PublishService:
                 await local.execute(
                     text(
                         f"""
-                        SELECT ({_key_object(table, "t")})::text,
-                               (to_jsonb(t) - CAST(:left_out AS text[]))::text
+                        SELECT ({_key_object(table, "t")})::text, {_row_json(table)}
                         FROM public.{_ident(table.name)} t
                         JOIN jsonb_to_recordset(CAST(:keys AS jsonb)) AS k({record}) ON {match}
                         """  # noqa: S608 - names from PUBLISHED_TABLES

@@ -35,6 +35,7 @@ from backend.app.services.document_texts import (
     phase_one_clause,
 )
 from backend.app.services.event_stories import other_story_news
+from backend.app.services.foreign_text import foreign_as_source_on, readable
 from backend.app.services.link_reading import links_on, read_links, reading_line
 from backend.app.services.llm_config_service import get_llm_config_service
 from backend.app.services.release_flags import (
@@ -50,6 +51,84 @@ LOG = get_logger(__name__).bind(component="PromptBuilder")
 # Places kept for foreign outlets next to the Dutch ones. The prompt gets only their headline
 # (Google News); their balloon on the event page shows the article digest, not the analysis.
 FOREIGN_RESERVE = 2
+# Story 14.57: with the switch foreign_as_source a foreign paper with its own text is a source;
+# then four of the sixteen places are kept for foreign outlets
+FOREIGN_RESERVE_SOURCE = 4
+# Only the factual analysis reads the foreign text (gate 2026-12-10: with it in the critical
+# analysis too, its Dutch findings shrank by a quarter: authorities 85 -> 61, claims 93 -> 75);
+# the critical analysis keeps reading a foreign article as its headline
+FOREIGN_TEXT_IN_CRITICAL = False
+# With the switch on the summary handed to the critical analysis names what foreign papers wrote,
+# and without this note the critical analysis judged their speakers on a bare headline (20 of them
+# on 12 items, and the Dutch authorities went from 85 to 63)
+FOREIGN_CRITICAL_NOTE = (
+    'Buitenlandse kranten: een bron met "(INTERNATIONAAL)" staat hier alleen met zijn kop; de '
+    "samenvatting hierboven heeft hun tekst gelezen. Deze kritische analyse gaat over de "
+    "Nederlandse bronnen: geef geen frames, drogredenen, onbewezen beweringen, autoriteiten of "
+    "media-analyse voor een buitenlandse krant of voor iemand die alleen in een buitenlandse krant "
+    "aan het woord is. Een buitenlandse krant die iets brengt wat de Nederlandse niet hebben, mag "
+    "wel in wat ontbreekt (coverage_gaps)."
+)
+FOREIGN_SOURCE_NOTE = (
+    'Buitenlandse krant als bron: een bron met "(INTERNATIONAAL)" en een tekst is een artikel van '
+    "een buitenlands medium over dit nieuws, in zijn eigen taal. Het is een volwaardige bron: lees "
+    "de tekst zoals die van een Nederlands artikel, voor de reconstructie, de tijdlijn, de "
+    "invalshoeken, wie er aan het woord is en de beweringen. Schrijf alles in het Nederlands. Een "
+    'citaat uit zo\'n tekst is jouw vertaling: zet er "(vertaald)" achter en geef het nooit als de '
+    "Nederlandse woorden van de spreker. Noem het medium met zijn land als de bron een Land heeft "
+    '("het Oekraïense Ukrinform", "de Britse Guardian"), en zeg over het medium niets (staat, '
+    "partij, eigenaar, betrouwbaarheid) wat niet in deze gegevens staat. Wat een buitenlands "
+    "artikel geeft, ontbreekt niet; en wat in een buitenlands artikel staat dat eerder of later "
+    "verscheen dan een Nederlands artikel, ontbreekt niet in dat Nederlandse artikel. Een "
+    "buitenlands medium krijgt geen media_analysis (toon, niet gestelde vragen, weggelaten "
+    "perspectieven): die is alleen voor de Nederlandse media."
+)
+# The rules of the factual prompt that keep foreign outlets out of the timeline, the angles and
+# the contradictions, and what they become with the switch on (the prompt in llm_config and the
+# template are the same; a rule that is not found is logged and the note still says it)
+FOREIGN_FACTUAL_RULES: tuple[tuple[str, str], ...] = (
+    (
+        '"mainstream" | "links" | "rechts" | "alternatief" | "overheid" | "sociale_media"\n',
+        '"mainstream" | "links" | "rechts" | "alternatief" | "overheid" | "sociale_media" | '
+        '"internationaal" (alleen voor een internationale bron)\n',
+    ),
+    (
+        '- Internationale bronnen (gemarkeerd met "INTERNATIONAAL") krijgen GEEN spectrum\n'
+        "- Neem internationale bronnen NIET op in timeline, clusters of contradictions\n"
+        "- Internationale bronnen worden ALLEEN besproken in de summary tekst\n",
+        '- Internationale bronnen (gemarkeerd met "INTERNATIONAAL") krijgen geen Nederlands '
+        'spectrum: geef ze overal "spectrum": "internationaal"\n'
+        "- Een internationale bron met een eigen tekst is een volwaardige bron: neem hem op in de "
+        "summary, de timeline, de clusters en de contradictions, net als een Nederlandse bron\n"
+        "- Een internationale bron met alleen een kop bespreek je alleen in de summary tekst\n",
+    ),
+    (
+        "   - ONLY include items from DUTCH sources (not international)\n",
+        "   - Include items from Dutch sources and from international sources with their own text "
+        '(an item only an international source gives: "spectrum": "internationaal")\n',
+    ),
+    (
+        "3. **CLUSTERS**: A simple division of the DUTCH articles by standpoint/perspective:",
+        "3. **CLUSTERS**: A simple division of the articles (Dutch, and international ones with "
+        "their own text) by standpoint/perspective:",
+    ),
+    (
+        "   - ONLY include DUTCH sources (not international) in clusters\n",
+        "   - Include Dutch sources and international sources with their own text in clusters: an "
+        "international source goes with the sources that stress the same thing, or in its own "
+        'cluster when it stresses something else; it gets "spectrum": "internationaal", and so '
+        "does a cluster of only international sources\n",
+    ),
+    (
+        "4. **CONTRADICTIONS**: Only real factual differences between DUTCH sources.",
+        "4. **CONTRADICTIONS**: Only real factual differences between sources (Dutch, and "
+        "international ones with their own text).",
+    ),
+    (
+        "   - ONLY compare DUTCH sources (not international)\n",
+        "   - Compare Dutch sources and international sources with their own text\n",
+    ),
+)
 SENTENCE_PATTERN = re.compile(r"(?<=[.!?])\s+")
 SPECTRUM_FALLBACK = "onbekend"
 DEFAULT_SUMMARY_CHAR_LIMIT = 320
@@ -301,6 +380,9 @@ class PromptGenerationResult:
     reduced_article_ids: List[int] = field(default_factory=list)
     # Story 14.51: the government documents the prompt has the text of
     document_urls: List[str] = field(default_factory=list)
+    # Story 14.57: the foreign articles the prompt read with their own text (a later one with a
+    # text starts one more analysis)
+    foreign_text_ids: List[int] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -366,6 +448,9 @@ class ArticleCapsule:
     # International perspectives (Epic 9)
     is_international: bool = False
     source_country: str | None = None
+    # Story 14.57: a foreign article read with its own text as a source (switch foreign_as_source)
+    foreign_text: bool = False
+    language: str | None = None
     # Zelfde tekst (Story 14.27): the group, and what the selection made of it. The first article
     # of a group in the prompt shows the shared text once, the others only their own sentences
     copy: CopyInfo | None = None
@@ -410,13 +495,23 @@ class PromptBuilder:
         *,
         session_factory: async_sessionmaker[AsyncSession] | None = None,
         settings: Settings | None = None,
+        foreign_as_source: bool | None = None,
+        foreign_in_critical: bool = FOREIGN_TEXT_IN_CRITICAL,
     ) -> None:
         self._session_factory = session_factory
         self.settings = settings or get_settings()
         self.template = PROMPT_TEMPLATE
+        # Story 14.57: None = the switch in Beheer (read per prompt); a measurement sets it
+        self._foreign_as_source = foreign_as_source
+        self._foreign_in_critical = foreign_in_critical
 
     def _sessions(self) -> async_sessionmaker[AsyncSession]:
         return self._session_factory or get_sessionmaker()
+
+    async def _foreign_on(self) -> bool:
+        if self._foreign_as_source is not None:
+            return self._foreign_as_source
+        return await foreign_as_source_on()
 
     async def build_prompt(self, event_id: int, *, max_articles: int | None = None) -> str:
         """Compose a deterministic prompt string for the provided event identifier."""
@@ -711,7 +806,11 @@ class PromptBuilder:
         )
 
     def _build_capsules(
-        self, articles: Sequence[Article], copies: Mapping[int, CopyInfo] | None = None
+        self,
+        articles: Sequence[Article],
+        copies: Mapping[int, CopyInfo] | None = None,
+        *,
+        foreign_on: bool = False,
     ) -> List[ArticleCapsule]:
         """One capsule per article with text. A find of Zoek met AI has no text, only its digest;
         an article without either is left out instead of stopping the analysis of the whole news
@@ -719,7 +818,13 @@ class PromptBuilder:
 
         capsules: List[ArticleCapsule] = []
         for article in articles:
-            body = _article_text(article)
+            # Story 14.57: a foreign article with its text is read as a source when the switch is on
+            foreign_text = bool(
+                foreign_on
+                and article.is_international
+                and readable(article.content, self.settings.foreign_min_words)
+            )
+            body = _article_text(article, foreign_text=foreign_text)
             if not body:
                 LOG.warning("prompt_article_without_text", article_id=article.id)
                 continue
@@ -745,6 +850,8 @@ class PromptBuilder:
                     entities=entities,
                     is_international=article.is_international,
                     source_country=article.source_country,
+                    foreign_text=foreign_text,
+                    language=_metadata_language(article) if foreign_text else None,
                     copy=(copies or {}).get(article.id),
                     links=[_link_line(ref) for ref in _article_link_refs(article)],
                     link_refs=_article_link_refs(article),
@@ -765,6 +872,7 @@ class PromptBuilder:
         capsules: Sequence[ArticleCapsule],
         *,
         limit: int,
+        foreign_reserve: int = FOREIGN_RESERVE,
     ) -> List[ArticleCapsule]:
         """The articles the LLM reads, at most `limit`, in this order:
 
@@ -786,10 +894,12 @@ class PromptBuilder:
         foreign_firsts, foreign_rest = _split_first_per_source(
             [c for c in newest_first if c.is_international]
         )
+        # A foreign outlet with its own text before one with only a headline (Story 14.57)
+        foreign_firsts.sort(key=lambda c: not c.foreign_text)
         dutch_firsts = _spread_over_spectrum(dutch_firsts)
         dutch_rest = _spread_over_spectrum(dutch_rest)
 
-        room = max(limit - min(FOREIGN_RESERVE, len(foreign_firsts)), 1)
+        room = max(limit - min(foreign_reserve, len(foreign_firsts)), 1)
         ordered = (
             dutch_firsts[:room] + foreign_firsts + dutch_firsts[room:] + dutch_rest + foreign_rest
         )
@@ -876,6 +986,10 @@ class PromptBuilder:
             source_line = f"   Bron: {capsule.source_name} | Spectrum: {capsule.spectrum} | Type: {capsule.source_type}"
             if capsule.is_international and capsule.source_country:
                 source_line += f" | Land: {capsule.source_country} (INTERNATIONAAL)"
+            elif capsule.foreign_text:
+                source_line += " (INTERNATIONAAL)"
+            if capsule.language:
+                source_line += f" | Taal: {capsule.language}"
             copy_line, text_block = _text_lines(capsule, numbers)
             links_line = _links_block(capsule)
             press_line = "".join(f"   Uit het persbericht: {line}\n" for line in capsule.press)
@@ -908,6 +1022,7 @@ class PromptBuilder:
                     RELEASE_SOURCE_NOTE,
                     any(capsule.source_type == RELEASE_MEDIA_TYPE for capsule in capsules),
                 ),
+                (FOREIGN_SOURCE_NOTE, any(capsule.foreign_text for capsule in capsules)),
             )
             if present
         ]
@@ -951,6 +1066,7 @@ class PromptBuilder:
         if limit <= 0:
             raise PromptBuilderError("Article cap must be positive")
         with_documents = await documents_on()
+        foreign_on = await self._foreign_on()
 
         async with self._sessions()() as session:
             event = await self._fetch_event(session, event_id)
@@ -968,9 +1084,13 @@ class PromptBuilder:
                 f"Event {event_id} has no linked articles; rerun enrichment pipeline first"
             )
 
-        capsules = self._build_capsules(articles, copies)
+        capsules = self._build_capsules(articles, copies, foreign_on=foreign_on)
         _attach_press(capsules, press)
-        selected = self._select_balanced_subset(capsules, limit=limit)
+        selected = self._select_balanced_subset(
+            capsules,
+            limit=limit,
+            foreign_reserve=FOREIGN_RESERVE_SOURCE if foreign_on else FOREIGN_RESERVE,
+        )
         if not selected:
             raise PromptBuilderError(
                 f"Unable to build prompt for event {event_id}: selection yielded no articles"
@@ -994,6 +1114,8 @@ class PromptBuilder:
 
         # Load template from database, fallback to file-based
         template = await _get_prompt_from_db("factual", _FILE_FACTUAL_TEMPLATE)
+        if any(capsule.foreign_text for capsule in selected):
+            template = with_foreign_rules(template)
         prompt = template
         prompt = prompt.replace("{event_context}", context_block)
         prompt = prompt.replace("{article_capsules}", capsule_block)
@@ -1005,6 +1127,7 @@ class PromptBuilder:
             prompt_length=len(prompt),
             documents=len(documents),
             links_read=links_read,
+            foreign_texts=sum(1 for c in selected if c.foreign_text),
         )
         return PromptGenerationResult(
             prompt=prompt,
@@ -1013,6 +1136,7 @@ class PromptBuilder:
             selected_count=len(selected),
             total_articles=len(capsules),
             document_urls=[document.url for document in documents],
+            foreign_text_ids=[c.article_id for c in selected if c.foreign_text],
         )
 
     async def build_critical_prompt_package(
@@ -1027,6 +1151,7 @@ class PromptBuilder:
         if limit <= 0:
             raise PromptBuilderError("Article cap must be positive")
         with_documents = await documents_on()
+        foreign_on = self._foreign_in_critical and await self._foreign_on()
 
         async with self._sessions()() as session:
             event = await self._fetch_event(session, event_id)
@@ -1044,9 +1169,13 @@ class PromptBuilder:
                 f"Event {event_id} has no linked articles; rerun enrichment pipeline first"
             )
 
-        capsules = self._build_capsules(articles, copies)
+        capsules = self._build_capsules(articles, copies, foreign_on=foreign_on)
         _attach_press(capsules, press)
-        selected = self._select_balanced_subset(capsules, limit=limit)
+        selected = self._select_balanced_subset(
+            capsules,
+            limit=limit,
+            foreign_reserve=FOREIGN_RESERVE_SOURCE if foreign_on else FOREIGN_RESERVE,
+        )
         if not selected:
             raise PromptBuilderError(
                 f"Unable to build prompt for event {event_id}: selection yielded no articles"
@@ -1067,6 +1196,12 @@ class PromptBuilder:
             ),
             posts,
         )
+        if (
+            not foreign_on
+            and any(capsule.is_international for capsule in selected)
+            and await self._foreign_on()
+        ):
+            capsule_block = f"{FOREIGN_CRITICAL_NOTE}\n\n{capsule_block}"
 
         # Load template from database, fallback to file-based
         template = await _get_prompt_from_db("critical", _FILE_CRITICAL_TEMPLATE)
@@ -1165,6 +1300,29 @@ class PromptBuilder:
         )
 
 
+def _metadata_language(article: Article) -> str | None:
+    """The language of a foreign article (``source_metadata.language``: its page or its feed)."""
+
+    metadata = article.source_metadata if isinstance(article.source_metadata, Mapping) else {}
+    language = metadata.get("language")
+    return str(language).strip().lower()[:8] or None if language else None
+
+
+def with_foreign_rules(template: str) -> str:
+    """Story 14.57: the factual prompt with foreign outlets that have their own text in the
+    timeline, the angles and the contradictions (``FOREIGN_FACTUAL_RULES``)."""
+
+    missing = []
+    for old, new in FOREIGN_FACTUAL_RULES:
+        if old in template:
+            template = template.replace(old, new)
+        else:
+            missing.append(old[:60])
+    if missing:
+        LOG.warning("foreign_rules_not_found", missing=missing)
+    return template
+
+
 def _coerce_spectrum(metadata: Mapping[str, object] | None) -> str:
     spectrum = None
     if metadata and isinstance(metadata, Mapping):
@@ -1199,10 +1357,15 @@ def _coerce_source_type(metadata: Mapping[str, object] | None) -> str:
     return "onbekend"
 
 
-def _article_text(article: Article) -> str:
-    """The article text; for a find of Zoek met AI (stored without text) its Dutch digest."""
+def _article_text(article: Article, *, foreign_text: bool = False) -> str:
+    """The article text; for a find of Zoek met AI (stored without text) its Dutch digest.
+
+    Of a foreign article the stored text (Story 14.57) only when it is read as a source
+    (``foreign_text``); else what the analysis read before: Google's line or the feed's intro."""
 
     content = (article.content or "").strip()
+    if article.is_international and not foreign_text:
+        content = (article.summary or "").strip()
     if content:
         return content
     metadata = article.source_metadata if isinstance(article.source_metadata, Mapping) else {}

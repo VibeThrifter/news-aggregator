@@ -455,6 +455,17 @@ def _sports_rule_applies(article_type: str | None, event_type: str | None) -> bo
     return "sports" in types and types <= {"sports", None}
 
 
+def _assignment_text(article: Article) -> str:
+    """The text the assignment reads of an item's article. Of a foreign article Google's line or
+    the feed's intro, as before its page's text was stored (Story 14.57): the rules and the
+    measured prompt were made with that."""
+
+    # getattr: the measure script passes stand-ins with only a title and a text
+    if getattr(article, "is_international", False):
+        return getattr(article, "summary", None) or ""
+    return getattr(article, "content", None) or ""
+
+
 def _are_different_sports(
     article: Article, event_articles: List[Article], event_type: str | None = None
 ) -> bool:
@@ -468,7 +479,7 @@ def _are_different_sports(
         return False
 
     # Extract text from article
-    article_text = f"{article.title or ''} {article.content or ''}"
+    article_text = f"{article.title or ''} {_assignment_text(article)}"
     article_sports = _detect_sport_category(article_text)
 
     if not article_sports:
@@ -477,7 +488,7 @@ def _are_different_sports(
     # Extract text from all event articles
     event_sports: set[str] = set()
     for event_article in event_articles:
-        event_text = f"{event_article.title or ''} {event_article.content or ''}"
+        event_text = f"{event_article.title or ''} {_assignment_text(event_article)}"
         event_sports.update(_detect_sport_category(event_text))
 
     if not event_sports:
@@ -760,9 +771,10 @@ def _prompt_candidates(
             if not sample.title:
                 continue
             snippet = ""
-            if sample.content:
-                snippet = sample.content[:150].replace("\n", " ").strip()
-                if len(sample.content) > 150:
+            sample_text = _assignment_text(sample)
+            if sample_text:
+                snippet = sample_text[:150].replace("\n", " ").strip()
+                if len(sample_text) > 150:
                     snippet += "..."
             line = f"'{sample.title}'" + (f" ({snippet})" if snippet else "")
             if show_times:

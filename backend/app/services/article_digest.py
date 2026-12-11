@@ -235,8 +235,13 @@ class ArticleDigestService:
                 raise ValueError(f"Article {article_id} not found")
             url, title = article.url, article.title
             source_name = article.source_name or "onbekende bron"
+            stored = (article.content or "").strip()
 
-        text = await self._article_text(url)
+        # The text stored when the article came in (Story 14.57); else the page, as before
+        if len(stored) >= MIN_TEXT_CHARS:
+            text: str | None = stored[: self.settings.article_digest_text_chars]
+        else:
+            text = await self._article_text(url)
         prompt = build_digest_prompt(
             await self._template(), source_name=source_name, title=title, text=text
         )

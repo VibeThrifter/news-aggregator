@@ -165,6 +165,8 @@ def _normalize_spectrum_values(json_str: str) -> str:
         "government": "overheid",
         "social media": "sociale_media",
         "social_media": "sociale_media",
+        "international": "internationaal",
+        "internationale": "internationaal",
     }
 
     # Parse JSON to normalize spectrum fields

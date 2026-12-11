@@ -747,3 +747,137 @@ def test_no_release_source_note_without_one() -> None:
     builder = PromptBuilder(settings=Settings())
     block = builder._format_article_capsules(builder._build_capsules([_article("plain", "Tekst.")]))
     assert RELEASE_SOURCE_NOTE not in block
+
+
+# Buitenlandse krant als bron (Story 14.57)
+FOREIGN_TEXT = " ".join(
+    f"Абзац {n}: Росія знову атакувала енергетику України, сотні тисяч людей без світла."
+    for n in range(25)
+)
+
+
+def _foreign(guid: str, content: str = FOREIGN_TEXT, **extra) -> Article:
+    return _article(
+        guid,
+        content,
+        summary="Росія атакувала енергетику  Ukrinform.ua",
+        is_international=True,
+        source_country="UA",
+        source_metadata={"search_country": "UA", "language": "uk"},
+        **extra,
+    )
+
+
+def test_a_foreign_text_is_read_only_with_the_switch() -> None:
+    from backend.app.llm.prompt_builder import FOREIGN_SOURCE_NOTE
+
+    builder = PromptBuilder(settings=Settings())
+    articles = [_foreign("ua"), _article("nos", "De NOS meldt stroomstoringen in Oekraïne.")]
+
+    # Off: what the analysis read before, Google's line
+    off = builder._build_capsules(articles)
+    assert off[0].text == "Росія атакувала енергетику  Ukrinform.ua" and not off[0].foreign_text
+    block = builder._format_article_capsules(off)
+    assert FOREIGN_SOURCE_NOTE not in block and "Taal:" not in block
+
+    # On: the page's text, with its language and the note
+    on = builder._build_capsules(articles, foreign_on=True)
+    assert on[0].foreign_text and on[0].body == FOREIGN_TEXT and on[0].language == "uk"
+    assert not on[1].foreign_text
+    block = builder._format_article_capsules(on)
+    assert FOREIGN_SOURCE_NOTE in block
+    assert "Land: UA (INTERNATIONAAL) | Taal: uk" in block
+    assert "сотні тисяч людей" in block
+
+
+def test_an_old_foreign_article_with_only_its_headline_stays_a_headline() -> None:
+    builder = PromptBuilder(settings=Settings())
+    old = _foreign("old", content="Росія атакувала енергетику  Ukrinform.ua")
+
+    (capsule,) = builder._build_capsules([old], foreign_on=True)
+
+    assert not capsule.foreign_text and capsule.text.startswith("Росія атакувала")
+
+
+def test_four_places_for_foreign_papers_with_text_first() -> None:
+    builder = PromptBuilder(settings=Settings(llm_prompt_article_cap=8))
+    spectra = ["links", "center", "rechts", "center-left", "center-right"]
+    dutch = [
+        _capsule(i, f"Bron {i}", hours_ago=i, spectrum=spectra[i % len(spectra)]) for i in range(10)
+    ]
+    foreign = [
+        _capsule(50 + i, f"Buitenland {i}", hours_ago=i, international=True) for i in range(6)
+    ]
+    for capsule in foreign[3:]:
+        capsule.foreign_text = True
+
+    selected = builder._select_balanced_subset(dutch + foreign, limit=8, foreign_reserve=4)
+
+    picked = [c for c in selected if c.is_international]
+    assert len(picked) == 4
+    # The three with a text, then the newest headline
+    assert sum(c.foreign_text for c in picked) == 3
+
+
+def test_the_factual_rules_take_foreign_texts_in_every_part() -> None:
+    from backend.app.llm.prompt_builder import (
+        FOREIGN_FACTUAL_RULES,
+        _FILE_FACTUAL_TEMPLATE,
+        with_foreign_rules,
+    )
+
+    template = _FILE_FACTUAL_TEMPLATE
+    assert all(old in template for old, _ in FOREIGN_FACTUAL_RULES)
+    rewritten = with_foreign_rules(template)
+    assert "NOT op in timeline" not in rewritten
+    assert "ONLY include DUTCH sources (not international) in clusters" not in rewritten
+    assert "ONLY compare DUTCH sources" not in rewritten
+    assert '"internationaal"' in rewritten
+    # What the summary says about foreign outlets stays
+    assert "INTERNATIONALE PERSPECTIEVEN" in rewritten
+
+
+async def test_the_factual_prompt_rewrites_its_rules_only_with_a_foreign_text(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    async with session_factory() as session:
+        event = Event(slug="stroom", title="Stroom", first_seen_at=datetime.now(timezone.utc))
+        session.add(event)
+        await session.flush()
+        for article in (
+            _article("nos", "De NOS meldt stroomstoringen in Oekraïne na Russische aanvallen."),
+            _foreign("ua"),
+        ):
+            session.add(article)
+            await session.flush()
+            session.add(EventArticle(event_id=event.id, article_id=article.id))
+        await session.commit()
+        event_id = event.id
+
+    off = await PromptBuilder(
+        session_factory=session_factory, settings=Settings(), foreign_as_source=False
+    ).build_factual_prompt_package(event_id)
+    on = await PromptBuilder(
+        session_factory=session_factory, settings=Settings(), foreign_as_source=True
+    ).build_factual_prompt_package(event_id)
+
+    assert "Neem internationale bronnen NIET op in timeline" in off.prompt
+    assert "сотні тисяч людей" not in off.prompt
+    assert "Neem internationale bronnen NIET op in timeline" not in on.prompt
+    assert "сотні тисяч людей" in on.prompt
+
+    # The critical analysis keeps reading the foreign article as its headline (gate 2026-12-10:
+    # with the text its Dutch findings shrank by a quarter)
+    from backend.app.llm.prompt_builder import FOREIGN_CRITICAL_NOTE, FOREIGN_SOURCE_NOTE
+
+    critical = await PromptBuilder(
+        session_factory=session_factory, settings=Settings(), foreign_as_source=True
+    ).build_critical_prompt_package(event_id, "Samenvatting.")
+    assert "сотні тисяч людей" not in critical.prompt
+    assert FOREIGN_SOURCE_NOTE not in critical.prompt
+    # ... and gives no findings for a paper it has only as a headline
+    assert FOREIGN_CRITICAL_NOTE in critical.prompt
+    critical_off = await PromptBuilder(
+        session_factory=session_factory, settings=Settings(), foreign_as_source=False
+    ).build_critical_prompt_package(event_id, "Samenvatting.")
+    assert FOREIGN_CRITICAL_NOTE not in critical_off.prompt

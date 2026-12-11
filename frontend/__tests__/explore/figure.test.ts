@@ -137,6 +137,25 @@ describe("figure", () => {
     expect(foreign?.outlets[0].textKind).toBe("digest");
   });
 
+  it("puts a foreign paper the analysis read as a source in its angle, with its stance (Story 14.57)", () => {
+    const raw = clone(DEMO_EVENT);
+    const dw = raw.articles.find((article) => article.source_name === "DW")!;
+    raw.insight!.clusters![0].sources.push({
+      title: dw.title,
+      url: dw.url,
+      spectrum: "internationaal",
+      stance: "NordVind breidt uit in Nederland",
+    });
+    // In the picture without being chosen, like a Dutch outlet
+    const figure = buildFigure(buildExploration(raw), (outlet) => isOutletShown(outlet));
+    const angle = figure.groups.find((group) => group.kind === "perspective" && group.label === "Economische kans voor het dorp");
+    const balloon = angle?.outlets.find((outlet) => outlet.outletKey === "dw");
+    expect(balloon).toMatchObject({ textKind: "stance", text: "NordVind breidt uit in Nederland" });
+    // After the Dutch outlets, and no longer under "Buitenland"
+    expect(angle?.outlets.at(-1)?.outletKey).toBe("dw");
+    expect(figure.groups.some((group) => group.kind === "foreign")).toBe(false);
+  });
+
   it("numbers markers once per event, independent of the outlets shown", () => {
     const all = buildFigure(exploration, () => true).numbers;
     const few = buildFigure(exploration, (outlet) => outlet.key === "nos").numbers;

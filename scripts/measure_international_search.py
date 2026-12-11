@@ -74,7 +74,8 @@ async def run(args: argparse.Namespace) -> None:
     country_queries = _json_dict(args.queries, "--queries")
     world_queries = _json_dict(args.world, "--world")
 
-    total = world_total = checked_total = rejected_total = page_total = no_time_total = 0
+    total = world_total = checked_total = rejected_total = page_total = 0
+    no_time_total = no_text_total = 0
     for event_id in args.event_ids:
         async with factory() as session:
             event = await session.get(Event, event_id)
@@ -114,6 +115,7 @@ async def run(args: argparse.Namespace) -> None:
             print("check: nothing to judge or switched off")
         if args.decode:
             print(f"times: {result.page_times} from the page, {result.no_time} left out (no time)")
+            print(f"text: {result.no_text} left out (page gives too few words)")
         elif any(item.time_source == "unchecked" for item in result.additions):
             print("times not checked (Google gives only the day; --decode reads the pages)")
         for item in result.additions:
@@ -143,18 +145,25 @@ async def run(args: argparse.Namespace) -> None:
         for item in result.untimed:
             print(f"  - via {item.search_country:2}  {item.outlet}  {item.title}")
             print(f"      {item.reason}")
+        if result.unreadable:
+            print("  left out without text:")
+        for item in result.unreadable:
+            print(f"  - via {item.search_country:2}  {item.outlet}  {item.title}")
+            print(f"      {item.reason}")
         total += result.articles_added
         world_total += result.world_press_added
         checked_total += result.checked
         rejected_total += len(result.rejected)
         page_total += result.page_times
         no_time_total += result.no_time
+        no_text_total += result.no_text
 
     summary = f"\n{len(args.event_ids)} item(s): would add {total} ({world_total} world press)"
     if checked_total:
         summary += f"; judged {checked_total}, other news {rejected_total}"
     if args.decode:
         summary += f"; time from the page {page_total}, left out without a time {no_time_total}"
+        summary += f", without text {no_text_total}"
     print(summary)
 
 

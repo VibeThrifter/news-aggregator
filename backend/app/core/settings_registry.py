@@ -380,6 +380,28 @@ SETTINGS: tuple[Setting, ...] = (
         cost="tokens",
     ),
     Setting(
+        "foreign_as_source",
+        "analyse",
+        "Buitenlandse krant als bron",
+        "De feitenanalyse leest de tekst van een buitenlandse krant als bron van het nieuws: in de "
+        "reconstructie, de tijdlijn, de invalshoeken en de tegenstrijdigheden. De kritische analyse "
+        "blijft over de Nederlandse bronnen gaan. Uit: alleen de kop en een korte Nederlandse kern.",
+        default=False,
+        cost="tokens",
+    ),
+    Setting(
+        "foreign_reanalyse_daily",
+        "analyse",
+        "Nieuwe analyses per dag voor een latere buitenlandse krant",
+        "Komt er na de analyse een buitenlandse krant met tekst bij, dan wordt het item nog één keer "
+        "geanalyseerd (binnen 72 uur, met de schakelaar hierboven aan).",
+        kind="number",
+        default=10,
+        minimum=0,
+        maximum=50,
+        cost="tokens",
+    ),
+    Setting(
         "documents_in_analysis",
         "analyse",
         "Overheidsstukken in de analyse",

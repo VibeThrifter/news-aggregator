@@ -214,6 +214,9 @@ export interface ExploreOutlet {
   foundVoice?: boolean;
   /** Added by the reader (a source of their own, own.ts): not part of the analysis */
   own?: boolean;
+  /** A foreign paper the analysis read as a source (it gave it an angle, Story 14.57): in the
+   * picture by default, like a Dutch outlet */
+  asSource?: boolean;
   /** A talk show (Story 14.46): only an outlet of the picture when the analysis read its part */
   talkshow?: boolean;
   /** The sender of a press release (Story 14.56): a source of the news, no medium */

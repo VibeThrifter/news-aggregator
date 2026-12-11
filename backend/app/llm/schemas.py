@@ -7,7 +7,10 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator, model_validator
 
-SpectrumLabel = Literal["mainstream", "links", "rechts", "alternatief", "overheid", "sociale_media"]
+# "internationaal": a foreign outlet read as a source (Story 14.57); it has no Dutch spectrum
+SpectrumLabel = Literal[
+    "mainstream", "links", "rechts", "alternatief", "overheid", "sociale_media", "internationaal"
+]
 ClaimPresentation = Literal["feit", "advies", "mening", "voorspelling"]
 
 # The LLM sometimes escapes its JSON twice: the summary then holds a backslash + n and a
