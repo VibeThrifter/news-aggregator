@@ -56,6 +56,7 @@ from backend.app.nlp.gazetteer import (
     get_gazetteer,
 )
 from backend.app.services.event_entity_service import latest_titles, title_query
+from backend.app.services.release_flags import not_release_clause
 
 logger = get_logger(__name__).bind(component="EventPlacesService")
 
@@ -629,6 +630,7 @@ class EventPlacesService:
                 .where(
                     EventArticle.event_id.in_(list(inputs)),
                     or_(Article.is_international.is_(False), Article.is_international.is_(None)),
+                    not_release_clause(),
                 )
                 .order_by(EventArticle.event_id, Article.id)
             )

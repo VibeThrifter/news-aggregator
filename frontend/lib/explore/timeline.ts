@@ -72,6 +72,8 @@ export function firstReporters(input: ExploreInput, options: { includeInternatio
     if (article.isInternational && !options.includeInternational) continue;
     // A talk show discusses the news; it has its own row in the Tijdlijn (Story 14.46)
     if (article.talkshow) continue;
+    // A press release (Story 14.56) is no report of an outlet; the Tijdlijn shows it as a document
+    if (article.release) continue;
     if (!article.publishedAt) continue;
     const t = Date.parse(article.publishedAt);
     if (Number.isNaN(t)) continue;

@@ -5,7 +5,7 @@ import { ChevronDown, Newspaper } from "lucide-react";
 
 import { biasByOutlet } from "@/lib/explore/bias";
 import { linkHost, sharedLinks, type SharedLink } from "@/lib/explore/links";
-import { kamervragenByArticle, pressQuotesByArticle, sponsoredLabel, type PressQuote } from "@/lib/explore/official";
+import { kamervragenByArticle, pressQuotesByArticle, pressReleasesOf, sponsoredLabel, type PressQuote } from "@/lib/explore/official";
 import { OWNERSHIP_TYPE_LABELS } from "@/lib/explore/media-landscape";
 import { postCountLabel, postPlatforms, postsOf } from "@/lib/explore/posts";
 import type { ExploreArticle } from "@/lib/explore/types";
@@ -110,6 +110,22 @@ function ArticleTraces({ article, press, questions }: { article: ExploreArticle;
   );
 }
 
+/** A press release about this news: when, who sent it and its title; never an outlet or an article. */
+function ReleaseRow({ document }: { document: EventDocument }) {
+  const published = parseIsoDate(document.published_at);
+  return (
+    <li className="flex gap-2 text-sm">
+      <span className="w-24 shrink-0 pt-0.5 text-xs text-ink-400">{published ? timeFormatter.format(published) : ""}</span>
+      <span className="min-w-0 flex-1">
+        <a href={document.url} target="_blank" rel="noopener noreferrer" className="font-medium text-ink-900 underline-offset-2 hover:underline">
+          {document.title}
+        </a>
+        {document.location ? <span className="mt-0.5 block text-xs text-ink-600">{document.location}</span> : null}
+      </span>
+    </li>
+  );
+}
+
 /** A page that articles of several outlets link to: the source they share. */
 function SharedLinkRow({ link }: { link: SharedLink }) {
   const path = link.url.replace(/^https?:\/\/[^/]+/, "");
@@ -152,6 +168,11 @@ export function SourcesRow() {
   const questions = useMemo(() => kamervragenByArticle(input.documents), [input.documents]);
   // Posts on X and Bluesky (Story 14.50): a source of the news, never counted as an outlet or article
   const posts = useMemo(() => postsOf(input), [input]);
+  // Press releases about this news (Stories 14.34/14.40): a source too, listed under the outlets
+  const releases = useMemo(
+    () => pressReleasesOf(input.documents, input.articles.flatMap((article) => (article.release ? [article.release.url] : []))),
+    [input.documents, input.articles],
+  );
 
   return (
     <section aria-label="Bronnen en artikelen" className="rounded-2xl border border-paper-300 bg-paper-50">
@@ -169,6 +190,7 @@ export function SourcesRow() {
             {input.articles.length === 1 ? "artikel" : "artikelen"}
             {copied.size > 0 ? ` · ${copied.size} met dezelfde tekst` : ""}
             {shared.length > 0 ? ` · ${shared.length} ${shared.length === 1 ? "pagina" : "pagina's"} die meer bronnen linken` : ""}
+            {releases.length > 0 ? ` · ${releases.length} ${releases.length === 1 ? "persbericht" : "persberichten"}` : ""}
             {posts.length > 0 ? ` · ${postCountLabel(posts)}` : ""}
           </span>
         </span>
@@ -194,6 +216,7 @@ export function SourcesRow() {
                 <div className="flex flex-wrap items-center gap-2">
                   <OutletChip outletKey={outlet.key} />
                   {outlet.isInternational ? <span aria-hidden="true">{getCountryFlag(outlet.country)}</span> : null}
+                  {outlet.release ? <Tag>persbericht</Tag> : null}
                   {type && type !== "unknown" ? (
                     <Tag tone={type === "state" ? "red" : type === "public" ? "blue" : "neutral"}>{OWNERSHIP_TYPE_LABELS[type]}</Tag>
                   ) : null}
@@ -237,6 +260,16 @@ export function SourcesRow() {
               </li>
             );
           })}
+          {releases.length > 0 && !demo ? (
+            <li className="space-y-1.5 py-3">
+              <h3 className="font-serif text-sm font-semibold text-ink-900">{releases.length === 1 ? "Persbericht" : "Persberichten"}</h3>
+              <ul className="space-y-1.5">
+                {releases.map((document) => (
+                  <ReleaseRow key={document.url} document={document} />
+                ))}
+              </ul>
+            </li>
+          ) : null}
           {posts.length > 0 ? (
             <li className="space-y-1.5 py-3">
               <h3 className="font-serif text-sm font-semibold text-ink-900">Op {postPlatforms(posts)}</h3>

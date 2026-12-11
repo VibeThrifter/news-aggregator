@@ -161,6 +161,8 @@ class BiasRequestService:
                       and length(btrim(coalesce(a.content, ''))) > 0
                       -- a talk show piece is written by AI (Story 14.46): no sentences of an outlet
                       and coalesce(a.source_metadata->>'media_type', '') <> 'talkshow'
+                      -- a press release (Story 14.56) is the sender's text, no outlet's
+                      and coalesce(a.source_metadata->>'media_type', '') <> 'persbericht'
                       and not exists (
                           select 1 from article_bias_analyses b where b.article_id = a.id
                       )

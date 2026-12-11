@@ -418,6 +418,8 @@ select ea.id as link_id, ea.event_id, ea.article_id, ea.scoring_breakdown,
 from event_articles ea
 join articles a on a.id = ea.article_id
 where ea.event_id = any(:event_ids)
+  -- a press release as a source (Story 14.56): what an article takes from it is in quoted_by
+  and coalesce(a.source_metadata->>'media_type', '') <> 'persbericht'
 """
 
 SET_COPY_SQL = """

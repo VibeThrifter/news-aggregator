@@ -26,6 +26,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.db.models import Article, Event, EventArticle
+from backend.app.services.release_flags import not_release_clause
 from backend.app.services.talkshow_flags import not_talkshow_clause
 
 # An item merged into an item that was merged in turn: follow at most this many steps to the item
@@ -287,6 +288,7 @@ async def _dutch_headlines(
                 EventArticle.event_id.in_(list(event_ids)),
                 Article.is_international.is_(False),
                 not_talkshow_clause(),
+                not_release_clause(),
             )
             .order_by(Article.published_at.asc().nulls_last(), Article.id.asc())
         )

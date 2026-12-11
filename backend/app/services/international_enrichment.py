@@ -1779,7 +1779,11 @@ class InternationalEnrichmentService:
         articles: list[DutchArticle] = []
         for row in (await session.execute(stmt)).all():
             metadata = row.source_metadata if isinstance(row.source_metadata, dict) else {}
-            if row.is_international or metadata.get("talkshow"):
+            if (
+                row.is_international
+                or metadata.get("talkshow")
+                or metadata.get("media_type") == "persbericht"
+            ):
                 continue
             articles.append(
                 DutchArticle(
@@ -1844,7 +1848,12 @@ class InternationalEnrichmentService:
             keys |= _outlet_keys(_extract_domain(row.url or ""), row.source_name)
             if metadata.get("world_press"):
                 has_world_press = True
-            if not row.is_international and not metadata.get("talkshow") and row.source_name:
+            if (
+                not row.is_international
+                and not metadata.get("talkshow")
+                and metadata.get("media_type") != "persbericht"
+                and row.source_name
+            ):
                 dutch.add(row.source_name.strip().lower())
         return ItemSources(
             outlet_keys=keys, dutch_outlets=len(dutch), has_world_press=has_world_press

@@ -102,6 +102,7 @@ class ArticleEnrichmentService:
         """
 
         from backend.app.nlp.classify import classify_event_type_llm
+        from backend.app.services.release_flags import not_release_clause
         from backend.app.services.talkshow_flags import not_talkshow_clause
 
         published = func.coalesce(Article.published_at, Article.fetched_at)
@@ -112,6 +113,7 @@ class ArticleEnrichmentService:
             .where(Article.is_international.is_(False))
             # A talk show piece takes the type of its news item (Story 14.46)
             .where(not_talkshow_clause())
+            .where(not_release_clause())
             .order_by(published.desc(), Article.fetched_at.desc())
             .limit(limit)
         )

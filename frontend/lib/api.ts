@@ -912,7 +912,8 @@ export async function getExploration(identifier: string | number): Promise<RawEx
         articles ( id, title, url, source_name, published_at, is_international, source_country,
                    spectrum:source_metadata->spectrum, digest:source_metadata->digest,
                    links:source_metadata->links, title_history:source_metadata->title_history,
-                   sponsored:source_metadata->sponsored, talkshow:source_metadata->talkshow )
+                   sponsored:source_metadata->sponsored, talkshow:source_metadata->talkshow,
+                   release:source_metadata->press_release )
       ),
       llm_insights ( ${INSIGHT_COLUMNS} )
     `)
@@ -948,6 +949,8 @@ export async function getExploration(identifier: string | number): Promise<RawEx
       sponsored: article.sponsored ?? null,
       // A talk show part (Story 14.46); its piece (articles.summary) is loaded below, only for these
       talkshow: article.talkshow ?? null,
+      // A press release as a source of the news (Story 14.56): its own address and sender
+      release: article.release ?? null,
       // Added for a missing voice (Story 14.10): what was found, on the link of this event
       found: found ?? null,
       // The same text as other articles of this event (Story 14.27)

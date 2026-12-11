@@ -721,3 +721,29 @@ def test_few_articles_show_more_links() -> None:
     many = builder._build_capsules([article] * 10)
     _share_link_room(many)
     assert all(len(c.links) == PROMPT_LINKS_PER_ARTICLE for c in many)
+
+
+def test_a_press_release_as_a_source_reads_as_the_senders_text() -> None:
+    """Story 14.56: a release in the item as an article of its sender says what it is."""
+    from backend.app.llm.prompt_builder import RELEASE_SOURCE_NOTE
+
+    builder = PromptBuilder(settings=Settings())
+    release = _article(
+        "om",
+        "De politie heeft woensdag drie verdachten aangehouden in het onderzoek naar stemfraude.",
+        source_metadata={"media_type": "persbericht", "press_release": {"url": "https://www.om.nl/x"}},
+    )
+    plain = _article("plain", "Twee raadsleden zijn opgepakt.")
+
+    block = builder._format_article_capsules(builder._build_capsules([release, plain]))
+
+    assert RELEASE_SOURCE_NOTE in block
+    assert "Type: persbericht" in block
+
+
+def test_no_release_source_note_without_one() -> None:
+    from backend.app.llm.prompt_builder import RELEASE_SOURCE_NOTE
+
+    builder = PromptBuilder(settings=Settings())
+    block = builder._format_article_capsules(builder._build_capsules([_article("plain", "Tekst.")]))
+    assert RELEASE_SOURCE_NOTE not in block

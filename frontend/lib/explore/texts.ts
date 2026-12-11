@@ -104,7 +104,7 @@ export interface VoiceRow {
  * only named. Most interesting first: a voice one outlet lets speak and another only names.
  */
 export function voiceRows(input: ExploreInput): VoiceRow[] {
-  const outlets = input.outlets.filter((outlet) => !outlet.isInternational && !outlet.talkshow);
+  const outlets = input.outlets.filter((outlet) => !outlet.isInternational && !outlet.talkshow && !outlet.release);
   const rows: VoiceRow[] = [];
   for (const voice of input.coverage?.voices ?? []) {
     const cells = new Map<string, CoverageCell>();

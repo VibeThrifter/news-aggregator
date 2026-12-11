@@ -370,6 +370,16 @@ SETTINGS: tuple[Setting, ...] = (
         cost="tokens",
     ),
     Setting(
+        "release_as_source",
+        "analyse",
+        "Persbericht als bron",
+        "Een persbericht dat bij een nieuwsitem hoort (geciteerd, of erover met een hoge score), "
+        "staat als bron van de afzender tussen de media en de analyse leest het. Uit: het staat "
+        "alleen in de Tijdlijn en onder de bronnen.",
+        default=True,
+        cost="tokens",
+    ),
+    Setting(
         "documents_in_analysis",
         "analyse",
         "Overheidsstukken in de analyse",

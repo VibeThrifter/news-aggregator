@@ -266,6 +266,7 @@ ITEM_ARTICLES_SQL = """
 SELECT a.id, a.url, a.title, left(a.content, :chars) AS content, a.source_name, a.published_at
 FROM event_articles ea JOIN articles a ON a.id = ea.article_id
 WHERE ea.event_id = :id AND NOT a.is_international
+  AND coalesce(a.source_metadata->>'media_type', '') <> 'persbericht'
 """
 
 WINDOW_ARTICLES_SQL = """
@@ -273,6 +274,7 @@ SELECT a.id, a.url, a.title, left(a.content, :chars) AS content, a.source_name, 
 FROM articles a
 WHERE NOT a.is_international AND a.published_at >= :start AND a.published_at < :end
   AND length(a.content) > 200
+  AND coalesce(a.source_metadata->>'media_type', '') <> 'persbericht'
   AND NOT EXISTS (SELECT 1 FROM event_articles ea WHERE ea.article_id = a.id AND ea.event_id = :id)
 """
 
@@ -293,6 +295,7 @@ WITH dutch AS (
     FROM event_articles ea JOIN articles a ON a.id = ea.article_id
     LEFT JOIN news_sources s ON s.display_name = a.source_name
     WHERE NOT a.is_international
+      AND coalesce(a.source_metadata->>'media_type', '') <> 'persbericht'
     GROUP BY ea.event_id
 )
 SELECT e.id, e.first_seen_at, e.loose_since, coalesce(d.outlets, 0) AS outlets,

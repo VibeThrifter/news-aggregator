@@ -105,6 +105,15 @@ export interface ExploreArticle {
   ownId?: string;
   /** A part of a talk show about this news (Story 14.46): an AI piece from the captions, no article text */
   talkshow?: ExploreTalkshow | null;
+  /** A press release as a source of this news (Story 14.56): the sender's own text */
+  release?: ExploreRelease | null;
+}
+
+/** source_metadata.press_release: a press release that stands in the news as an article of its sender */
+export interface ExploreRelease {
+  /** The release's own address (the article's address carries the news item) */
+  url: string;
+  sender: string;
 }
 
 /**
@@ -207,6 +216,8 @@ export interface ExploreOutlet {
   own?: boolean;
   /** A talk show (Story 14.46): only an outlet of the picture when the analysis read its part */
   talkshow?: boolean;
+  /** The sender of a press release (Story 14.56): a source of the news, no medium */
+  release?: boolean;
 }
 
 export interface ExploreEventMeta {

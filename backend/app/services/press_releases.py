@@ -56,7 +56,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ..core.config import get_settings
-from ..db.models import EventDocument, PressRelease
+from ..db.models import Article, Event, EventArticle, EventDocument, PressRelease
 from ..db.session import get_sessionmaker
 from .copy_detection import (
     MIN_RUN_GRAMS,
@@ -67,6 +67,7 @@ from .copy_detection import (
     covered_words,
     text_print,
 )
+from .release_flags import RELEASE_MEDIA_TYPE, release_as_source_on
 from .release_sites import (
     POLITIE_MAX_OFFSET,
     POLITIE_PAGE,
@@ -117,6 +118,14 @@ BOILER_CACHE_SECONDS = 3600
 # TOPIC_MIN (TOPIC_KEEP for one that has it already, so a refit does not take it away again)
 TOPIC_MIN = 0.30
 TOPIC_KEEP = 0.25
+# Story 14.56: a release is a source (an article of its sender) of the one news item it belongs to
+# best, when an article there quotes it or its topic score is at least SOURCE_TOPIC_MIN. Seen on
+# 2026-12-09: below that the Politie's fireworks releases joined every fireworks item at 0.30-0.39
+# (own judgement: of the 14 releases above the rule, 13 belong to their item). Not for a sender
+# whose releases are not about news (Ajax), and only for news first seen within SOURCE_MAX_AGE.
+SOURCE_TOPIC_MIN = 0.40
+SOURCE_SKIP_PUBLISHERS = frozenset({"ajax"})
+SOURCE_MAX_AGE = timedelta(days=7)
 # Articles from a day before the release (the news often comes out before the page) to AFTER
 TOPIC_BEFORE = timedelta(days=1)
 # A release in at most this many news items (one news split in two items)
@@ -288,6 +297,55 @@ def topic_events(
     return {event: round(score, 3) for event, score in chosen[:TOPIC_MAX_EVENTS]}
 
 
+def source_event(
+    publisher: str, per_event: dict[int, dict[int, Any]], about: dict[int, float]
+) -> int | None:
+    """Story 14.56: the one news item a release is a source of: the item where the most articles
+    quote it, else where its topic score is highest; quoted, or a score of SOURCE_TOPIC_MIN."""
+
+    if publisher in SOURCE_SKIP_PUBLISHERS:
+        return None
+    candidates = [
+        (len(per_event.get(event_id, {})), about.get(event_id, 0.0), -event_id)
+        for event_id in set(per_event) | set(about)
+        if per_event.get(event_id) or about.get(event_id, 0.0) >= SOURCE_TOPIC_MIN
+    ]
+    if not candidates:
+        return None
+    return -max(candidates)[2]
+
+
+def release_article(release: Any, event_id: int, *, now: datetime) -> Article:
+    """The release as an article of its sender in one news item. The address carries the item
+    (``#nieuws-<id>``): ``articles.url`` is unique, and one release may move to another item."""
+
+    sender = (release.organisation or release.publisher or "Persbericht").strip()
+    url = f"{release.url}#nieuws-{event_id}"
+    return Article(
+        guid=f"persbericht:{event_id}:{release.url}"[:255],
+        url=url[:1024],
+        title=(release.title or sender)[:512],
+        summary=None,
+        content=release.text,
+        source_name=sender[:255],
+        source_metadata={
+            "name": sender,
+            "media_type": RELEASE_MEDIA_TYPE,
+            "language": "nl",
+            "press_release": {
+                "url": release.url,
+                "publisher": release.publisher,
+                "sender": sender,
+            },
+        },
+        published_at=release.published_at,
+        fetched_at=now,
+        enriched_at=now,
+        is_international=False,
+        source_country="NL",
+    )
+
+
 # ---------------------------------------------------------------------------------------------
 # Database
 
@@ -297,6 +355,8 @@ FROM articles a
 JOIN event_articles ea ON ea.article_id = a.id
 WHERE NOT a.is_international AND a.published_at >= :start AND a.published_at < :end
   AND length(a.content) > 200
+  -- a press release as a source (Story 14.56) is never compared with releases
+  AND coalesce(a.source_metadata->>'media_type', '') <> 'persbericht'
 """
 
 # What the topic vectorizer learns from: the Dutch articles of TOPIC_CORPUS_DAYS
@@ -304,6 +364,7 @@ TOPIC_CORPUS_SQL = """
 SELECT a.title, left(a.content, :chars) AS content
 FROM articles a
 WHERE NOT a.is_international AND a.published_at >= :start AND length(a.content) > 200
+  AND coalesce(a.source_metadata->>'media_type', '') <> 'persbericht'
 """
 
 
@@ -577,7 +638,8 @@ class PressReleasesService:
         """Compare the releases of the last ``days`` days with the articles around them and put
         the ones that are quoted in their news items, and those that are about news (14.40)."""
 
-        stats = {"releases": 0, "quoted": 0, "articles": 0, "events": 0, "about": 0}
+        stats = {"releases": 0, "quoted": 0, "articles": 0, "events": 0, "about": 0, "sources": 0}
+        on = await release_as_source_on()
         since = datetime.now(timezone.utc) - timedelta(days=days)
         async with self._sessions()() as session:
             releases = (
@@ -622,6 +684,9 @@ class PressReleasesService:
             about = topics.get(release.url, {})
             async with self._sessions()() as session:
                 await self._store(session, release, per_event, about)
+                stats["sources"] = stats.get("sources", 0) + await self._sync_source(
+                    session, release, source_event(release.publisher, per_event, about), on=on
+                )
                 await session.commit()
             if per_event:
                 stats["quoted"] += 1
@@ -673,6 +738,78 @@ class PressReleasesService:
                     set_={"source": SOURCE, "doc_type": "Persbericht", "details": details},
                 )
             )
+
+    async def _sync_source(
+        self, session: AsyncSession, release: PressRelease, event_id: int | None, *, on: bool
+    ) -> int:
+        """Story 14.56: the release as an article of its sender in the news item ``event_id``,
+        and in no other; with the switch off in none. Returns 1 when an article was written.
+
+        No embedding and no tf-idf, so the item's centroid and clustering stay, and
+        ``last_updated_at`` stays too (as a talk show piece). A news item older than
+        ``SOURCE_MAX_AGE`` gets none, but keeps the one it has."""
+
+        wanted = event_id if on else None
+        existing = (
+            await session.execute(
+                select(Article.id, EventArticle.event_id)
+                .join(EventArticle, EventArticle.article_id == Article.id)
+                .where(Article.source_metadata["press_release"]["url"].as_string() == release.url)
+            )
+        ).all()
+        kept = False
+        for article_id, linked_event in existing:
+            if linked_event == wanted:
+                kept = True
+                continue
+            await session.execute(delete(EventArticle).where(EventArticle.article_id == article_id))
+            await session.execute(delete(Article).where(Article.id == article_id))
+            await session.execute(
+                Event.__table__.update()
+                .where(Event.id == linked_event, Event.article_count > 0)
+                .values(
+                    article_count=Event.article_count - 1, last_updated_at=Event.last_updated_at
+                )
+            )
+            logger.info("press_release_source_removed", url=release.url, event_id=linked_event)
+        # One that lost its link (the item was merged away) is taken away too
+        await session.execute(
+            delete(Article).where(
+                Article.source_metadata["press_release"]["url"].as_string() == release.url,
+                ~select(EventArticle.id).where(EventArticle.article_id == Article.id).exists(),
+            )
+        )
+        if wanted is None or kept or not release.text.strip():
+            return 0
+        event = await session.get(Event, wanted)
+        now = datetime.now(timezone.utc)
+        if event is None or event.archived_at is not None:
+            return 0
+        first_seen = event.first_seen_at
+        if first_seen is not None and first_seen.tzinfo is None:
+            first_seen = first_seen.replace(tzinfo=timezone.utc)
+        if first_seen is not None and now - first_seen > SOURCE_MAX_AGE:
+            return 0
+        article = release_article(release, wanted, now=now)
+        article.event_type = event.event_type
+        session.add(article)
+        await session.flush()
+        session.add(
+            EventArticle(
+                event_id=wanted,
+                article_id=article.id,
+                similarity_score=0.0,
+                scoring_breakdown={"source": SOURCE},
+                linked_at=now,
+            )
+        )
+        await session.execute(
+            Event.__table__.update()
+            .where(Event.id == wanted)
+            .values(article_count=Event.article_count + 1, last_updated_at=Event.last_updated_at)
+        )
+        logger.info("press_release_source_added", url=release.url, event_id=wanted)
+        return 1
 
     async def run(
         self,

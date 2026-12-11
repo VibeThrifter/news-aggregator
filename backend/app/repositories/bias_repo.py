@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.core.logging import get_logger
 from backend.app.db.models import ArticleBiasAnalysis, EventArticle
+from backend.app.services.release_flags import not_release_clause
 from backend.app.services.talkshow_flags import not_talkshow_clause
 
 logger = get_logger(__name__)
@@ -83,6 +84,7 @@ class BiasRepository:
             .where(Article.content != "")
             # A talk show piece is written by AI (Story 14.46): no sentences of an outlet
             .where(not_talkshow_clause())
+            .where(not_release_clause())
             .order_by(desc(Article.created_at))
             .limit(limit)
         )

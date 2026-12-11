@@ -236,7 +236,9 @@ class EventAssignmentResult:
 def _newspaper(international: bool | None, metadata: Mapping | None) -> bool:
     metadata = metadata if isinstance(metadata, Mapping) else {}
     talkshow = metadata.get("media_type") == TALKSHOW_MEDIA_TYPE or bool(metadata.get("talkshow"))
-    return not international and not talkshow and not metadata.get("supplementary")
+    # A press release (Story 14.56) is the sender's own text, never a newspaper
+    release = metadata.get("media_type") == "persbericht"
+    return not international and not talkshow and not release and not metadata.get("supplementary")
 
 
 def is_newspaper_article(article: Article) -> bool:

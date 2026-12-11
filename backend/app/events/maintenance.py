@@ -219,7 +219,8 @@ def first_moment(articles: Sequence[Article]) -> datetime | None:
     def own(article: Article) -> bool:
         metadata = article.source_metadata or {}
         talkshow = is_talkshow_article(article) or bool(metadata.get("talkshow"))
-        return not article.is_international and not talkshow
+        release = metadata.get("media_type") == "persbericht"  # Story 14.56
+        return not article.is_international and not talkshow and not release
 
     pool = [article for article in articles if own(article)] or list(articles)
     moments = [value for value in (moment(article) for article in pool) if value is not None]
@@ -248,7 +249,8 @@ def refresh_seed_text(event: Event, departed: Sequence[Article], rest: Sequence[
     def own(article: Article) -> bool:
         metadata = article.source_metadata or {}
         talkshow = is_talkshow_article(article) or bool(metadata.get("talkshow"))
-        return not article.is_international and not talkshow
+        release = metadata.get("media_type") == "persbericht"  # Story 14.56
+        return not article.is_international and not talkshow and not release
 
     far = datetime.max.replace(tzinfo=timezone.utc)
 

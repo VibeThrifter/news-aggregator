@@ -176,3 +176,52 @@ def test_topic_scores_find_the_same_news_and_not_other_news():
     r, a = vectorizer.transform([release]), vectorizer.transform([same, other])
     scores = (r @ a.T).toarray()[0]
     assert scores[0] > 0.3 > scores[1]
+
+
+# --- Story 14.56: a release as a source of one news item ----------------------------------------
+
+from backend.app.services.press_releases import (  # noqa: E402
+    SOURCE_TOPIC_MIN,
+    release_article,
+    source_event,
+)
+from backend.app.services.release_flags import (  # noqa: E402
+    RELEASE_MEDIA_TYPE,
+    is_release_article,
+)
+
+
+def test_source_event_prefers_the_item_whose_articles_quote_it():
+    per_event = {7: {1: object()}, 9: {2: object(), 3: object()}}
+    assert source_event("om", per_event, {7: 0.6, 9: 0.31}) == 9
+
+
+def test_source_event_takes_the_best_topic_score_above_the_gate():
+    assert source_event("politie", {}, {4: 0.45, 5: 0.66, 6: 0.39}) == 5
+    # Under the gate and not quoted: no source (the fireworks releases of 2026-12-09)
+    assert source_event("politie", {}, {4: SOURCE_TOPIC_MIN - 0.01}) is None
+
+
+def test_source_event_never_for_ajax():
+    assert source_event("ajax", {3: {1: object()}}, {}) is None
+
+
+def test_release_article_is_the_senders_article_in_one_item():
+    release = SimpleNamespace(
+        url="https://www.om.nl/actueel/nieuws/2026/12/09/stemfraude",
+        publisher="om",
+        organisation="Openbaar Ministerie",
+        title="Nieuwe aanhoudingen in onderzoek naar stemfraude Gorinchem",
+        text="De politie heeft woensdag drie verdachten aangehouden.",
+        published_at=datetime(2026, 12, 9, 12, 30, tzinfo=timezone.utc),
+    )
+    now = datetime(2026, 12, 9, 18, 0, tzinfo=timezone.utc)
+    article = release_article(release, 13411, now=now)
+    assert article.source_name == "Openbaar Ministerie"
+    assert article.url.endswith("#nieuws-13411")
+    assert article.source_metadata["media_type"] == RELEASE_MEDIA_TYPE
+    assert article.source_metadata["press_release"]["url"] == release.url
+    # No embedding, no tf-idf: clustering never sees it; enriched, so the catch-up leaves it
+    assert article.embedding is None and article.tfidf_vector is None
+    assert article.enriched_at == now
+    assert is_release_article(article)

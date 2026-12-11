@@ -16,6 +16,7 @@ import type {
   ExploreAvailability,
   ExploreInput,
   ExploreOutlet,
+  ExploreRelease,
   ExploreTalkshow,
   FoundVoice,
   HeadlineChange,
@@ -45,6 +46,8 @@ export interface RawExploreArticle {
   summary?: string | null;
   /** source_metadata.talkshow: a talk show part about this news (Story 14.46), see TalkshowPart */
   talkshow?: unknown;
+  /** source_metadata.press_release: a press release as a source of this news (Story 14.56) */
+  release?: unknown;
   /** event_articles.scoring_breakdown.found_voice: added for a missing voice (AI search, approved) */
   found?: { perspective?: unknown; who?: unknown; gist?: unknown; gap_key?: unknown } | null;
   /** event_articles.scoring_breakdown.copy: the same text as other articles (Story 14.27) */
@@ -213,6 +216,16 @@ export function parseTalkshow(value: unknown, summary: string | null | undefined
   };
 }
 
+/** A press release as a source (Story 14.56): its own address and sender, or null. */
+export function parseRelease(value: unknown, sourceName: string | null | undefined): ExploreRelease | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, unknown>;
+  const url = text(raw.url, 2048);
+  if (!url || !/^https?:\/\//.test(url)) return null;
+  const sender = text(raw.sender, 255) ?? text(sourceName, 255) ?? urlHost(url) ?? "Persbericht";
+  return { url, sender };
+}
+
 function resolveProfile(article: RawExploreArticle): OutletProfile | null {
   if (article.is_international) {
     return findOutletByUrl(article.url) ?? findOutletByName(article.source_name);
@@ -233,9 +246,15 @@ export function buildExploreInput(raw: RawExploration): ExploreInput {
   for (const rawArticle of sortedArticles) {
     // A talk show (Story 14.46) is a programme, never a newspaper of the media landscape
     const talkshow = parseTalkshow(rawArticle.talkshow, rawArticle.summary);
-    const profile = talkshow ? null : resolveProfile(rawArticle);
-    const name = talkshow?.programme ?? profile?.name ?? rawArticle.source_name ?? (urlHost(rawArticle.url) || "Onbekende bron");
-    const key = talkshow ? `talkshow-${slugify(name) || rawArticle.id}` : (profile?.key ?? (slugify(name) || `bron-${rawArticle.id}`));
+    // A press release (Story 14.56) is a source of its sender, never an outlet of the media landscape
+    const release = talkshow ? null : parseRelease(rawArticle.release, rawArticle.source_name);
+    const profile = talkshow || release ? null : resolveProfile(rawArticle);
+    const name = talkshow?.programme ?? release?.sender ?? profile?.name ?? rawArticle.source_name ?? (urlHost(rawArticle.url) || "Onbekende bron");
+    const key = talkshow
+      ? `talkshow-${slugify(name) || rawArticle.id}`
+      : release
+        ? `persbericht-${slugify(name) || rawArticle.id}`
+        : (profile?.key ?? (slugify(name) || `bron-${rawArticle.id}`));
     const isInternational = Boolean(rawArticle.is_international);
     const spectrum = parseSpectrum(rawArticle.spectrum) ?? profile?.spectrum ?? null;
 
@@ -244,7 +263,7 @@ export function buildExploreInput(raw: RawExploration): ExploreInput {
       outlet = {
         key,
         name,
-        domain: profile?.domains[0] ?? (urlHost(rawArticle.url) || null),
+        domain: profile?.domains[0] ?? (urlHost(release?.url ?? rawArticle.url) || null),
         isInternational,
         country: rawArticle.source_country ?? profile?.country ?? (isInternational ? null : "NL"),
         spectrum: typeof spectrum === "number" ? spectrum : null,
@@ -255,6 +274,7 @@ export function buildExploreInput(raw: RawExploration): ExploreInput {
         firstPublishedAt: rawArticle.published_at ?? null,
         profile,
         ...(talkshow ? { talkshow: true } : {}),
+        ...(release ? { release: true } : {}),
       };
       outlets.set(key, outlet);
     }
@@ -265,7 +285,7 @@ export function buildExploreInput(raw: RawExploration): ExploreInput {
     articles.push({
       id: rawArticle.id,
       title: rawArticle.title,
-      url: rawArticle.url,
+      url: release?.url ?? rawArticle.url,
       urlKey: normalizeUrl(rawArticle.url),
       fingerprint: urlFingerprint(rawArticle.url),
       outletKey: key,
@@ -280,6 +300,7 @@ export function buildExploreInput(raw: RawExploration): ExploreInput {
       titleHistory: parseTitleHistory(rawArticle.title_history),
       sponsored: parseSponsored(rawArticle.sponsored),
       ...(talkshow ? { talkshow } : {}),
+      ...(release ? { release } : {}),
     });
   }
 

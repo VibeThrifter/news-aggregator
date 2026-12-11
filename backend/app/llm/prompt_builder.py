@@ -37,6 +37,11 @@ from backend.app.services.document_texts import (
 from backend.app.services.event_stories import other_story_news
 from backend.app.services.link_reading import links_on, read_links, reading_line
 from backend.app.services.llm_config_service import get_llm_config_service
+from backend.app.services.release_flags import (
+    RELEASE_MEDIA_TYPE,
+    not_release_clause,
+    release_as_source_on,
+)
 from backend.app.services.social_posts import PLATFORM_NAMES, POST_SOURCES
 from backend.app.services.talkshow_flags import not_talkshow_clause, reanalyse_on
 
@@ -165,6 +170,20 @@ RELEASE_NOTE = (
     'persbericht van het OM"), niet als vaststaand feit. Leg het naast de artikelen: wat nemen ze '
     "over, wat laten ze weg, waar wijken ze af. Wat in een persbericht staat dat later verscheen "
     "dan een artikel, ontbreekt niet in dat artikel."
+)
+
+# Story 14.56: a press release that stands in the news item as an article of its sender (owner
+# 2026-12-09: "Het moet als bron behandeld worden", like a talk show)
+RELEASE_SOURCE_NOTE = (
+    'Persbericht als bron: een bron met "Type: persbericht" is de eigen tekst van een '
+    "afzender (een ministerie, het OM, de politie, een rechtbank, het CBS of een andere), geen "
+    "journalistiek. Het is een bron van dit nieuws: neem de afzender op bij de invalshoeken en "
+    "bij wie er aan het woord is, met zijn eigen versie. Schrijf alles wat erin staat toe aan de "
+    'afzender ("volgens het OM", "meldt de politie in een persbericht"), nooit als vaststaand '
+    "feit, en een medium dat het overneemt, bevestigt het niet. Leg het naast de artikelen: wat "
+    "nemen ze over, wat laten ze weg, waar wijken ze af. Vraag van een persbericht geen hoor en "
+    "wederhoor, en wat in een persbericht staat dat later verscheen dan een artikel, ontbreekt "
+    "niet in dat artikel."
 )
 
 # Story 14.50: posts on X, Bluesky and Mastodon about the news (event_documents source "x",
@@ -525,7 +544,12 @@ class PromptBuilder:
         for row in (await session.execute(stmt)).all():
             metadata = row.source_metadata if isinstance(row.source_metadata, dict) else {}
             title = " ".join((row.title or "").split())
-            if row.is_international or metadata.get("talkshow") or not title:
+            if (
+                row.is_international
+                or metadata.get("talkshow")
+                or metadata.get("media_type") == RELEASE_MEDIA_TYPE
+                or not title
+            ):
                 continue
             moment = row.published_at or row.fetched_at
             if moment is not None and moment.tzinfo is None:
@@ -549,6 +573,9 @@ class PromptBuilder:
         # Talk show pieces (Story 14.46) only when the switch in Beheer lets the analysis read them
         if not await reanalyse_on():
             stmt = stmt.where(not_talkshow_clause())
+        # A press release as a source (Story 14.56) only with its switch in Beheer
+        if not await release_as_source_on():
+            stmt = stmt.where(not_release_clause())
         result = await session.execute(stmt)
         articles = list(result.scalars().all())
         return articles
@@ -620,6 +647,19 @@ class PromptBuilder:
             .join(PressRelease, PressRelease.url == EventDocument.url)
             .where(EventDocument.event_id == event_id, EventDocument.source == "persbericht")
         )
+        # A release that is an article of this news (Story 14.56) is read there, not twice
+        sources: set[str] = set()
+        if await release_as_source_on():
+            sources = {
+                url
+                for (url,) in await session.execute(
+                    select(Article.source_metadata["press_release"]["url"].as_string())
+                    .join(EventArticle, EventArticle.article_id == Article.id)
+                    .where(EventArticle.event_id == event_id, ~not_release_clause())
+                )
+                if url
+            }
+        rows = [row for row in await session.execute(stmt) if row[2] not in sources]
         return _pick_releases(
             ReleaseCapsule(
                 title=title,
@@ -630,7 +670,7 @@ class PromptBuilder:
                 quoted=bool(details.get("quoted_by")) if isinstance(details, Mapping) else False,
                 topic=_float(details.get("topic")) if isinstance(details, Mapping) else 0.0,
             )
-            for title, location, url, published_at, details, body in await session.execute(stmt)
+            for title, location, url, published_at, details, body in rows
         )
 
     async def _fetch_documents(
@@ -864,6 +904,10 @@ class PromptBuilder:
                 (LINK_READING_NOTE, any(capsule.link_readings for capsule in capsules)),
                 (PRESS_NOTE, any(capsule.press for capsule in capsules)),
                 (TALKSHOW_NOTE, any(capsule.source_type == "talkshow" for capsule in capsules)),
+                (
+                    RELEASE_SOURCE_NOTE,
+                    any(capsule.source_type == RELEASE_MEDIA_TYPE for capsule in capsules),
+                ),
             )
             if present
         ]

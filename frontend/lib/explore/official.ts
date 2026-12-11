@@ -48,6 +48,18 @@ export function pressQuotesByArticle(documents: EventDocument[] | undefined): Ma
   return map;
 }
 
+/**
+ * The press releases of this news that are no source of it yet, the earliest first (the sources
+ * list shows them under the outlets). One that stands as an article of its sender (Story 14.56) is
+ * among the outlets already: pass the addresses of those articles.
+ */
+export function pressReleasesOf(documents: EventDocument[] | undefined, sources: Iterable<string> = []): EventDocument[] {
+  const asSource = new Set(sources);
+  return (documents ?? [])
+    .filter((document) => document.source === PERSBERICHT_SOURCE && !asSource.has(document.url))
+    .sort((a, b) => (a.published_at ?? "9999").localeCompare(b.published_at ?? "9999"));
+}
+
 /** Article id → the sets of Kamervragen that link to it */
 export function kamervragenByArticle(documents: EventDocument[] | undefined): Map<number, EventDocument[]> {
   const map = new Map<number, EventDocument[]>();

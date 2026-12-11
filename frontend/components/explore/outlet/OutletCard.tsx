@@ -116,6 +116,7 @@ export function OutletCard({ outletKey, onNavigate }: { outletKey: string; onNav
             {ownership && ownership !== "unknown" ? (
               <Tag tone={ownership === "state" ? "red" : ownership === "public" ? "blue" : "neutral"}>{OWNERSHIP_TYPE_LABELS[ownership]}</Tag>
             ) : null}
+            {outlet.release ? <Tag>persbericht</Tag> : null}
             <Tag>
               {outlet.articleIds.length} {outlet.talkshow ? (outlet.articleIds.length === 1 ? "fragment" : "fragmenten") : outlet.articleIds.length === 1 ? "artikel" : "artikelen"}
             </Tag>
@@ -131,12 +132,12 @@ export function OutletCard({ outletKey, onNavigate }: { outletKey: string; onNav
           className="flex min-h-[44px] items-center gap-2 rounded-xl bg-ink-900 px-3.5 text-sm font-semibold text-white hover:bg-ink-800"
         >
           <ExternalLink size={16} aria-hidden="true" />
-          {outlet.talkshow ? "Naar de video" : articles.length > 1 ? "Naar het eerste artikel" : "Naar het artikel"}
+          {outlet.talkshow ? "Naar de video" : outlet.release ? "Naar het persbericht" : articles.length > 1 ? "Naar het eerste artikel" : "Naar het artikel"}
           <span className="ml-auto truncate font-normal text-white/70">{original.host}</span>
         </a>
       ) : null}
 
-      {!outlet.isInternational && !outlet.talkshow ? <OutletPosition outlet={outlet} /> : null}
+      {!outlet.isInternational && !outlet.talkshow && !outlet.release ? <OutletPosition outlet={outlet} /> : null}
 
       {perspective && perspective.body.type === "perspective" ? (
         <p className="text-sm text-ink-600">
@@ -232,7 +233,7 @@ export function OutletCard({ outletKey, onNavigate }: { outletKey: string; onNav
 
       <IndexLines lines={outletIndex(exploration, outletKey)} onNavigate={onNavigate} />
 
-      {!outlet.isInternational && !outlet.talkshow && !outlet.own ? <OutletPatternBlock name={outlet.name} /> : null}
+      {!outlet.isInternational && !outlet.talkshow && !outlet.release && !outlet.own ? <OutletPatternBlock name={outlet.name} /> : null}
 
       <OwnAbout anchor={`outlet:${outletKey}`} onNavigate={onNavigate} />
       <OthersAbout anchor={`outlet:${outletKey}`} onNavigate={onNavigate} />

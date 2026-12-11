@@ -86,7 +86,10 @@ EXTRA_MEDIA = [
 
 def is_talkshow(article: dict[str, Any]) -> bool:
     meta = article.get("source_metadata")
-    return isinstance(meta, dict) and bool(meta.get("talkshow"))
+    # A press release that became a source (Story 14.56) is no written article of an outlet either
+    return isinstance(meta, dict) and (
+        bool(meta.get("talkshow")) or meta.get("media_type") == "persbericht"
+    )
 
 
 # --- Vorm: what kind of piece, how long, by whom --------------------------------------------------

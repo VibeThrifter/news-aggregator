@@ -10,6 +10,7 @@ import {
   measuredCopyingLabel,
   pressQuotesByArticle,
   pressReleaseLines,
+  pressReleasesOf,
   sponsoredLabel,
   togetherClusters,
   voteSummary,
@@ -191,5 +192,45 @@ describe("Onderzoek in opdracht van (Story 14.36)", () => {
     expect(sponsoredLabel({ sponsor: "Independer", researcher: "Q&A", self: false }, "AD")).toBe("Onderzoek van Q&A in opdracht van Independer");
     expect(sponsoredLabel({ sponsor: "deze site", researcher: "Panel Inzicht", self: true }, "AD")).toBe("Onderzoek van Panel Inzicht in opdracht van AD zelf");
     expect(sponsoredLabel({ sponsor: "het kabinet", researcher: null, self: false }, "NOS")).toBe("Onderzoek in opdracht van het kabinet");
+  });
+});
+
+describe("Persberichten bij de bronnen", () => {
+  it("lists only the press releases, the earliest first", () => {
+    const doc = (source: string, url: string, published_at: string | null): EventDocument => ({ term: "", source, title: url, url, published_at });
+    const documents = [doc("persbericht", "b", "2026-12-09T12:30:00Z"), doc("kamervragen", "k", "2026-12-08T10:00:00Z"), doc("persbericht", "c", null), doc("persbericht", "a", "2026-12-09T09:00:00Z")];
+    expect(pressReleasesOf(documents).map((document) => document.url)).toEqual(["a", "b", "c"]);
+    expect(pressReleasesOf(undefined)).toEqual([]);
+  });
+});
+
+describe("Persbericht als bron (Story 14.56)", () => {
+  it("leaves a release that is an article of its sender out of the list under the outlets", () => {
+    const doc = (url: string): EventDocument => ({ term: "", source: "persbericht", title: url, url, published_at: "2026-12-09T12:30:00Z" });
+    expect(pressReleasesOf([doc("https://om.nl/a"), doc("https://om.nl/b")], ["https://om.nl/a"]).map((d) => d.url)).toEqual(["https://om.nl/b"]);
+  });
+
+  it("makes the sender an outlet of its own, linked to the release itself", () => {
+    const raw = clone(DEMO_EVENT);
+    raw.articles = [
+      ...raw.articles,
+      {
+        ...raw.articles[0],
+        id: 990001,
+        title: "Nieuwe aanhoudingen in onderzoek naar stemfraude Gorinchem",
+        url: "https://www.om.nl/actueel/nieuws/2026/12/09/stemfraude#nieuws-13411",
+        source_name: "Openbaar Ministerie",
+        talkshow: null,
+        release: { url: "https://www.om.nl/actueel/nieuws/2026/12/09/stemfraude", sender: "Openbaar Ministerie" },
+      },
+    ];
+    const input = buildExploration(raw).input;
+    const outlet = input.outlets.find((candidate) => candidate.release);
+    expect(outlet?.key).toBe("persbericht-openbaar-ministerie");
+    expect(outlet?.name).toBe("Openbaar Ministerie");
+    expect(outlet?.domain).toBe("om.nl");
+    const article = input.articles.find((candidate) => candidate.id === 990001);
+    expect(article?.url).toBe("https://www.om.nl/actueel/nieuws/2026/12/09/stemfraude");
+    expect(article?.release?.sender).toBe("Openbaar Ministerie");
   });
 });

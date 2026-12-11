@@ -59,6 +59,7 @@ from backend.app.services import findings_memory
 from backend.app.services.llm_config_service import get_llm_config_service
 from backend.app.services.standards import ArticleText, check_standards
 from backend.app.services.social_posts import PLATFORM_NAMES, POST_SOURCES
+from backend.app.services.release_flags import not_release_clause, release_as_source_on
 from backend.app.services.talkshow_flags import not_talkshow_clause, reanalyse_on
 from backend.app.services.document_texts import STATUS_OK, documents_on, phase_one_clause
 
@@ -910,6 +911,9 @@ class InsightService:
         dutch = Article.is_international.is_(False)
         if not await reanalyse_on():
             dutch = dutch & not_talkshow_clause()
+        # A press release that became a source (Story 14.56) counts the same way, with its switch
+        if not await release_as_source_on():
+            dutch = dutch & not_release_clause()
         async with self.session_factory() as session:
             latest = (
                 select(LLMInsight.event_id, func.max(LLMInsight.generated_at).label("generated_at"))
