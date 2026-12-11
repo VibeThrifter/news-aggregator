@@ -55,6 +55,7 @@ from backend.app.llm.schemas import (
 from backend.app.llm.title import extract_title_from_summary
 from backend.app.llm.usage import llm_step
 from backend.app.repositories import InsightRepository
+from backend.app.services import findings_memory
 from backend.app.services.llm_config_service import get_llm_config_service
 from backend.app.services.standards import ArticleText, check_standards
 from backend.app.services.social_posts import PLATFORM_NAMES, POST_SOURCES
@@ -434,6 +435,61 @@ class InsightService:
         )
         return kept, counts
 
+    async def remember_claims(
+        self,
+        event_id: int,
+        claims: list[dict[str, Any]],
+        new_read: list[int],
+        *,
+        correlation_id: str | None = None,
+    ) -> tuple[list[dict[str, Any]], dict[str, int]]:
+        """Geheugen van de analyse (Story 14.58): with the switch on, the claims of the analysis
+        about to be overwritten that the new one lacks and that still hold stay
+        (``services/findings_memory.py``, no AI). Never fails the analysis."""
+
+        if not await findings_memory.findings_memory_on():
+            return claims, {}
+        try:
+            async with self.session_factory() as session:
+                earlier = await InsightRepository(session).get_latest_insight(event_id)
+                if earlier is None:
+                    return claims, {}
+                rows = (
+                    await session.execute(
+                        select(Article.id, Article.url, Article.content)
+                        .join(EventArticle, EventArticle.article_id == Article.id)
+                        .where(EventArticle.event_id == event_id)
+                    )
+                ).all()
+            memory = findings_memory.remember(
+                earlier.unsubstantiated_claims or [],
+                claims,
+                earlier_read=(earlier.prompt_metadata or {}).get("selected_article_ids") or [],
+                new_read=new_read,
+                articles=[
+                    findings_memory.ArticleText(
+                        article_id=row.id, url=row.url or "", text=row.content or ""
+                    )
+                    for row in rows
+                ],
+            )
+        except Exception as exc:  # noqa: BLE001 - the memory is extra, the analysis goes on
+            logger.warning(
+                "findings_memory_failed",
+                event_id=event_id,
+                error=str(exc),
+                error_type=type(exc).__name__,
+                correlation_id=correlation_id,
+            )
+            return claims, {}
+        logger.info(
+            "findings_memory_applied",
+            event_id=event_id,
+            correlation_id=correlation_id,
+            **memory.counts,
+        )
+        return memory.claims, memory.counts
+
     async def generate_for_event(
         self,
         event_id: int,
@@ -595,6 +651,17 @@ class InsightService:
             event_id, prompt_metadata, keyword_queries, correlation_id=correlation_id
         )
 
+        # Geheugen van de analyse (Story 14.58, switch findings_memory): the earlier analysis's
+        # claims that this one lacks and that still hold stay, without AI
+        claims, memory_counts = await self.remember_claims(
+            event_id,
+            payload_dict.get("unsubstantiated_claims", []),
+            critical_package.selected_article_ids,
+            correlation_id=correlation_id,
+        )
+        if memory_counts:
+            prompt_metadata["findings_memory"] = memory_counts
+
         async with self.session_factory() as session:
             repo = InsightRepository(session)
             persistence = await repo.upsert_insight(
@@ -611,7 +678,7 @@ class InsightService:
                 frames=payload_dict.get("frames", []),
                 coverage_gaps=payload_dict.get("coverage_gaps", []),
                 # Kritische analyse velden
-                unsubstantiated_claims=payload_dict.get("unsubstantiated_claims", []),
+                unsubstantiated_claims=claims,
                 authority_analysis=payload_dict.get("authority_analysis", []),
                 media_analysis=payload_dict.get("media_analysis", []),
                 statistical_issues=payload_dict.get("statistical_issues", []),

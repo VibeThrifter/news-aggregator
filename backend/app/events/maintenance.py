@@ -7,12 +7,19 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Dict, Iterable, List, Mapping, Optional, Sequence
 
-from sqlalchemy import null, or_, select, update
+from sqlalchemy import delete, null, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from backend.app.core.config import get_settings
 from backend.app.core.logging import get_logger
-from backend.app.db.models import Article, ArticleBiasAnalysis, Event, EventArticle, LLMInsight
+from backend.app.db.models import (
+    Article,
+    ArticleBiasAnalysis,
+    Event,
+    EventArticle,
+    LLMInsight,
+    LLMInsightHistory,
+)
 from backend.app.db.session import get_sessionmaker
 from backend.app.repositories import EventMaintenanceBundle, EventRepository
 from backend.app.repositories.event_repo import round_centroid
@@ -43,6 +50,7 @@ class MaintenanceStats:
     article_vectors_pruned: int = 0
     article_tokens_pruned: int = 0
     raw_responses_pruned: int = 0
+    insight_history_pruned: int = 0
 
     def as_dict(self) -> Dict[str, object]:
         return {
@@ -55,6 +63,7 @@ class MaintenanceStats:
             "article_vectors_pruned": self.article_vectors_pruned,
             "article_tokens_pruned": self.article_tokens_pruned,
             "raw_responses_pruned": self.raw_responses_pruned,
+            "insight_history_pruned": self.insight_history_pruned,
         }
 
 
@@ -438,11 +447,21 @@ class EventMaintenanceService:
                 .execution_options(synchronize_session=False)
             )
             raw_responses += result.rowcount or 0
+        # Overwritten analyses (Story 14.58, local only) after INSIGHT_HISTORY_DAYS
+        history = await session.execute(
+            delete(LLMInsightHistory)
+            .where(
+                LLMInsightHistory.replaced_at
+                < now - timedelta(days=self.settings.insight_history_days)
+            )
+            .execution_options(synchronize_session=False)
+        )
         await session.commit()
         return {
             "article_vectors_pruned": vectors.rowcount or 0,
             "article_tokens_pruned": tokens.rowcount or 0,
             "raw_responses_pruned": raw_responses,
+            "insight_history_pruned": history.rowcount or 0,
         }
 
     async def _detect_index_drift(self, session: AsyncSession) -> bool:

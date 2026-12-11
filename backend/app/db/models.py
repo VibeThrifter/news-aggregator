@@ -240,6 +240,37 @@ class LLMInsight(Base):
         return f"<LLMInsight event_id={self.event_id} provider={self.provider!r}>"
 
 
+class LLMInsightHistory(Base):
+    """An analysis that a newer one overwrote (Story 14.58, migration 040; local only).
+
+    ``findings`` holds every list and block of the overwritten ``llm_insights`` row by its column
+    name (claims, authorities, timeline, …), never the raw response. Event Maintenance removes rows
+    older than ``INSIGHT_HISTORY_DAYS``.
+    """
+
+    __tablename__ = "llm_insight_history"
+    __table_args__ = (
+        Index("idx_llm_insight_history_event", "event_id", "generated_at"),
+        Index("idx_llm_insight_history_replaced", "replaced_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    event_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("events.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    provider: Mapped[str] = mapped_column(String(64), nullable=False)
+    model: Mapped[str] = mapped_column(String(128), nullable=False)
+    generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    replaced_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+    prompt_metadata: Mapped[Dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    findings: Mapped[Dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+
+
 class NewsSource(Base):
     """Configuration for news sources with enabled/main source flags."""
 

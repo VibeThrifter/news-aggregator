@@ -8,7 +8,14 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from backend.app.db.models import Article, Base, Event, EventArticle, LLMInsight
+from backend.app.db.models import (
+    Article,
+    Base,
+    Event,
+    EventArticle,
+    LLMInsight,
+    LLMInsightHistory,
+)
 from backend.app.events.maintenance import EventMaintenanceService
 from backend.app.repositories import EventMaintenanceBundle
 
@@ -263,6 +270,21 @@ async def test_prune_working_data_keeps_what_active_news_needs() -> None:
                     raw_response="{}",
                     generated_at=now - timedelta(days=retention - 1),
                 ),
+                # Story 14.58: overwritten analyses go after INSIGHT_HISTORY_DAYS
+                *(
+                    LLMInsightHistory(
+                        event_id=active.id,
+                        provider="claude-code",
+                        model="haiku",
+                        generated_at=now - timedelta(days=days + 1),
+                        replaced_at=now - timedelta(days=days),
+                        findings={"unsubstantiated_claims": []},
+                    )
+                    for days in (
+                        service.settings.insight_history_days + 1,
+                        service.settings.insight_history_days - 1,
+                    )
+                ),
             ]
         )
         await session.commit()
@@ -274,6 +296,7 @@ async def test_prune_working_data_keeps_what_active_news_needs() -> None:
         "article_vectors_pruned": 1,
         "article_tokens_pruned": 4,
         "raw_responses_pruned": 1,
+        "insight_history_pruned": 1,
     }
     async with factory() as session:
         stored = {

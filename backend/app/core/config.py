@@ -881,6 +881,15 @@ class Settings(BaseSettings):
         le=365,
         description="Keep raw LLM responses (llm_insights, article_bias_analyses) this many days",
     )
+    insight_history_days: int = Field(
+        default=60,
+        ge=1,
+        le=3650,
+        description=(
+            "Keep analyses that a newer one overwrote (llm_insight_history, local only, Story "
+            "14.58) this many days"
+        ),
+    )
     event_score_weight_embedding: float = Field(
         default=0.6,
         ge=0.0,

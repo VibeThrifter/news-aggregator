@@ -389,6 +389,18 @@ SETTINGS: tuple[Setting, ...] = (
         cost="tokens",
     ),
     Setting(
+        "findings_memory",
+        "analyse",
+        "Geheugen van de analyse",
+        "Een nieuwe analyse noemt maar de helft van de beweringen zonder onderbouwing die de "
+        "vorige vond. Aan: een eerdere bewering blijft staan zolang haar artikel en zin er nog "
+        "zijn en geen nieuwe bron erover gaat (zonder AI, hoogstens 6). Blind gemeten: 58 % van "
+        "de meegenomen beweringen klopt, tegen 80 % van de eigen beweringen; niet aanzetten "
+        "zonder nieuwe meting (Story 14.58). Uit: alleen wat de nieuwste analyse vond.",
+        default=False,
+        cost="gratis",
+    ),
+    Setting(
         "standards_enabled",
         "analyse",
         "Journalistieke maatstaven",
