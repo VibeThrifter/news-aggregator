@@ -185,6 +185,10 @@ class TelegraafRssReader(FeedReader):
             "categories": categories,
             "author": getattr(entry, "author", "") or getattr(entry, "dc_creator", ""),
         }
+        if summary:
+            # The page holds the intro only in its data, so the text lacks it (95 % of the articles,
+            # 2026-12-12); the ingest puts this lead before the page's text
+            source_metadata["lead_from_feed"] = summary
 
         # Extract image URL from media:content or enclosure
         image_url = self._extract_image_url(entry)

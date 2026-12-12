@@ -421,6 +421,17 @@ SETTINGS: tuple[Setting, ...] = (
         cost="tokens",
     ),
     Setting(
+        "owners_in_analysis",
+        "analyse",
+        "Eigenaar bij nieuws over een mediabedrijf",
+        "Gaat het nieuws over een mediabedrijf of een van zijn titels (een overname, ontslagen, "
+        "een rechtszaak), dan krijgt de analyse bij elk artikel van een titel van dat bedrijf de "
+        "eigenaar uit het propagandamodel, en vergelijkt hoe die titels over hun eigen eigenaar "
+        "schrijven. Bij ander nieuws verandert er niets. Zonder AI gekozen.",
+        default=False,
+        cost="gratis",
+    ),
+    Setting(
         "findings_memory",
         "analyse",
         "Geheugen van de analyse",

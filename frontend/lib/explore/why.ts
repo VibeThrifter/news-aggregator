@@ -433,6 +433,41 @@ export function whoIsWho(relation: Pick<PmRelation, "relation_type" | "functie">
   return ["lidmaatschap", "personeel", "dienstverband"].includes(relation.relation_type) || rankAndFile(relation);
 }
 
+/** Seats a party fills, where the office already names the body: "Kamerlid", "senator", "Europarlementariër" */
+const PARTY_SEAT = /^(tweede kamerlid|eerste kamerlid|kamerlid|senator|europarlementari)/i;
+
+/**
+ * The person of a current party seat ("Podt is Kamerlid bij Tweede Kamer"), whose party says more
+ * than the body (owner 2026-12-10: "relevanter dat er D66 bij staat dan Tweede Kamer"); else null.
+ */
+export function partySeatPerson(step: Pick<ReadStep, "relation">): number | null {
+  const relation = step.relation;
+  if (relation.relation_type !== "ambt" || hasEnded(relation.active_until)) return null;
+  return PARTY_SEAT.test((relation.functie ?? "").trim()) ? relation.source_id : null;
+}
+
+/** The party a person is a current member of (a lidmaatschap with an entity of type partij), the newest first */
+export function currentParty(personId: number, relations: readonly PmRelation[], entities: readonly PmEntity[]): PmEntity | null {
+  const parties = new Map(entities.filter((entity) => entity.type === "partij").map((entity) => [entity.id, entity]));
+  const memberships = relations
+    .filter((relation) => relation.relation_type === "lidmaatschap" && !hasEnded(relation.active_until))
+    .map((relation) => ({ relation, party: parties.get(relation.source_id === personId ? relation.target_id : relation.target_id === personId ? relation.source_id : -1) }))
+    .filter((found): found is { relation: PmRelation; party: PmEntity } => Boolean(found.party))
+    .sort((a, b) => String(b.relation.active_from ?? "").localeCompare(String(a.relation.active_from ?? "")));
+  return memberships[0]?.party ?? null;
+}
+
+/**
+ * A party seat read with the party instead of the body: "Podt is Kamerlid voor D66" (forward) or
+ * "D66 heeft als Kamerlid Podt" (reverse). Null when the step is no party seat or the party is unknown.
+ */
+export function partySeatStep(step: ReadStep, partyOf: ReadonlyMap<number, PmEntity>): { from: number; to: number; party: PmEntity } | null {
+  const person = partySeatPerson(step);
+  const party = person === null ? undefined : partyOf.get(person);
+  if (person === null || !party) return null;
+  return step.from === person ? { from: person, to: party.id, party } : { from: party.id, to: person, party };
+}
+
 /**
  * Epic 15: how two parties of the same news hang together through decision-making — an office, a
  * hierarchy, oversight, a gift or lobby access ("Heinen is minister van Financiën bij Ministerie

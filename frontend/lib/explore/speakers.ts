@@ -88,6 +88,10 @@ const VIA = /\b(?:geciteerd\s+(?:in|door|via)|via|volgens)\s+([^,()]+)/i;
 /** Text that only explains where the claim comes from: cut it off */
 const TAIL = /\s+(?:op basis van|gebaseerd op|in een interview|met verwijzing|zonder vermelding|, zonder|, geciteerd|, gebaseerd)\b.*$/i;
 /** Reporters of the outlet are the outlet's own voice */
+/** How a statement came, not who made it: "(persbericht, geciteerd)", "(gezamenlijk advertentie- en persbericht)" */
+const HOW_NOTE = /\b(persbericht|advertentie|geciteerd|citaat|verklaring|statement|interview|debat|brief|nota|rapport)\b/i;
+/** A leading article: "Het kabinet" and "Kabinet" are one party */
+const ARTICLE_SLUG = /^(?:de|het|een)-/;
 const REPORTER = /\b(verslaggever|journalist|correspondent|redacteur|presentator|columnist)\b/i;
 export const ORG_WORDS =
   /\b(ministerie|minister?ie|raad|commissie|instituut|bank|partij|organisatie|bureau|universiteit|gemeente|regering|kabinet|politie|ministerie|rechtbank|inspectie|dienst|stichting|vereniging|bond|federatie|agentschap|autoriteit|unie|navo|vn|eu|ggd|rivm|om|ministry|council|agency|group|media)\b/i;
@@ -113,6 +117,7 @@ export function parseSourcePart(raw: string): ParsedSource | null {
   let via: string | null = null;
   let org: string | null = null;
   let own = false;
+  let noteRole: string | null = null;
   const anonymous = ANONYMOUS.test(text);
 
   // Brackets: an own claim, a via, an acronym/organisation or a note
@@ -121,7 +126,11 @@ export function parseSourcePart(raw: string): ParsedSource | null {
     const viaMatch = note.match(VIA);
     if (viaMatch) via = via ?? cleanVia(viaMatch[1]);
     else if (OWN_NOTE.test(note)) own = true;
-    else if (!org && note && !ANONYMOUS.test(note) && note.split(/\s+/).length <= 6) org = note;
+    else if (note && !ANONYMOUS.test(note) && note.split(/\s+/).length <= 6 && !HOW_NOTE.test(note)) {
+      // "(Vemobin)", "(VEH)" is the organisation; "(minister Van Veldhoven)", "(hoogleraar)" says what they are
+      if (note[0] !== note[0].toLowerCase() || !/\p{L}/u.test(note[0])) org = org ?? note;
+      else noteRole = noteRole ?? note;
+    }
     return " ";
   });
   const viaInline = text.match(VIA);
@@ -139,7 +148,7 @@ export function parseSourcePart(raw: string): ParsedSource | null {
     text = text.slice(0, comma).trim();
   }
   if (!text) return null;
-  return { own, anonymous, name: text, role, org, via };
+  return { own, anonymous, name: text, role: role ?? noteRole, org, via };
 }
 
 /** Initials for an avatar ("Jan-Willem van den Beukel" → "JB", "HCSS" → "HC"). */
@@ -238,14 +247,18 @@ export function buildSpeakers(input: ExploreInput, findings: Finding[], index: A
     const keys = actorKeys(entity?.name ?? parsed.name, { person: extra.person || entity?.kind === "person" });
     const slug = parsed.anonymous ? "anoniem" : keys.slug;
     const id = `${outletKey}:${slug}`;
-    let speaker = model.byId.get(id);
+    // "Het kabinet" of a claim is the "Kabinet" of the authorities (and the other way round)
+    const bare = slug.replace(ARTICLE_SLUG, "");
+    let speaker =
+      model.byId.get(id) ?? (model.byOutlet.get(outletKey) ?? []).find((one) => !one.found && !one.atTable && one.slug.replace(ARTICLE_SLUG, "") === bare);
     if (!speaker) {
       const lower = parsed.name[0] === parsed.name[0].toLowerCase();
+      const orgName = ORG_WORDS.test(parsed.name);
       const kind: SpeakerKind = parsed.anonymous
         ? "anonymous"
-        : entity?.kind === "person" || extra.person
+        : entity?.kind === "person" || (extra.person && !orgName)
           ? "person"
-          : entity?.kind === "org" || ORG_WORDS.test(parsed.name) || /^[A-Z0-9]{2,6}$/.test(parsed.name)
+          : entity?.kind === "org" || orgName || /^[A-Z0-9]{2,6}$/.test(parsed.name)
             ? "org"
             : lower
               ? "group"
@@ -256,10 +269,13 @@ export function buildSpeakers(input: ExploreInput, findings: Finding[], index: A
       // written: the entity can be named without its article ("Het Vaticaan" is "Vaticaan")
       const plain = actorKeys(parsed.name).display;
       const removed = parsed.name.endsWith(plain) ? parsed.name.slice(0, parsed.name.length - plain.length).trim() : "";
+      // An organisation the entities hold with fewer words ("Vereniging Eigen" for Vereniging Eigen
+      // Huis) keeps its name as written; a person's entity name is the name without the role after it
+      const cut = Boolean(entity && entity.kind !== "person" && slugify(plain).startsWith(`${slugify(entity.name)}-`));
       speaker = {
         id,
         slug,
-        name: parsed.anonymous ? "Anonieme bron" : capitalize(entity?.name ?? keys.display),
+        name: parsed.anonymous ? "Anonieme bron" : capitalize(cut ? plain : (entity?.name ?? keys.display)),
         role: extra.role ?? parsed.role ?? (removed && removed.length < 40 ? removed.toLowerCase() : null),
         org: parsed.org,
         kind,
@@ -293,6 +309,12 @@ export function buildSpeakers(input: ExploreInput, findings: Finding[], index: A
     if (!outletKey) continue;
     const parsed = parseSourcePart(authority.authority);
     if (!parsed) continue;
+    // "Kabinet / Ministerie van Economische Zaken en Klimaat": one party under two names
+    const [first, ...others] = parsed.name.split(/\s+\/\s+/);
+    if (first && others.length > 0) {
+      parsed.name = first;
+      parsed.org = parsed.org ?? others.join(" / ");
+    }
     const medium = asMedium(parsed.name);
     // The outlet itself, or one of its reporters, is not a speaker
     if (medium.eventOutlet || REPORTER.test(authority.authority_type ?? "")) continue;
@@ -343,6 +365,8 @@ export function buildSpeakers(input: ExploreInput, findings: Finding[], index: A
         continue;
       }
       if (parsed.via && !viaOutlet) addVia(outletKey, parsed.via);
+      // "Het kabinet (via De Dagelijkse Standaard)" under De Dagelijkse Standaard: no "via" of itself
+      if (viaOutlet) parsed.via = null;
       const speaker = upsert(outletKey, parsed, { claimId: anchored ? undefined : finding.id });
       if (!anchored) model.claimAnchor.set(finding.id, { kind: "speaker", id: speaker.id });
       anchored = true;

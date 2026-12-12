@@ -7,6 +7,7 @@ import { PILL } from "@/components/explore/ui/primitives";
 import { groupByDay, pickTopStories, type FeedOrder, type NewsDay } from "@/lib/front-page";
 import type { EventListItem } from "@/lib/types";
 
+import { FrontTopics } from "./FrontTopics";
 import { LooseItems } from "./LooseItems";
 import { LeadStory, StoryCard, TopStory } from "./StoryCards";
 
@@ -50,6 +51,7 @@ export function FrontPage({
         ) : null}
       </section>
       {loose ? <LooseItems /> : null}
+      {loose ? <FrontTopics /> : null}
       {days.map((day) => (
         <DaySection key={day.key} day={day} />
       ))}

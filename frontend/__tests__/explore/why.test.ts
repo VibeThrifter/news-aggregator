@@ -5,12 +5,15 @@ import { hasEnded, labelSourceId, mechanismKey, pmRelationLabel, pmRelationRever
 import {
   behindParties,
   behindRoute,
+  currentParty,
   evidenceNames,
   governanceFilter,
   governanceRoutes,
   lineRelationIds,
   massTie,
   meaningfulRoute,
+  partySeatPerson,
+  partySeatStep,
   readableRoute,
   specificParties,
   textNames,
@@ -543,3 +546,38 @@ describe("reading relations", () => {
 function byIdOf(id: number): PmRelation {
   return newsRelations.find((relation) => relation.id === id) as PmRelation;
 }
+
+describe("party seats (owner 2026-12-10: D66 says more than the Tweede Kamer)", () => {
+  const people: PmEntity[] = [
+    { id: 3714, name: "Anne-Marijke Podt", type: "persoon", degree: 10 },
+    { id: 152, name: "D66", type: "partij", degree: 80 },
+    { id: 53, name: "VVD", type: "partij", degree: 80 },
+    { id: 107, name: "Tweede Kamer", type: "overheidsinstelling", degree: 300 },
+    { id: 900, name: "Universiteit Utrecht", type: "onderwijsinstelling", degree: 20 },
+  ];
+  const seat = rel(5608, 3714, 107, "ambt", { functie: "Kamerlid" });
+  const member = rel(5609, 152, 3714, "lidmaatschap");
+  const formerMember = rel(5610, 53, 3714, "lidmaatschap", { active_until: "2019-01-01" });
+  const committee = rel(6529, 3714, 107, "ambt", { functie: "Lid" });
+  const school = rel(5916, 3714, 900, "adviseur");
+
+  it("knows a current party seat and its person", () => {
+    expect(partySeatPerson({ relation: seat })).toBe(3714);
+    expect(partySeatPerson({ relation: rel(1, 3714, 107, "ambt", { functie: "Tweede Kamerlid, fractievoorzitter" }) })).toBe(3714);
+    expect(partySeatPerson({ relation: committee })).toBeNull();
+    expect(partySeatPerson({ relation: school })).toBeNull();
+    expect(partySeatPerson({ relation: rel(2, 3714, 107, "ambt", { functie: "Kamerlid", active_until: "2020-01-01" }) })).toBeNull();
+  });
+
+  it("takes the current party, never an ended membership or a non-party", () => {
+    expect(currentParty(3714, [formerMember, member, school], people)?.name).toBe("D66");
+    expect(currentParty(3714, [formerMember, school], people)).toBeNull();
+  });
+
+  it("reads the seat with the party either way round", () => {
+    const partyOf = new Map([[3714, people[1]]]);
+    expect(partySeatStep({ from: 3714, to: 107, relation: seat, forward: true, flow: "both" }, partyOf)).toMatchObject({ from: 3714, to: 152 });
+    expect(partySeatStep({ from: 107, to: 3714, relation: seat, forward: false, flow: "both" }, partyOf)).toMatchObject({ from: 152, to: 3714 });
+    expect(partySeatStep({ from: 3714, to: 107, relation: seat, forward: true, flow: "both" }, new Map())).toBeNull();
+  });
+});

@@ -45,6 +45,8 @@ export interface AtlasItem {
   outlets: string[];
   outletCount: number;
   followsId: number | null;
+  /** The picture of its first Dutch article (a link) */
+  imageUrl: string | null;
   /** The item still has its page on the website (news of the last weeks) */
   online: boolean;
 }
@@ -106,7 +108,7 @@ export async function fetchAtlas(): Promise<Atlas | null> {
 export async function fetchTopicItems(topicId: number): Promise<AtlasItem[]> {
   const { data, error } = await getSupabase()
     .from("event_atlas")
-    .select("event_id, title, slug, first_seen_at, outlets, outlet_count, follows_event_id")
+    .select("event_id, title, slug, first_seen_at, outlets, outlet_count, follows_event_id, image_url")
     .eq("topic_id", topicId)
     .order("first_seen_at", { ascending: true })
     .limit(1000);
@@ -119,6 +121,7 @@ export async function fetchTopicItems(topicId: number): Promise<AtlasItem[]> {
     outlets: string[] | null;
     outlet_count: number;
     follows_event_id: number | null;
+    image_url: string | null;
   }[];
   const online = await onlineIds(rows.map((row) => row.event_id));
   return rows.map((row) => ({
@@ -129,6 +132,7 @@ export async function fetchTopicItems(topicId: number): Promise<AtlasItem[]> {
     outlets: row.outlets ?? [],
     outletCount: row.outlet_count,
     followsId: row.follows_event_id,
+    imageUrl: row.image_url ?? null,
     online: online.has(row.event_id),
   }));
 }
@@ -137,7 +141,7 @@ export async function fetchTopicItems(topicId: number): Promise<AtlasItem[]> {
 export async function fetchAtlasItem(eventId: number): Promise<AtlasItem | null> {
   const { data, error } = await getSupabase()
     .from("event_atlas")
-    .select("event_id, title, slug, first_seen_at, outlets, outlet_count, follows_event_id")
+    .select("event_id, title, slug, first_seen_at, outlets, outlet_count, follows_event_id, image_url")
     .eq("event_id", eventId)
     .maybeSingle();
   if (error || !data) return null;
@@ -150,6 +154,7 @@ export async function fetchAtlasItem(eventId: number): Promise<AtlasItem | null>
     outlets: data.outlets ?? [],
     outletCount: data.outlet_count,
     followsId: data.follows_event_id,
+    imageUrl: data.image_url ?? null,
     online: online.has(eventId),
   };
 }
@@ -173,6 +178,52 @@ export async function fetchEventTopic(eventId: number): Promise<{ id: number; la
   if (error || !data?.topic_id) return null;
   const topic = await getSupabase().from("atlas_topics").select("id, label").eq("id", data.topic_id).maybeSingle();
   return topic.data ? { id: topic.data.id, label: topic.data.label } : null;
+}
+
+/** The topics with the most news in the last week of the map, for the front page. */
+export async function fetchRecentTopics(): Promise<{ id: number; label: string; count: number }[]> {
+  const { data, error } = await getSupabase()
+    .from("event_atlas")
+    .select("topic_id, first_seen_at")
+    .not("topic_id", "is", null)
+    .order("first_seen_at", { ascending: false })
+    .limit(500);
+  if (error || !data?.length) return [];
+  const recent = recentTopics(data as { topic_id: number; first_seen_at: string }[]);
+  if (!recent.length) return [];
+  const topics = await getSupabase()
+    .from("atlas_topics")
+    .select("id, label")
+    .in(
+      "id",
+      recent.map((row) => row.id),
+    );
+  const labels = new Map(((topics.data ?? []) as { id: number; label: string }[]).map((row) => [row.id, row.label]));
+  return recent.filter((row) => labels.has(row.id)).map((row) => ({ ...row, label: labels.get(row.id)! }));
+}
+
+/**
+ * Topics by their items in the `days` days up to the newest topic item (not up to today: while the
+ * news is paused the newest item is older), most first; at least `min` items, at most `max` topics.
+ */
+export function recentTopics(
+  rows: { topic_id: number; first_seen_at: string }[],
+  days = 7,
+  min = 2,
+  max = 8,
+): { id: number; count: number }[] {
+  if (!rows.length) return [];
+  const newest = Math.max(...rows.map((row) => new Date(row.first_seen_at).getTime()));
+  const from = newest - days * 86400000;
+  const counts = new Map<number, number>();
+  for (const row of rows) {
+    if (new Date(row.first_seen_at).getTime() >= from) counts.set(row.topic_id, (counts.get(row.topic_id) ?? 0) + 1);
+  }
+  return [...counts.entries()]
+    .filter(([, count]) => count >= min)
+    .sort((a, b) => b[1] - a[1] || a[0] - b[0])
+    .slice(0, max)
+    .map(([id, count]) => ({ id, count }));
 }
 
 /** Whether the atlas has topics (the link in the masthead). */

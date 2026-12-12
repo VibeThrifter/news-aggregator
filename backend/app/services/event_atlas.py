@@ -660,7 +660,10 @@ with dutch as (
          array_agg(distinct a.source_name)
            filter (where not coalesce(a.is_international, false)) as outlets,
          (array_agg(a.title order by a.published_at nulls last)
-            filter (where not coalesce(a.is_international, false)))[1:4] as headlines
+            filter (where not coalesce(a.is_international, false)))[1:4] as headlines,
+         (array_agg(a.image_url order by a.published_at nulls last)
+            filter (where not coalesce(a.is_international, false) and a.image_url like 'http%'))[1]
+           as image_url
   from event_articles ea join articles a on a.id = ea.article_id
   group by ea.event_id
 ),
@@ -673,7 +676,8 @@ ents as (
   group by event_id
 )
 select e.id, e.title, e.slug, e.first_seen_at, e.event_type, e.follows_event_id,
-       e.centroid_embedding::text as centroid, d.outlets, d.headlines, ents.names, ents.specific
+       e.centroid_embedding::text as centroid, d.outlets, d.headlines, d.image_url,
+       ents.names, ents.specific
 from events e
 join dutch d on d.event_id = e.id
 left join ents on ents.event_id = e.id
@@ -718,6 +722,7 @@ class AtlasRow:
     outlets: list[str]
     follows_event_id: int | None
     vector: np.ndarray
+    image_url: str | None = None
 
 
 def tsne_positions(
@@ -883,6 +888,7 @@ class EventAtlasService:
                 outlets=outlets,
                 follows_event_id=r["follows_event_id"],
                 vector=vector / norm,
+                image_url=r["image_url"],
             )
         return out
 
@@ -1070,6 +1076,7 @@ class EventAtlasService:
             outlet_count=len(row.outlets),
             event_type=row.item.event_type,
             follows_event_id=row.follows_event_id,
+            image_url=row.image_url,
             computed_at=now,
         )
 
@@ -1120,7 +1127,8 @@ class EventAtlasService:
         """New items get a place and, when the LLM agrees, the topic most of their links go to.
 
         Never moves an item that stands, never changes a topic's members other than adding. Items
-        that left (merged) go; titles and outlets that changed are written again."""
+        that left (merged) go; titles and outlets that changed are written again. The picture is
+        set once, when the item comes: a dead link that was replaced by hand stays replaced."""
 
         from backend.app.db.models import AtlasTopic, EventAtlas
 

@@ -231,7 +231,37 @@ async def _fetch_with_consent(
     return response
 
 
+# A bot check served instead of the article (Telegraaf, Cloudflare): never the article's text
+BOT_CHECK_MARKERS = ("Performing security verification",)
+
+
+def is_bot_check(html: str) -> bool:
+    """True when the page is a bot check and not the article (small pages only)."""
+
+    return len(html) < 20000 and any(marker in html for marker in BOT_CHECK_MARKERS)
+
+
 async def fetch_article_html(
+    url: str,
+    *,
+    profile: Optional[SourceProfile] = None,
+    client: Optional[httpx.AsyncClient] = None,
+    timeout: float = DEFAULT_TIMEOUT,
+    logger: Optional[BoundLogger] = None,
+    cookies_dir: Optional[Path] = None,
+) -> str:
+    """Fetch article HTML; a bot check page counts as a failed fetch (the caller falls back to the feed)."""
+
+    html = await _fetch_article_html(
+        url, profile=profile, client=client, timeout=timeout, logger=logger, cookies_dir=cookies_dir
+    )
+    if is_bot_check(html):
+        (logger or get_logger(__name__)).warning("article_fetch_bot_check", url=url)
+        raise ArticleFetchError(f"Bot check instead of the article at {url}")
+    return html
+
+
+async def _fetch_article_html(
     url: str,
     *,
     profile: Optional[SourceProfile] = None,

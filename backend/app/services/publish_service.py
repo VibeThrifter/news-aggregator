@@ -17,8 +17,9 @@ unique key of a removed one), then inserts and updates (parents before children)
   Supabase was at 477 of its 500 MB and the news of the build phase need not stay on the site).
   A row of news outside the window is not published and is removed from Supabase; the local
   database keeps everything. An item stays while it is active, while it was first seen within the
-  window, or while a reader wrote something for it in Supabase (a search, a shared entry, a bias
-  request: those rows would go with it). Every hour the publisher queues what left or entered the
+  window, while a reader wrote something for it in Supabase (a search, a shared entry, a bias
+  request: those rows would go with it), or while it is in a topic of Onderwerpen (Story 14.55,
+  owner 2026-12-09: the topic page links to its items). Every hour the publisher queues what left or entered the
   window (``_sweep_window``).
 """
 
@@ -78,7 +79,10 @@ def _shown(event_id: str) -> str:
         + event_id
         + " AND (w.archived_at IS NULL"
         " OR w.first_seen_at >= CAST(:window_since AS timestamptz)"
-        " OR w.id = ANY(CAST(:window_pinned AS integer[]))))"
+        " OR w.id = ANY(CAST(:window_pinned AS integer[]))"
+        # an item of a topic of Onderwerpen (Story 14.55) keeps its page: the topic links to it
+        " OR EXISTS (SELECT 1 FROM public.event_atlas wt WHERE wt.event_id = w.id"
+        " AND wt.topic_id IS NOT NULL)))"
     )
 
 

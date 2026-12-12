@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { Inter, Merriweather } from "next/font/google";
+import { Map as MapIcon, Settings, Shapes } from "lucide-react";
+
 import { AtlasNavLink } from "@/components/atlas/AtlasNavLink";
 import { BuyMeACoffee } from "@/components/BuyMeACoffee";
 import { FollowOnGoogle } from "@/components/FollowOnGoogle";
@@ -36,6 +38,10 @@ export const viewport: Viewport = {
   themeColor: "#ffffff",
 };
 
+/** A masthead link: an icon on a phone (three words do not fit beside the name), the word from tablet width. */
+const NAV =
+  "inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-full px-2 text-sm font-medium text-ink-500 transition-colors hover:bg-paper-200 hover:text-ink-900 sm:px-3 sm:py-2";
+
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="nl" className={`${inter.variable} ${merriweather.variable}`}>
@@ -50,18 +56,17 @@ export default function RootLayout({ children }: { children: ReactNode }) {
                 <span className="font-serif text-[28px] font-black leading-none tracking-tight text-ink-900 sm:text-[34px]">Pluriformiteit</span>
               </Link>
               <nav className="col-start-3 flex items-center gap-1 justify-self-end">
-                <AtlasNavLink className="hidden sm:inline-flex rounded-full px-3 py-2 text-sm font-medium text-ink-500 transition-colors hover:bg-paper-200 hover:text-ink-900" />
-                <Link
-                  href="/kaart"
-                  className="rounded-full px-3 py-2 text-sm font-medium text-ink-500 transition-colors hover:bg-paper-200 hover:text-ink-900"
-                >
-                  Kaart
+                <AtlasNavLink className={NAV}>
+                  <Shapes className="h-5 w-5 sm:hidden" aria-hidden />
+                  <span className="hidden sm:inline">Onderwerpen</span>
+                </AtlasNavLink>
+                <Link href="/kaart" className={NAV} aria-label="Kaart">
+                  <MapIcon className="h-5 w-5 sm:hidden" aria-hidden />
+                  <span className="hidden sm:inline">Kaart</span>
                 </Link>
-                <Link
-                  href="/admin"
-                  className="rounded-full px-3 py-2 text-sm font-medium text-ink-500 transition-colors hover:bg-paper-200 hover:text-ink-900"
-                >
-                  Beheer
+                <Link href="/admin" className={NAV} aria-label="Beheer">
+                  <Settings className="h-5 w-5 sm:hidden" aria-hidden />
+                  <span className="hidden sm:inline">Beheer</span>
                 </Link>
               </nav>
             </div>

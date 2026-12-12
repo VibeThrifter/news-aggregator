@@ -109,3 +109,24 @@ describe("Atlas view", () => {
     expect(placeLabels(labels, view, 400, 400, 7.2, 26, 1).map((l) => l.id)).toEqual([1, 3]);
   });
 });
+
+describe("recentTopics", () => {
+  it("counts the week up to the newest topic item, not up to today", async () => {
+    const { recentTopics } = await import("@/lib/atlas/data");
+    const rows = [
+      { topic_id: 1, first_seen_at: "2026-11-19T10:00:00Z" },
+      { topic_id: 1, first_seen_at: "2026-11-15T10:00:00Z" },
+      { topic_id: 1, first_seen_at: "2026-11-14T10:00:00Z" },
+      { topic_id: 2, first_seen_at: "2026-11-18T10:00:00Z" },
+      { topic_id: 2, first_seen_at: "2026-11-17T10:00:00Z" },
+      { topic_id: 3, first_seen_at: "2026-11-18T10:00:00Z" },
+      { topic_id: 4, first_seen_at: "2026-10-01T10:00:00Z" },
+      { topic_id: 4, first_seen_at: "2026-10-02T10:00:00Z" },
+    ];
+    expect(recentTopics(rows)).toEqual([
+      { id: 1, count: 3 },
+      { id: 2, count: 2 },
+    ]);
+    expect(recentTopics([])).toEqual([]);
+  });
+});

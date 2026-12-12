@@ -360,18 +360,22 @@ function outletText(
 }
 
 function outletMeta(outlet: ExploreOutlet, exploration: Exploration): FigureGroup["meta"] {
-  let tone: string | null = null;
+  // An outlet with a report and a comment about the same news has both tones
+  const tones: string[] = [];
   const frames: string[] = [];
   for (const finding of exploration.findings) {
     const body = finding.body;
-    if (body.type === "tone" && body.outletKey === outlet.key && !tone) tone = toneLabel(body.analysis.tone).toLowerCase();
+    if (body.type === "tone" && body.outletKey === outlet.key) {
+      const label = toneLabel(body.analysis.tone).toLowerCase();
+      if (label && !tones.includes(label)) tones.push(label);
+    }
     if (body.type === "frame" && body.frame.attribution !== "geciteerd" && finding.outletKeys.includes(outlet.key)) {
       const label = frameLabel(body.frame.frame_type).toLowerCase();
       if (!frames.includes(label)) frames.push(label);
     }
   }
   const published = outlet.firstPublishedAt ? new Date(outlet.firstPublishedAt) : null;
-  return { time: published && !Number.isNaN(published.getTime()) ? time.format(published) : null, tone, frames };
+  return { time: published && !Number.isNaN(published.getTime()) ? time.format(published) : null, tone: tones.join(" en ") || null, frames };
 }
 
 function offDate(outlet: ExploreOutlet, exploration: Exploration): string | null {

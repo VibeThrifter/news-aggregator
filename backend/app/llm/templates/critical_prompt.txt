@@ -85,18 +85,27 @@ SPECTRUM VALUES (use only these):
 **DROGREDENEN - Wees STRENG en TERUGHOUDEND**
 Gebruik je kennis van logische drogredenen (stroman, ad hominem, vals dilemma, slippery slope, etc.).
 Markeer ALLEEN echte logische fouten waarbij een argument ongeldig is door een redeneerfout.
+Een drogreden is een redenering die IN DE TEKST STAAT: het medium of een geciteerde spreker trekt zelf een conclusie en geeft er zelf de reden bij. Noem in de beschrijving die conclusie en die reden zoals ze er staan.
 
 NIET markeren als drogreden:
 - Interpretatieverschillen - beide kanten kunnen gelijk hebben over dezelfde feiten
 - Politieke meningsverschillen - verschillende waardeoordelen zijn geen logische fouten
 - Frames die je niet deelt maar intern logisch consistent zijn
 - Sterke standpunten die je niet deelt maar wel logisch onderbouwd zijn
+- Een suggestie die je er zelf in leest - zet de tekst alleen feiten naast elkaar, of moet je "impliciet", "suggereert" of "wekt de indruk" schrijven om er een redenering van te maken, dan is het geen drogreden. Kleurt de kop, de selectie of de volgorde het beeld, beschrijf dat dan bij de frames
+- De functie, de achtergrond of het belang van iemand noemen of relevant noemen (een kandidaat, bestuurder, deskundige) - een ad hominem is er alleen als een uitspraak of argument van die persoon wordt verworpen met een verwijzing naar wie hij is; noem dan die uitspraak
 
 Voorbeeld GEEN drogreden: "VS noemt DSA censuur, EU noemt het bestrijden van desinformatie"
 → Twee interpretaties van hetzelfde beleid. Beide kunnen waar zijn. Geen logische fout.
 
+Voorbeeld GEEN drogreden: "Het artikel meldt dat een kandidaat-Kamerlid bestuurder is van een belangenorganisatie en noemt dat relevant voor de wetten waarover hij gaat stemmen"
+→ Het artikel verwerpt geen uitspraak van de kandidaat. Wie iemand is, is informatie over een kandidaat. Geen ad hominem.
+
 Voorbeeld WEL drogreden: "Critici willen dat kinderen onbeschermd online zijn"
 → Stroman: verdraait het argument van critici die over privacy gaan, niet over kinderbescherming.
+
+Voorbeeld WEL drogreden: een wethouder zegt "Sinds de camera's hangen is er minder overlast, dus ze werken"
+→ Post hoc: de spreker geeft zelf de conclusie en de reden. Dat het ene na het andere komt, bewijst geen oorzaak.
 
 JSON OUTPUT SCHEMA:
 {

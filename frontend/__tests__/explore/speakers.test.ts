@@ -17,6 +17,30 @@ describe("speaker roles", () => {
 });
 
 describe("who speaks", () => {
+  it("reads one party under two names once, with what it is and no via of the outlet itself", () => {
+    // News item 13235 (2026-12-09): the cabinet stood twice, Essent was "gezamenlijk advertentie- en persbericht"
+    const raw: RawExploration = JSON.parse(JSON.stringify(DEMO_EVENT));
+    const authorities = raw.insight!.authority_analysis!;
+    const claims = raw.insight!.unsubstantiated_claims!;
+    const url = authorities.find((item) => item.authority === "RIVM")!.article_url;
+    const outlet = buildExploration(raw).index.resolveUrl(url).outletKey!;
+    const outletName = buildExploration(raw).index.outlet(outlet)!.name;
+    authorities.push(
+      { ...authorities[0], authority: "Kabinet / Ministerie van Economische Zaken en Klimaat (minister Van Veldhoven)", authority_type: "Uitvoerende overheid; de bewindspersoon is politiek verantwoordelijk.", speaks: "ja", article_url: url },
+      { ...authorities[0], authority: "Essent, Consumentenbond en Greenchoice (gezamenlijk advertentie- en persbericht)", authority_type: "Energieleverancier", speaks: "ja", article_url: url },
+    );
+    claims.push({ ...claims[0], claim: "De rekening stijgt hooguit 3 tot 4 procent.", source_in_article: `Het kabinet (via ${outletName})`, article_url: url });
+    const { speakers } = buildExploration(raw);
+    const cabinet = speakers.speakers.filter((speaker) => /kabinet/i.test(speaker.name));
+    expect(cabinet).toHaveLength(1);
+    expect(cabinet[0]).toMatchObject({ name: "Kabinet", org: "Ministerie van Economische Zaken en Klimaat", kind: "org", via: null });
+    expect(cabinet[0].claimIds).toHaveLength(1);
+    expect(speakers.speakers.find((speaker) => speaker.name === "Essent")).toMatchObject({ org: null, role: "Energieleverancier" });
+    expect(parseSourcePart("Essent (persbericht, geciteerd)")).toMatchObject({ name: "Essent", org: null, role: null });
+    expect(parseSourcePart("Jan de Vries (hoogleraar)")).toMatchObject({ org: null, role: "hoogleraar" });
+    expect(parseSourcePart("Jan-Willem van den Beukel (Vemobin)")).toMatchObject({ org: "Vemobin" });
+  });
+
   it("is not an authority the article only names or discusses", () => {
     const raw: RawExploration = JSON.parse(JSON.stringify(DEMO_EVENT));
     const authorities = raw.insight!.authority_analysis!;

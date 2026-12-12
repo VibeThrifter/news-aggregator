@@ -152,11 +152,29 @@ export function AtlasMap({ points, topics, selected, nearIds, hits, range, marke
     [minScale, maxScale],
   );
 
-  const onWheel = (event: React.WheelEvent<HTMLCanvasElement>) => {
-    if (!view) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    setView(zoomAt(view, event.clientX - rect.left, event.clientY - rect.top, Math.exp(-event.deltaY * 0.0015), minScale, maxScale));
-  };
+  // Zooming the map never moves the page: React's wheel listener is passive (the page scrolls along),
+  // so the wheel, a trackpad pinch (a wheel with ctrlKey) and Safari's gesture events are caught here
+  useEffect(() => {
+    const element = wrap.current;
+    if (!element) return;
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const rect = element.getBoundingClientRect();
+      const speed = event.ctrlKey ? 0.01 : 0.0015;
+      const x = event.clientX - rect.left;
+      const y = event.clientY - rect.top;
+      setView((current) => (current ? zoomAt(current, x, y, Math.exp(-event.deltaY * speed), minScale, maxScale) : current));
+    };
+    const stop = (event: Event) => event.preventDefault();
+    element.addEventListener("wheel", onWheel, { passive: false });
+    element.addEventListener("gesturestart", stop);
+    element.addEventListener("gesturechange", stop);
+    return () => {
+      element.removeEventListener("wheel", onWheel);
+      element.removeEventListener("gesturestart", stop);
+      element.removeEventListener("gesturechange", stop);
+    };
+  }, [minScale, maxScale]);
 
   const onPointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -216,7 +234,7 @@ export function AtlasMap({ points, topics, selected, nearIds, hits, range, marke
   return (
     <div
       ref={wrap}
-      className="relative h-[clamp(340px,60vh,580px)] w-full overflow-hidden rounded-2xl border border-paper-300 bg-paper-50"
+      className="relative h-[clamp(340px,60vh,580px)] w-full touch-none overscroll-contain overflow-hidden rounded-2xl border border-paper-300 bg-paper-50"
     >
       <canvas
         ref={canvas}
@@ -224,7 +242,6 @@ export function AtlasMap({ points, topics, selected, nearIds, hits, range, marke
         style={{ width: size.width, height: size.height }}
         aria-label="Kaart van de onderwerpen in het nieuws"
         role="img"
-        onWheel={onWheel}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}

@@ -541,6 +541,7 @@ class EventAtlas(Base):
     outlet_count: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0)
     event_type: Mapped[str | None] = mapped_column(Text, nullable=True)
     follows_event_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     computed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
     )

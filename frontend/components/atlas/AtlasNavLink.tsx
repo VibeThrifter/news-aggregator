@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 
 import { atlasExists } from "@/lib/atlas/data";
@@ -8,7 +9,7 @@ import { atlasExists } from "@/lib/atlas/data";
 const KEY = "atlas-exists";
 
 /** "Onderwerpen" in the masthead, only when the atlas has topics (asked once an hour). */
-export function AtlasNavLink({ className }: { className: string }) {
+export function AtlasNavLink({ className, children }: { className: string; children: ReactNode }) {
   const [show, setShow] = useState(false);
 
   useEffect(() => {
@@ -40,8 +41,8 @@ export function AtlasNavLink({ className }: { className: string }) {
 
   if (!show) return null;
   return (
-    <Link href="/onderwerpen" className={className}>
-      Onderwerpen
+    <Link href="/onderwerpen" className={className} aria-label="Onderwerpen">
+      {children}
     </Link>
   );
 }

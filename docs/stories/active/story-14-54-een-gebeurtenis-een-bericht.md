@@ -203,11 +203,11 @@ en teksten; er was geen tweede beoordelaar.
   `backend/app/events/maintenance.py`). Gevonden bij 12478: de beschrijving van een verplaatst artikel stuurde de
   zoekwoorden naar het verkeerde nieuws.
 
-### C. Tweede blik: gebouwd, staat uit
+### C. Tweede blik: gebouwd, aan sinds 9 december
 
 - `EventService.second_look`, job `event_second_look` (in `PAUSED_JOB_IDS`), `scripts/second_look.py` (proef
-  tenzij `--apply`), `POST /admin/trigger/second-look`, schakelaar in Beheer. `EVENT_SECOND_LOOK_ENABLED` staat
-  niet in `.env`, dus Beheer toont "Staat uit in .env".
+  tenzij `--apply`), `POST /admin/trigger/second-look`, schakelaar in Beheer. Sinds 9 december (eigenaar: "ok"
+  na de proef op live nieuws) staat `EVENT_SECOND_LOOK_ENABLED=true` in `.env`. De job pauzeert met het nieuws.
 - Proef op 17 november 12:00–20:00, regel v3, vier kandidaten: 184 kleine items, 177 bekeken, 88 zonder iets om
   te vragen, 99 AI-oproepen, 46 items met een verplaatsing (45 helemaal, 1 deels), 55 krantenartikelen.
   Nagelopen: 48 goed, 2 grensgeval (`either`), 3 los verbonden, 2 fout (een artikel over asielcijfers bij de
@@ -343,7 +343,7 @@ de vectorindex):
     Werkt na een herstart van de backend.
 - Daklozen (NRC en GeenStijl 13199; NOS, NRC en DDS 13216): toen het NOS-artikel kwam, stond in 13199 alleen het
   korte stuk van GeenStijl, met te weinig gemeen om de AI te vragen. Daarna kwam NRC erbij. Daar is de tweede
-  blik voor (staat uit).
+  blik voor (aan sinds 9 december).
 - Twee keer De Dagelijkse Standaard met stukken over hetzelfde dossier: AOW-opties uit het IBO-rapport (13231 en
   13242) en de personeelskorting van 500 euro in de Senaat (13237 en 13246). De AI noemde het eerste paar twee
   opties en dus ander nieuws, het tweede had te weinig gemeen. Grensgevallen, niet aangepast.
@@ -385,12 +385,9 @@ dubbel nieuws zien, met drie oorzaken:
 
 ## Open voor de eigenaar
 
-- Pushen: de reparatie van de eerste live ronde is gecommit (9 december), niet gepusht.
-- Tweede blik aanzetten: de proef op live nieuws haalde de drempel (zie C). Aanzetten is
-  `EVENT_SECOND_LOOK_ENABLED=true` in `.env` en een herstart van de backend; hij loopt pas als het nieuws niet
-  op pauze staat. Elke samenvoeging start een nieuwe analyse.
 - De 9 samenvoegingen die de proef nog vond (13231, 13317, 13366, 13322, 13373, 13427, 13314, 13399, 13360) zijn
-  niet uitgevoerd: de tweede blik doet ze als hij aan staat.
+  niet uitgevoerd. De tweede blik doet ze zodra het nieuws weer loopt, maar alleen zolang die items jonger zijn
+  dan 30 uur: tot ongeveer 10 december 20:00.
 - De tweede blik verdeelt artikelen over twee items die zelf hetzelfde nieuws zijn en bekijkt een item met meer
   dan drie krantenartikelen niet meer (Gorinchem bleef in de proef in twee items). Niet aangepast.
 - Een route op de betekenis van de kop (Parool's reportage over de daklozen): eerst meten wat hij vangt en

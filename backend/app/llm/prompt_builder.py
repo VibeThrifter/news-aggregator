@@ -37,6 +37,7 @@ from backend.app.services.document_texts import (
 from backend.app.services.event_stories import other_story_news
 from backend.app.services.foreign_text import foreign_as_source_on, readable
 from backend.app.services.link_reading import links_on, read_links, reading_line
+from backend.app.services.outlet_owners import owners_for, owners_on
 from backend.app.services.llm_config_service import get_llm_config_service
 from backend.app.services.release_flags import (
     RELEASE_MEDIA_TYPE,
@@ -235,6 +236,19 @@ PRESS_NOTE = (
     "gesprek van dat medium, en schrijf wat er staat toe aan het persbericht van die afzender."
 )
 PRESS_QUOTE_CHARS = 160
+# Eigenaar (2026-12-11, services/outlet_owners.py): only when the news is about a media group or
+# one of its titles, its titles' articles say who owns them (switch owners_in_analysis)
+OWNER_NOTE = (
+    "Eigenaar: dit nieuws noemt een mediabedrijf of een van zijn titels. Bij de artikelen van de "
+    "titels van dat bedrijf staat wie de eigenaar is (uit het propagandamodel). Gaat het nieuws "
+    "over dat bedrijf of een van zijn titels als partij (een overname, ontslagen, een rechtszaak, "
+    "een besluit, kritiek op een titel), zeg dan onder \"Wie vindt wat?\" en bij de invalshoeken "
+    "welke outlets over hun eigen eigenaar of een zustertitel schrijven, en leg naast elkaar hoe "
+    "zij het brengen en hoe outlets van een andere eigenaar het brengen: wat zij melden, weglaten "
+    "of anders wegen. Noemt het nieuws het bedrijf of de titel alleen als bron van een bericht "
+    '("meldt RTL Nieuws"), gebruik de eigenaar dan niet. Leid uit eigendom geen motief of '
+    "beïnvloeding af die niet in de artikelen staat."
+)
 # Story 14.40: the analysis reads the text of the press releases about the news (event_documents
 # source "persbericht", text in the local press_releases): the quoted ones first, then the best
 # topic score; at most this many, each up to this length (at a sentence end)
@@ -481,6 +495,8 @@ class ArticleCapsule:
     # The stored text is only the article's introduction (De Correspondent: members only; the
     # reader sets source_metadata.text_is_intro), so it counts as clipped
     intro_only: bool = False
+    # The media group that owns the outlet, only when the news is about that group (OWNER_NOTE)
+    owner: str | None = None
 
     @property
     def reference_time(self) -> datetime:
@@ -990,6 +1006,8 @@ class PromptBuilder:
                 source_line += " (INTERNATIONAAL)"
             if capsule.language:
                 source_line += f" | Taal: {capsule.language}"
+            if capsule.owner:
+                source_line += f" | Eigenaar: {capsule.owner}"
             copy_line, text_block = _text_lines(capsule, numbers)
             links_line = _links_block(capsule)
             press_line = "".join(f"   Uit het persbericht: {line}\n" for line in capsule.press)
@@ -1017,6 +1035,7 @@ class PromptBuilder:
                 (LINK_NOTE, any(capsule.links for capsule in capsules)),
                 (LINK_READING_NOTE, any(capsule.link_readings for capsule in capsules)),
                 (PRESS_NOTE, any(capsule.press for capsule in capsules)),
+                (OWNER_NOTE, any(capsule.owner for capsule in capsules)),
                 (TALKSHOW_NOTE, any(capsule.source_type == "talkshow" for capsule in capsules)),
                 (
                     RELEASE_SOURCE_NOTE,
@@ -1054,6 +1073,15 @@ class PromptBuilder:
                 return blocks, trimmed_capsules
 
         return blocks, trimmed_capsules
+
+    async def _attach_owners(self, capsules: Sequence[ArticleCapsule]) -> None:
+        """Eigenaar (services/outlet_owners.py): the owner of each title, when the news is about it."""
+
+        async with self._sessions()() as session:
+            owners = await owners_for(session, capsules)
+        for capsule in capsules:
+            if not capsule.is_international:
+                capsule.owner = owners.get(capsule.source_name)
 
     async def build_factual_prompt_package(
         self,
@@ -1101,6 +1129,8 @@ class PromptBuilder:
             if await links_on()
             else 0
         )
+        if await owners_on():
+            await self._attach_owners(selected)
 
         context_block = self._format_event_context(event, selected, total=len(capsules))
         capsule_block = _with_posts(
@@ -1186,6 +1216,8 @@ class PromptBuilder:
             if await links_on()
             else 0
         )
+        if await owners_on():
+            await self._attach_owners(selected)
 
         context_block = self._format_event_context(event, selected, total=len(capsules))
         capsule_block = _with_posts(

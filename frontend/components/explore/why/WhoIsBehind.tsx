@@ -5,7 +5,7 @@ import Link from "next/link";
 import useSWR from "swr";
 import { CornerDownRight, Info, Network } from "lucide-react";
 
-import { pmDetails, pmRelationArguments, requestRelationResearch } from "@/lib/api";
+import { pmDetails, pmNeighborhood, pmRelationArguments, requestRelationResearch } from "@/lib/api";
 import {
   evidenceExtras,
   evidenceOf,
@@ -21,12 +21,15 @@ import { displayFilter } from "@/lib/explore/pm-graph";
 import { eventOutletSeeds } from "@/lib/explore/pm-seeds";
 import {
   behindParties,
+  currentParty,
   entityName,
   governanceFilter,
   governanceRoutes,
   isGovernanceRelation,
   joinNames,
   lineRelationIds,
+  partySeatPerson,
+  partySeatStep,
   specificParties,
   type BehindLine,
   type BehindParty,
@@ -127,7 +130,12 @@ export function WhoIsBehind() {
   // Epic 15: how the parties of this news hang together through decision-making
   const between = useBetweenRoutes(why.actorIds, inView);
   const together = useMemo(() => governanceRoutes(between.paths), [between.paths]);
-  const togetherEntities = useMemo(() => new Map((between.paths?.entities ?? []).map((entity) => [entity.id, entity])), [between.paths]);
+  const partyOf = useSeatParties(together, demo);
+  const togetherEntities = useMemo(() => {
+    const map = new Map((between.paths?.entities ?? []).map((entity) => [entity.id, entity]));
+    partyOf.forEach((party) => map.set(party.id, party));
+    return map;
+  }, [between.paths, partyOf]);
 
   if (seeds.length === 0 || why.unavailable) return null;
   // Nobody of this news with a place in its outlets or their money: no block (show what is there)
@@ -177,18 +185,57 @@ export function WhoIsBehind() {
           Nog {hidden} {hidden === 1 ? "verband" : "verbanden"}
         </button>
       ) : null}
-      {together.length && !loading ? <TogetherRoutes routes={together} entities={togetherEntities} heading={!onlyTogether} /> : null}
+      {together.length && !loading ? <TogetherRoutes routes={together} entities={togetherEntities} partyOf={partyOf} heading={!onlyTogether} /> : null}
       {parties.length || together.length ? <PmAttribution /> : null}
     </section>
   );
 }
 
 /**
+ * The current party of every person whose Kamerlid (senator, Europarlementariër) seat stands in
+ * these routes, read from the person's neighbourhood in the propaganda model.
+ */
+function useSeatParties(routes: GovernanceRoute[], demo: boolean | undefined): ReadonlyMap<number, PmEntity> {
+  const people = useMemo(
+    () => Array.from(new Set(routes.flatMap((route) => route.steps.map(partySeatPerson)).filter((id): id is number => id !== null))).sort((a, b) => a - b),
+    [routes],
+  );
+  const found = useSWR(
+    people.length ? ["seat-parties", demo, people.join(",")] : null,
+    async () => {
+      const parties = new Map<number, PmEntity>();
+      await Promise.all(
+        people.map(async (person) => {
+          const around = await pmNeighborhood(person, { demo, limit: 60 }).catch(() => null);
+          const party = around ? currentParty(person, around.relations, around.entities) : null;
+          if (party) parties.set(person, party);
+        }),
+      );
+      return parties;
+    },
+    exploreAuxSwrOptions,
+  );
+  return found.data ?? EMPTY_PARTIES;
+}
+
+const EMPTY_PARTIES: ReadonlyMap<number, PmEntity> = new Map();
+
+/**
  * "Hoe hangen ze samen?" (Epic 15): how parties of this news hang together through decision-making
  * (an office, a hierarchy, oversight, a gift, lobby access), one line per pair, read with the
  * influence. Tap for its sources. Without `heading` the section's own heading names it.
  */
-function TogetherRoutes({ routes, entities, heading = true }: { routes: GovernanceRoute[]; entities: ReadonlyMap<number, PmEntity>; heading?: boolean }) {
+function TogetherRoutes({
+  routes,
+  entities,
+  partyOf,
+  heading = true,
+}: {
+  routes: GovernanceRoute[];
+  entities: ReadonlyMap<number, PmEntity>;
+  partyOf: ReadonlyMap<number, PmEntity>;
+  heading?: boolean;
+}) {
   const { panel } = useExplore();
   const [all, setAll] = useState(false);
   const shown = all ? routes : routes.slice(0, TOGETHER_SHOWN);
@@ -216,13 +263,18 @@ function TogetherRoutes({ routes, entities, heading = true }: { routes: Governan
                   aria-hidden="true"
                 />
                 <span className="min-w-0 flex-1 space-y-0.5 text-sm leading-snug text-ink-800">
-                  {route.steps.map((step, index) => (
-                    <span key={step.relation.id} className="block">
-                      {index > 0 ? <CornerDownRight size={13} className="mr-1 inline align-[-2px] text-ink-400" aria-hidden="true" /> : null}
-                      <span className="font-semibold text-ink-900">{entityName(entities, step.from)}</span> {stepLabel(step)}{" "}
-                      <span className="font-semibold text-ink-900">{entityName(entities, step.to)}</span>
-                    </span>
-                  ))}
+                  {route.steps.map((step, index) => {
+                    // A Kamerlid seat reads with the party: "Podt is Kamerlid voor D66", not "bij Tweede Kamer"
+                    const seat = partySeatStep(step, partyOf);
+                    const words = seat && step.forward ? stepLabel(step).replace(/ bij$/, " voor") : stepLabel(step);
+                    return (
+                      <span key={step.relation.id} className="block">
+                        {index > 0 ? <CornerDownRight size={13} className="mr-1 inline align-[-2px] text-ink-400" aria-hidden="true" /> : null}
+                        <span className="font-semibold text-ink-900">{entityName(entities, seat?.from ?? step.from)}</span> {words}{" "}
+                        <span className="font-semibold text-ink-900">{entityName(entities, seat?.to ?? step.to)}</span>
+                      </span>
+                    );
+                  })}
                   {route.historic || auto ? (
                     <span className="flex flex-wrap gap-1.5 pt-0.5">
                       {route.historic ? <Tag>historisch</Tag> : null}

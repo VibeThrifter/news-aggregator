@@ -70,9 +70,9 @@ export function AtlasPage() {
   const { data: hits } = useSWR(debounced.trim().length >= 2 ? ["atlas-search", debounced.trim()] : null, () =>
     searchAtlas(debounced),
   );
-  const { data: looseItem } = useSWR(
-    marked !== null && atlas && !atlas.points.some((p) => p.id === marked && p.topic !== null) ? ["atlas-item", marked] : null,
-    () => fetchAtlasItem(marked as number),
+  // The item whose dot was tapped, in a topic or loose: shown with its picture under the map
+  const { data: markedItem } = useSWR(marked !== null && atlas ? ["atlas-item", marked] : null, () =>
+    fetchAtlasItem(marked as number),
   );
 
   const searchTopics = useMemo(() => {
@@ -171,9 +171,9 @@ export function AtlasPage() {
         ) : null}
       </div>
 
-      {looseItem ? (
+      {markedItem && markedItem.id === marked ? (
         <ul className="mt-4 rounded-2xl border border-paper-300 bg-paper-50 px-4">
-          <ItemRow item={looseItem} />
+          <ItemRow key={markedItem.id} item={markedItem} />
         </ul>
       ) : null}
 
