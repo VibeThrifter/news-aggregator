@@ -291,7 +291,8 @@ WHERE d.event_id = :id
 CANDIDATES_SQL = """
 WITH dutch AS (
     SELECT ea.event_id, count(DISTINCT a.source_name) AS outlets,
-           bool_or(s.is_main_source AND s.enabled) AS main
+           bool_or(s.is_main_source AND s.enabled
+                   AND NOT coalesce((a.source_metadata->>'supplementary')::boolean, false)) AS main
     FROM event_articles ea JOIN articles a ON a.id = ea.article_id
     LEFT JOIN news_sources s ON s.display_name = a.source_name
     WHERE NOT a.is_international

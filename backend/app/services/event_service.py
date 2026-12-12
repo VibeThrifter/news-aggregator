@@ -80,7 +80,8 @@ LLM_ASK_MIN_TITLE_WORDS = 2
 LLM_ASK_TITLE_WORDS_ALONE = 3
 # An item that holds such an article of the last two days is a candidate, also when it is not among
 # the nearest items by embedding (a week with fifteen items on Oranje-Duitsland fills those)
-# A supplementary source (the magazines, backend/app/feeds/magazines.py, 2026-12-07) joins news
+# A supplementary source (the magazines, backend/app/feeds/magazines.py, 2026-12-07; since
+# 2026-12-12 also a column, opinion piece or review of any outlet, ``opinion_kind``) joins news
 # that is there and never starts a news item: on its own it would be an item without a main
 # source, which the front page never shows but which still costs an analysis. Without news to
 # join, the catch-up asks again after this many hours (a scoop the newspapers take over later),
@@ -1308,8 +1309,11 @@ class EventService:
             if event is None:
                 continue
 
+            # a column of a main source does not make news of the main sources (2026-12-12)
             if joins_main_only(article) and not any(
-                ea.source_name in main_names and not ea.is_international
+                ea.source_name in main_names
+                and not ea.is_international
+                and not is_supplementary(ea)
                 for ea in event_articles_map.get(event.id, [])
             ):
                 continue

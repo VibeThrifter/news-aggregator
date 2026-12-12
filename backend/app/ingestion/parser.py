@@ -35,6 +35,9 @@ class ArticleParseResult:
     # articles (``own``): GeenStijl's claim of 9 December rested on its own piece, which rested
     # on NRC, and the analysis called it unsourced (see ``link_refs``)
     link_refs: list[dict] = field(default_factory=list)
+    # The section the page gives itself (JSON-LD ``articleSection``, else ``article:section``):
+    # NRC's opinion pieces stand under /nieuws/ like its news, only the page says "opinie"
+    section: Optional[str] = None
 
 
 def _fallback_summary(text: str, max_chars: int = 320) -> str:
@@ -136,6 +139,40 @@ def page_data_text(html: str) -> Optional[str]:
     return best if len(best) >= PAGE_DATA_MIN_CHARS else None
 
 
+_META_SECTION = re.compile(
+    r"<meta[^>]+property=[\"']article:section[\"'][^>]+content=[\"']([^\"']{1,60})[\"']",
+    re.IGNORECASE,
+)
+
+
+def page_section(html: str) -> Optional[str]:
+    """The section the page names for its article (JSON-LD ``articleSection``, else the
+    ``article:section`` meta tag), or None."""
+
+    def sections(node: object):
+        if isinstance(node, dict):
+            value = node.get("articleSection")
+            if isinstance(value, list):
+                value = next((v for v in value if isinstance(v, str) and v.strip()), None)
+            if isinstance(value, str) and value.strip():
+                yield value.strip()
+            for child in node.values():
+                yield from sections(child)
+        elif isinstance(node, list):
+            for child in node:
+                yield from sections(child)
+
+    for block in _LD_JSON.findall(html or ""):
+        try:
+            data = json.loads(block)
+        except json.JSONDecodeError:
+            continue
+        for section in sections(data):
+            return section[:60]
+    match = _META_SECTION.search(html or "")
+    return match.group(1).strip() if match else None
+
+
 def parse_article_html(
     html: str, *, url: Optional[str] = None, page_data: bool = False
 ) -> ArticleParseResult:
@@ -185,7 +222,11 @@ def parse_article_html(
 
     refs = in_text(extract_link_refs(html, url=url), text)
     return ArticleParseResult(
-        text=text, summary=summary, links=links_of_refs(refs), link_refs=refs
+        text=text,
+        summary=summary,
+        links=links_of_refs(refs),
+        link_refs=refs,
+        section=page_section(html),
     )
 
 

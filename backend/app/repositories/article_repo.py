@@ -18,6 +18,7 @@ from backend.app.feeds.base import FeedItem
 from backend.app.ingestion.headlines import headline_change, normalize_headline, with_title_change
 from backend.app.ingestion.parser import ArticleParseResult
 from backend.app.nlp.sponsored_research import sponsored_research
+from backend.app.services.event_coverage import opinion_kind
 
 # Sources that use source_article_id for deduplication (e.g., AD with LIVE articles)
 SOURCES_WITH_ARTICLE_ID = {"AD"}
@@ -134,6 +135,14 @@ class ArticleRepository:
         sponsored = sponsored_research(parsed.text)
         if sponsored:
             metadata["sponsored"] = sponsored
+        if parsed.section:
+            metadata["page_section"] = parsed.section
+        # A column, opinion piece or review joins news that is there and never starts a news item
+        # (owner 2026-12-12: "Columns en dat soort dingen hoeven niet als hoofdbron")
+        opinion = opinion_kind(feed_item.url, feed_item.title, metadata)
+        if opinion:
+            metadata["opinion"] = opinion
+            metadata["supplementary"] = True
         article = Article(
             guid=feed_item.guid,
             url=feed_item.url,

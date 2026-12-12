@@ -97,7 +97,10 @@ def is_talkshow(article: dict[str, Any]) -> bool:
 _KIND_IN_URL: tuple[tuple[str, str], ...] = (
     ("liveblog", r"/live(blog)?s?[/-]|liveblog"),
     ("column", r"/columns?[/-]|/columnisten/|-column-"),
-    ("opinie", r"/opinie[/-]|/opinion/|/commentaar/|/ingezonden|/lezersbrieven|/brieven/"),
+    (
+        "opinie",
+        r"/opinie[/-]|/opinion/|/commentaar/|/ingezonden|/lezersbrieven|/brieven/|/wat-u-zegt/",
+    ),
     ("analyse", r"/analyse[/-]|/nieuwsanalyse|/duiding/"),
     ("interview", r"/interview[/-]"),
     ("achtergrond", r"/achtergrond[/-]|/reportage[/-]|/longread"),
@@ -113,7 +116,8 @@ _KIND_IN_TITLE: tuple[tuple[str, str], ...] = (
 )
 _KIND_IN_SECTION = {
     "column": "column", "columns": "column", "opinie": "opinie", "commentaar": "opinie",
-    "opinie & debat": "opinie", "analyse": "analyse", "liveblog": "liveblog",
+    "opinie & debat": "opinie", "lezersbrieven": "opinie", "analyse": "analyse",
+    "liveblog": "liveblog",
     "interview": "interview", "achtergrond": "achtergrond", "recensie": "recensie",
     "satire": "satire",
 }  # fmt: skip
@@ -137,11 +141,38 @@ def article_kind(url: str | None, title: str | None, sections: Iterable[str] = (
     return None
 
 
+def article_sections(meta: Any) -> list[str]:
+    """The sections an article stands in: the feed's categories and the page's own section."""
+
+    meta = meta if isinstance(meta, dict) else {}
+    sections = (
+        [str(c) for c in meta.get("categories") or [] if c]
+        if isinstance(meta.get("categories"), list)
+        else []
+    )
+    if meta.get("page_section"):
+        sections.append(str(meta["page_section"]))
+    return sections
+
+
+# Owner 2026-12-12: "Columns en dat soort dingen hoeven niet als hoofdbron". A column, an opinion
+# piece (also a commentary or readers' letters) or a review of a newspaper joins news that is there,
+# like a magazine, and never starts a news item or makes one news of a main source
+OPINION_KINDS = frozenset({"column", "opinie", "recensie"})
+
+
+def opinion_kind(url: str | None, title: str | None, meta: Any) -> str | None:
+    """The kind of an opinion piece (column, opinie, recensie), or None for news."""
+
+    kind = article_kind(url, title, article_sections(meta))
+    return kind if kind in OPINION_KINDS else None
+
+
 def article_form(article: dict[str, Any]) -> dict[str, Any]:
     meta = (
         article.get("source_metadata") if isinstance(article.get("source_metadata"), dict) else {}
     )
-    sections = meta.get("categories") if isinstance(meta.get("categories"), list) else []
+    sections = article_sections(meta)
     author = str(meta.get("author") or "").strip()
     form: dict[str, Any] = {"words": len(str(article.get("content") or "").split())}
     kind = article_kind(article.get("url"), article.get("title"), sections)

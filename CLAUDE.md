@@ -370,7 +370,14 @@ make clean             # Clean up generated files
   analysis. Without news to join, the catch-up asks again after `SUPPLEMENTARY_RETRY_HOURS` (6). The text comes
   from the feed (EW's free items, premium left out; Wynia; VN), from the page (De Groene, FTM, OneWorld) or is
   the feed's introduction (De Correspondent, members only; the analysis reads it as "Tekst (ingekort)",
-  `text_is_intro`). `min_words` in `source_profiles.yaml` drops paywalled pages and quizzes. Not added: HP/De Tijd
+  `text_is_intro`). `min_words` in `source_profiles.yaml` drops paywalled pages and quizzes.
+  Since 2026-12-12 (owner: "Columns en dat soort dingen hoeven niet als hoofdbron") a column, opinion piece,
+  commentary, readers' letters or review of any outlet is supplementary too, also of a main source: the
+  ingest sets `supplementary` and `opinion` when the URL, the feed's section or the page's own section
+  (`page_section`, JSON-LD `articleSection`: NRC's opinion stands under /nieuws/) says so (`opinion_kind` in
+  `event_coverage.py`). It does not count as a main source for regional joins or the top stories of the
+  research rounds. In 14 days such a piece started 19 items (Volkskrant 9, Trouw 7, Parool 3), 17 of them
+  alone. Not added: HP/De Tijd
   (403 on every request, robots.txt shuts out AI bots) and Jalta (lifestyle now). Spectrum is our own estimate.
   Since 2026-12-08 (owner: "kunnen al deze bronnen als bron worden toegevoegd") also Reporters Online (text from
   the feed), the Nederlands Dagblad (`backend/app/feeds/nd.py`: its own articles are for subscribers, so the
