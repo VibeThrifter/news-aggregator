@@ -4,6 +4,8 @@
   Open dit bestand in een browser. Het nieuws is event 11682; wie waar aan het woord komt (VOICES) is met de
   hand uit de artikelteksten gehaald. De layoutfuncties in het script (ORDER, layout: pebble, arrange, band,
   de stemmen met relax/leave) zijn de referentie voor de bouw.
+  2026-12-12: zes lagen erbij (herkomst, eigenaar, banden, voor of tegen, tijd, eromheen), met de gegevens
+  die de app voor dit item heeft.
 -->
 <html lang="nl">
 <head>
@@ -36,6 +38,16 @@
   --g-c: #8b5cf6;
   --g-d: #ef4444;
   --g-e: #10b981;
+  --m-claim: #E30613;
+  --m-stat: #d97706;
+  --m-fallacy: #7c3aed;
+  --m-copy: #475569;
+  --m-gap: #0f766e;
+  --m-interest: #c2410c;
+  --k-person: #1F75CE;
+  --k-org: #b7791f;
+  --k-group: #64748b;
+  --k-anon: #94a3b8;
   --serif: "Merriweather", Georgia, Cambria, "Times New Roman", serif;
   --sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
@@ -144,6 +156,90 @@ p { margin: 0; }
 .float text { fill: var(--card); font-size: 12px; font-weight: 600; dominant-baseline: central; text-anchor: middle; }
 @media (prefers-reduced-motion: reduce) { .beam, .cloud, .cloud-tint, .a-label, .chip, .spoke, .voice, .v-label, .clash path, .copy-line, .leader { transition: none; } }
 
+.own-tag { transition: opacity 0.18s; }
+.own-tag .tag { fill: var(--wash); stroke: var(--ink-4); stroke-width: 1; }
+.own-tag text { fill: var(--ink-2); font-weight: 700; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.own-tag.is-on .tag { fill: var(--ink); stroke: var(--ink); }
+.own-tag.is-on text { fill: var(--card); }
+.own-tag.is-faded { opacity: 0.25; }
+.origin, .cite, .tie { transition: opacity 0.18s; }
+.origin path, .cite path { fill: none; stroke: var(--ink-3); stroke-width: 1.2; }
+.origin.is-on path, .cite.is-on path { stroke: var(--ink); stroke-width: 1.8; }
+.origin.is-faded, .cite.is-faded { opacity: 0.15; }
+.origin .body { fill: var(--card); stroke: var(--ink); stroke-width: 1.4; }
+.origin.is-on .body { fill: var(--ink); }
+.origin text { fill: var(--ink); font-size: 11px; font-weight: 700; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.origin.is-on text { fill: var(--card); }
+.cite path { stroke-dasharray: 5 4; }
+.cite .head { fill: var(--ink-3); }
+.cite.is-on .head { fill: var(--ink); }
+.cite .wide, .tie .wide { stroke: transparent; stroke-width: 12; stroke-dasharray: none; fill: none; }
+.tie .bond { stroke: var(--ink-2); stroke-width: 1.4; opacity: 0.5; }
+.tie.is-on .bond { stroke: var(--ink); stroke-width: 2.2; opacity: 1; }
+.tie.is-faded .bond { opacity: 0.1; }
+.tie.is-money .bond { stroke-dasharray: 2 4; stroke-width: 2; stroke-linecap: round; opacity: 0.75; }
+.tie.is-money.is-on .bond { stroke-width: 2.6; opacity: 1; }
+.tie.is-money.is-faded .bond { opacity: 0.1; }
+.chip.is-late { opacity: 0.16; }
+@media (prefers-reduced-motion: reduce) { .own-tag, .origin, .cite, .tie { transition: none; } }
+
+/* The app's own signs: numbered findings, contradiction, same text, missing voice, speaker kinds */
+.clash path { stroke: var(--m-claim); stroke-dasharray: 5 4; }
+.clash.is-on path { stroke: var(--m-claim); }
+.clash .badge, .clash.is-on .badge { fill: var(--m-claim); stroke: var(--card); }
+.clash.is-on .badge { stroke: var(--ink); }
+.clash .sign, .clash.is-on .sign { fill: var(--card); }
+.same { fill: var(--m-copy); stroke: var(--card); stroke-width: 1.5; }
+.same-text { fill: var(--card); font-size: 8.5px; }
+.mark .shape.ghost { stroke: var(--m-gap); }
+.mark .shape.own { stroke-dasharray: none; stroke: var(--m-copy); }
+.voice .disc { fill: var(--k, var(--ink)); }
+.voice.is-open .disc { stroke: var(--k, var(--ink-4)); }
+.voice.is-open .ini { fill: var(--k, var(--ink-3)); }
+.fbadge { transition: opacity 0.18s; }
+.fbadge circle.b { stroke: var(--card); stroke-width: 1.5; }
+.fbadge text { fill: var(--card); font-weight: 700; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.fbadge.is-on circle.b { stroke: var(--ink); stroke-width: 2; }
+.fbadge.is-faded { opacity: 0.2; }
+.interest { fill: var(--m-interest); stroke: var(--card); stroke-width: 1.5; pointer-events: none; }
+.chip image { pointer-events: none; }
+.tagpill { display: inline-flex; align-items: center; border-radius: 999px; padding: 1px 8px; font-size: 11.5px; font-weight: 600; border: 1px solid var(--line-2); color: var(--ink-3); background: var(--card); white-space: nowrap; }
+.tagpill.interest-pill { border-color: var(--m-interest); color: var(--m-interest); }
+.fsign { display: inline-flex; min-width: 22px; height: 18px; padding: 0 5px; border-radius: 999px; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: var(--card); flex: none; font-style: normal; }
+.extra { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.extra .cap { font-size: 13px; color: var(--ink-3); width: 100%; }
+.extra img, .chip-btn img { width: 14px; height: 14px; border-radius: 3px; flex: none; }
+.letter { display: inline-flex; width: 14px; height: 14px; border-radius: 3px; background: var(--line-2); color: var(--ink-2); font-size: 9px; font-weight: 700; align-items: center; justify-content: center; flex: none; }
+.add { appearance: none; font: inherit; font-size: 13px; color: var(--ink-3); background: var(--card); border: 1.5px dashed var(--line-2); border-radius: 999px; padding: 6px 12px; cursor: pointer; align-self: flex-start; }
+.add:hover { background: var(--wash); }
+.add:focus-visible, .addform input:focus-visible, .addform button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.addform { display: flex; gap: 6px; flex-wrap: wrap; width: 100%; }
+.addform input { font: inherit; font-size: 13px; flex: 1 1 140px; min-width: 0; border: 1px solid var(--line-2); border-radius: 999px; padding: 6px 12px; background: var(--card); color: var(--ink); }
+.addform button:not(.add) { appearance: none; font: inherit; font-size: 13px; font-weight: 600; border: 1px solid var(--ink); background: var(--ink); color: var(--card); border-radius: 999px; padding: 6px 12px; cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .fbadge { transition: none; } }
+
+.ring-col { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.time { display: flex; flex-direction: column; gap: 6px; }
+.time-head { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--ink-2); min-height: 4.6em; }
+.time-now { font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+#time-range { width: 100%; accent-color: var(--ink); margin: 0; }
+.around { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; padding: 2px; margin: 0 -2px; }
+.around::-webkit-scrollbar { display: none; }
+.around-item { appearance: none; font: inherit; text-align: left; flex: none; width: 172px; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 9px 11px; display: flex; flex-direction: column; gap: 3px; cursor: pointer; color: var(--ink); }
+.around-item:hover { border-color: var(--line-2); background: var(--wash); }
+.around-item:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.around-item .day { font-size: 12px; color: var(--ink-3); }
+.around-item .ttl { font-size: 13px; font-weight: 600; line-height: 1.3; }
+.around-item .with { font-size: 12px; color: var(--ink-3); }
+.around-item.is-doc { border-style: dashed; border-color: var(--line-2); }
+.around-item.is-this { background: var(--ink); border-color: var(--ink); color: var(--card); }
+.around-item.is-this .day, .around-item.is-this .with { color: var(--line-2); }
+.around-item.is-on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.bal { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, auto); gap: 4px 14px; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.bal .h { color: var(--ink-3); font-size: 12px; text-align: right; }
+.bal .n { text-align: right; }
+.bal .zero { color: var(--ink-5); }
+
 .side { min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 .readout { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .readout .who { display: flex; flex-direction: column; gap: 4px; }
@@ -217,17 +313,32 @@ p { margin: 0; }
         <span class="cap">Ook tonen</span>
         <button class="pill" type="button" aria-pressed="false" data-layer="voices">Stemmen</button>
         <button class="pill" type="button" aria-pressed="false" data-layer="clashes">Tegenspraak</button>
+        <button class="pill" type="button" aria-pressed="false" data-layer="findings">Bevindingen</button>
+        <button class="pill" type="button" aria-pressed="false" data-layer="origins">Herkomst</button>
+        <button class="pill" type="button" aria-pressed="false" data-layer="owners">Eigenaar</button>
+        <button class="pill" type="button" aria-pressed="false" data-layer="ties">Banden</button>
+        <button class="pill" type="button" aria-pressed="false" data-layer="stance">Voor of tegen</button>
+        <button class="pill" type="button" aria-pressed="false" data-layer="time">Tijd</button>
+        <button class="pill" type="button" aria-pressed="false" data-layer="around">Eromheen</button>
       </div>
     </div>
     <div class="key" id="key" aria-hidden="true"></div>
     <div class="figure">
-      <div class="ring-wrap" id="ring-wrap">
-        <svg id="ring" role="group" aria-label="De invalshoeken rond het nieuws, met de outlets die het zo brengen"></svg>
+      <div class="ring-col">
+        <div class="ring-wrap" id="ring-wrap">
+          <svg id="ring" role="group" aria-label="De invalshoeken rond het nieuws, met de outlets die het zo brengen"></svg>
+        </div>
+        <div class="extra" id="extra"></div>
+        <div class="time" id="time" hidden>
+          <div class="time-head"><span class="time-now" id="time-now"></span><span id="time-note"></span></div>
+          <input type="range" id="time-range" min="0" max="8" step="1" value="8" aria-label="Tijdstip op 16 november">
+        </div>
       </div>
       <div class="side">
         <div class="readout" id="readout" aria-live="polite"></div>
       </div>
     </div>
+    <div class="around" id="around" hidden></div>
   </section>
 
   <section class="card" aria-labelledby="matrix-title">
@@ -242,8 +353,13 @@ p { margin: 0; }
       <li>Van de zes ontbrekende stemmen uit de app staan er drie buiten de kring. De andere drie staan er anders in: UNHCR en IOM worden genoemd, de Spaanse premier en een jurist komen aan het woord.</li>
       <li>Wie bij welke outlet praat of alleen genoemd wordt, is voor deze schets met de hand uit de teksten gehaald. Tik op een stem en je leest per outlet de passage uit het artikel zelf, woordelijk (… = weggelaten).</li>
       <li>Welke wolk naast welke staat is uitgerekend: outlets die stemmen of tekst delen zo dicht mogelijk bij elkaar. De afstand tussen twee wolken zegt niets.</li>
+      <li>Herkomst, eigenaar, tijd en eromheen komen uit wat de app al heeft: het persbericht en de passages die eruit zijn overgenomen, ‘zelfde tekst’, de links in de artikelen, het propagandamodel, de publicatietijden en de verwante items. De app vond alleen bij de NOS passages uit het persbericht; dat de Volkskrant en GeenStijl er de uitspraak van Van den Brink uit halen is met de hand vastgesteld.</li>
+      <li>Banden tussen stemmen: partij, ambt en Europees Parlement komen uit het propagandamodel, de regeringen en de gezamenlijke verklaring uit de artikelen. Ook wie een stem betaalt komt uit het propagandamodel: bij Clingendael onder meer het ministerie van Buitenlandse Zaken, Defensie en de NAVO. Van de andere organisaties in dit nieuws staan de financiers niet in het model.</li>
+      <li>Voor of tegen is voor deze schets met de hand bepaald uit de passages. De app heeft dat oordeel per stem nog niet.</li>
       <li>Vijf invalshoeken: deze analyse is van vóór de regel van hoogstens vier.</li>
-      <li>Niet in de schets: vijf buitenlandse outlets (daarvan is alleen de kop bekend) en de talkshow.</li>
+      <li>De tekens zijn die van de app: genummerde bevindingen (! bewering zonder bewijs, # cijfer, ↯ redeneerfout), ⚡ tegenspraak, = zelfde tekst, de logo's, de kleur per soort spreker en ‘belang’. De bevindingen komen uit de analyse van 6 december; de invalshoeken zijn van de analyse daarvoor.</li>
+      <li>De vijf buitenlandse outlets (alleen de kop) en de talkshow staan onder de kring en niet erin. Bij dit nieuws zijn geen posts van X, Bluesky of Mastodon, dus die zie je niet.</li>
+      <li>Wat je zelf toevoegt (‘jij’) blijft in deze schets alleen staan tot je de pagina herlaadt.</li>
     </ul>
   </section>
 </main>
@@ -332,6 +448,173 @@ p { margin: 0; }
     { a: "ad", b: "parool", from: "DPG Media" },
     { a: "trouw", b: "dds", from: "ANP" },
   ];
+  // ---- More ties (from what the app holds for this item, 2026-12-12) ------------------------------
+  // Who owns the outlet (propaganda model, current ownership)
+  const OWNERS = [
+    { id: "dpg", short: "DPG", name: "DPG Media", keys: ["rtl", "volkskrant", "nu", "trouw", "ad", "parool"], note: "Eigenaar van de Volkskrant en Trouw sinds 2009, van NU.nl sinds 2020 en van RTL Nederland sinds 1 juli 2025; ook het AD en Het Parool zijn van DPG." },
+    { id: "mediahuis", short: "Mediahuis", name: "Mediahuis", keys: ["telegraaf"], note: "Mediahuis Nederland geeft De Telegraaf uit." },
+    { id: "npo", short: "NPO", name: "Publieke omroep", keys: ["nos"], note: "De NOS krijgt haar budget via de NPO." },
+    { id: "vdg", short: "Van der Galien", name: "Michael van der Galien", keys: ["dds"], note: "Eigenaar van De Dagelijkse Standaard sinds 2016." },
+    { id: "gsm", short: "GS Magenta", name: "GS Magenta", keys: ["geenstijl"], note: "Uitgever en eigenaar van GeenStijl sinds 1 november 2018." },
+  ];
+  // Where a text comes from: one source that more outlets take over
+  const ORIGINS = [
+    { id: "pers", name: "Persbericht van het kabinet", short: "Persbericht", when: "Rijksoverheid, 16 november 15:06",
+      text: "‘Nederland en Europese partners werken samen met Rwanda aan een terugkeerhub’. Hierin staan de zinnen die Berendsen in Wenen uitspreekt en de uitspraak van Van den Brink.",
+      uses: [
+        { key: "nos", how: "Drie passages woordelijk, als citaat van Berendsen." },
+        { key: "volkskrant", how: "De uitspraak van Van den Brink, met ‘zei eerder’." },
+        { key: "geenstijl", how: "Dezelfde uitspraak van Van den Brink, met een link naar het persbericht." },
+      ] },
+    { id: "anp", name: "ANP", short: "ANP", when: "persbureau",
+      text: "Het ANP was in Wenen en schreef losse berichten over het akkoord en over elke reactie.",
+      uses: [
+        { key: "trouw", how: "Het eerste bericht (16:13) is voor 95 procent de ANP-tekst. Het eigen verslag volgt om 20:08." },
+        { key: "dds", how: "Zes van de zeven berichten zijn van het ANP, ook de reacties van Strik, Lenaers, Biruta en Sánchez." },
+      ] },
+    { id: "eu", name: "Stukken van de EU", short: "EU-stukken", when: "gelinkt in de tekst",
+      text: "Twee outlets linken naar een stuk van de EU zelf.",
+      uses: [
+        { key: "dds", how: "Het jaarrapport asiel en migratie 2026 van de Europese Commissie (29 procent vertrekt echt)." },
+        { key: "volkskrant", how: "Het persbericht van de Raad over de nieuwe terugkeerregels (1 oktober) en een VN-rapport." },
+      ] },
+  ];
+  // An outlet that cites or links another outlet
+  const CITES = [
+    { from: "dds", to: "nos", how: "‘Meldt de NOS’: vier keer in het eerste bericht (14:00), met links naar twee NOS-artikelen. De Dagelijkse Standaard had het nieuws zo twee uur voor de NOS het zelf bracht." },
+    { from: "volkskrant", to: "nos", how: "Het achtergrondstuk linkt naar het NOS-bericht over de Grand Prix van Formule 1 in Rwanda." },
+    { from: "geenstijl", to: "nos", how: "Linkt naar hetzelfde NOS-bericht over de Grand Prix in Rwanda." },
+  ];
+  const OWN_WORK = {
+    rtl: "VluchtelingenWerk ‘zei eerder tegen RTL Nieuws’.",
+    nu: "Berendsen ‘zegt tegen NU.nl’.",
+    trouw: "Strik ‘zei in september tegen Trouw’.",
+  };
+  // Voices that belong together
+  const TIES = [
+    { id: "t-cda", label: "CDA", basis: "propagandamodel", members: ["berendsen", "vdbrink", "lenaers"], note: "Alle drie zijn lid van het CDA. De Europarlementariër die het plan steunt is een partijgenoot van de twee ministers." },
+    { id: "t-kab", label: "Kabinet", basis: "propagandamodel", members: ["berendsen", "vdbrink", "ministerie"], note: "Twee ministers en het ministerie van een van hen." },
+    { id: "t-ep", label: "Europees Parlement", basis: "propagandamodel", members: ["strik", "lenaers", "berendsen"], note: "Strik en Lenaers zijn Europarlementariër. Berendsen was het tot 23 februari 2026." },
+    { id: "t-geld", kind: "geld", hub: "clingendael", label: "Wie betaalt Clingendael?", basis: "propagandamodel", members: ["clingendael", "berendsen", "vdbrink", "ec"],
+      note: "Het ministerie van Buitenlandse Zaken is hoofdfinancier van Clingendael (onderbouwd), en Berendsen is de minister die het plan aankondigt. Ook het ministerie van Justitie en Veiligheid, waar de post van Van den Brink onder valt, en de Europese Commissie betalen Clingendael (aannemelijk). Het AD haalt Clingendael aan voor het oordeel dat het plan juridisch in principe kan." },
+    { id: "t-dk", label: "Deense regering", basis: "de artikelen", members: ["frederiksen", "bodskov"], note: "Premier en minister van een van de vijf landen." },
+    { id: "t-at", label: "Oostenrijkse regering", basis: "de artikelen", members: ["stocker", "karner"], note: "Bondskanselier en minister van het gastland van de conferentie." },
+    { id: "t-rw", label: "Rwandese regering", basis: "de artikelen", members: ["kagame", "biruta"], note: "President en minister van het land waar de hub komt." },
+    { id: "t-46", label: "Gezamenlijke verklaring", basis: "de artikelen", members: ["hulp46", "vluchtelingenwerk"], note: "VluchtelingenWerk is een van de 46 ondertekenaars en spreekt ook los." },
+    { id: "t-vn", label: "Gevraagd voor het toezicht", basis: "de artikelen", members: ["unhcr", "iom"], note: "De vijf landen willen dat zij toezicht houden. Geen van beide komt aan het woord." },
+  ];
+  // Who pays a voice (propaganda model; certainty as the model gives it)
+  const FUNDERS = {
+    clingendael: {
+      sure: ["Ministerie van Buitenlandse Zaken (hoofdfinancier, sinds 1983)", "Ministerie van Defensie (sinds 1983)", "NAVO (opdrachtgever in 2017, 2023 en 2024)", "Open Society Foundations (sinds 2019)"],
+      likely: ["Ministerie van Justitie en Veiligheid", "Ministerie van Binnenlandse Zaken", "Ministerie van Economische Zaken", "RVO", "Europese Commissie (opdrachtgever in 2023)", "ING", "Shell", "Tata Steel Nederland", "Stichting Porticus", "het Saoedische ministerie van Buitenlandse Zaken"],
+      board: "In het bestuur sinds oktober 2022: Jaap de Hoop Scheffer, oud-secretaris-generaal van de NAVO.",
+    },
+  };
+  // Where a voice stands on the plan (by hand, from the passages)
+  const STANCE = {
+    voor: ["berendsen", "vdbrink", "ministerie", "biruta", "bodskov", "stocker", "karner", "lenaers", "ec", "ingewijden"],
+    tegen: ["vluchtelingenwerk", "hulp46", "amnesty", "strik", "sanchez", "hrw", "palmer", "reyntjens", "clubs"],
+    duidt: ["freedomhouse", "nyirubugara", "clingendael", "kamp"],
+  };
+  const SIDES = [["voor", "+", "voor het plan"], ["tegen", "−", "tegen het plan"], ["duidt", "~", "duidt of nuanceert"]];
+  const STANCE_OF = {};
+  for (const side in STANCE) for (const id of STANCE[side]) STANCE_OF[id] = side;
+  const GLYPH = Object.fromEntries(SIDES.map((x) => [x[0], x[1]]));
+  // When (16 November, Dutch time): the first article per outlet, the first article with each voice
+  const FIRST = { dds: "14:00", nos: "16:00", telegraaf: "16:02", nu: "16:02", ad: "16:03", parool: "16:05", volkskrant: "16:06", rtl: "16:06", trouw: "16:13", geenstijl: "17:30" };
+  const VOICE_FIRST = { berendsen: "14:00", vdbrink: "14:00", ec: "14:00", kamp: "14:00", amnesty: "16:00", unhcr: "16:02", iom: "16:02", clubs: "16:02", ingewijden: "16:03",
+    biruta: "16:06", hrw: "16:06", ministerie: "16:06", vluchtelingenwerk: "16:06", lenaers: "17:28", strik: "17:28", hulp46: "17:33",
+    freedomhouse: "18:03", kagame: "18:03", nyirubugara: "18:03", palmer: "18:03", reyntjens: "18:03", clingendael: "20:00",
+    bodskov: "20:08", karner: "20:08", stocker: "20:08", frederiksen: "20:08", sanchez: "22:55" };
+  const MOMENTS = [
+    { t: "07:00", note: "Euronews en France 24 melden vooraf dat vijf EU-landen de hub gaan aankondigen. Nog geen Nederlandse outlet." },
+    { t: "14:00", note: "De Dagelijkse Standaard is de eerste, op gezag van de NOS: Berendsen gaat in plaats van Van den Brink naar Wenen." },
+    { t: "15:06", note: "De Rijksoverheid zet het persbericht online." },
+    { t: "16:00", note: "De NOS brengt het nieuws, met passages uit het persbericht." },
+    { t: "16:15", note: "Binnen een kwartier volgen De Telegraaf, NU.nl, AD, Het Parool, de Volkskrant, RTL Nieuws en Trouw. Trouw en De Dagelijkse Standaard plaatsen het ANP-bericht." },
+    { t: "17:33", note: "De reacties komen via het ANP bij De Dagelijkse Standaard: Strik, Lenaers en de 46 hulporganisaties. GeenStijl plaatst zijn stuk." },
+    { t: "18:03", note: "De Volkskrant plaatst een achtergrondstuk over Rwanda met drie wetenschappers en Freedom House." },
+    { t: "20:08", note: "Het AD legt uit of het juridisch kan (Clingendael). Trouw brengt een eigen verslag met Amnesty en de Deense en Oostenrijkse regering." },
+    { t: "22:55", note: "NU.nl sprak Berendsen zelf (20:52). Als laatste komt de kritiek van de Spaanse premier Sánchez (ANP/AFP)." },
+  ];
+  // Round this news: the documents before it and the other items about it (titles only)
+  const AROUND = [
+    { id: "d1", kind: "doc", day: "26 mei", title: "Kamerstuk: verslag van het overleg over de EU-Terugkeerverordening", keys: [], note: "Verslag van een nader schriftelijk overleg met de minister van Asiel en Migratie. De verordening maakt een terugkeerhub buiten de EU mogelijk." },
+    { id: "d2", kind: "doc", day: "3 juni", title: "Kamerbrief: kabinetspositie bij de stemming over de Terugkeerverordening", keys: [], note: "Brief van de minister van Asiel en Migratie aan de Kamer." },
+    { id: "d3", kind: "doc", day: "13 oktober", title: "Rapport: verkenning Terugkeerverordening", keys: [], note: "Bijlage bij een Kamerstuk, met het verslag van het overleg van 12 oktober." },
+    { id: "this", kind: "this", day: "16 november", title: "Dit nieuws", keys: [] },
+    { id: "e12161", kind: "item", day: "16 november", title: "Vijf EU-landen zetten terugkeerhub in Rwanda op", keys: ["dds", "volkskrant", "trouw"], also: "NieuwRechts, Nieuws van de Dag", note: "Hetzelfde nieuws in een tweede item, met de achtergrond en de opinie: Trouw over de juridische bezwaren van experts, de Volkskrant met ‘een peperdure pr-stunt’." },
+    { id: "e11993", kind: "item", day: "16 november", title: "VVD blij met plan voor uitzetcentrum Rwanda", keys: ["dds"], answers: "g3", note: "Een reactie uit de Kamer, als eigen item." },
+    { id: "e12693", kind: "item", day: "16 november", title: "D66 twijfelt aan Rwanda-terugkeerhub", keys: ["ad", "dds", "parool"], answers: "g3", note: "Een coalitiepartij reageert, als eigen item." },
+    { id: "e12672", kind: "item", day: "17 november", title: "Rwanda-plan zet Kamer op scherp over extreemrechts", keys: ["dds", "telegraaf", "nu", "rtl"], answers: "g3", note: "Het debat in de Kamer, een dag later." },
+    { id: "e12151", kind: "item", day: "17 november", title: "Van den Brink verkent Duitse aanpak voor uitzetting", keys: ["dds"], note: "De volgende stap van dezelfde minister." },
+  ];
+
+  // ---- The app's signs (Markers.tsx, PeopleCards.tsx) and what hangs on them for this item ---------
+  const LOGOS = {"nos": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAACkUlEQVRYhbWXP2vbUBTFf0946uCpUBLoEH+EQgaDhw4dMgSM0jEhFIJsQnHAi9eQ1UshpoNtDCUka4UpFA8eOhg8GDL0AzhDoV46aQ68Drr+W0tXsusDWsR99xzd9969R+b4soqG9tdmBmNeAy7wBsgDL4GshATAH2AIPAI+1v7yTsrPWm4TJ0CID4GPQppT1YYYi5jPWDuKE+JEkvutA4ypAz3gNAU5EnsK9DCm3vZbB6kEtP1WHrgDqszLvAmykuNOcuoC2n7rHXAPFLYgXkUBuJfc0QJEZZN05U6KHNBcrcRMgOxTfUfkiyKWzoQDctqhQvqyB/KkQQGoCCcZAIx5C1wkTDAGusAAmMi7PUlcJFkFLzDmO9A3k1cvMhjzhfDaxCEAOkDDc0tP6wKktBXCj9FuzwPWfnCk0ay9IivkN1hbiyIH8NzSE9bWgBv0rcljzKFDsg7XwdrbJK3VOyk/Y+0tYbXikAPyDmF/j8MYaCQhXxIBDVkbB9cB9pWgblzZI0WEa7pK2L6DXv5BWvIUa3ORw0gQML9qm2CCchg1ATuHJiBL2GQ2xR5KP3DQT+o2U1FbGzjAbyWoGGcooiBrikrYTwfwlaAcC8MjEfl8uGk3zHcIvZu2DRcYc5VEhPjIK/ThFgBDB2tHIiIOWeBa83cLPvIafRh9w9qROb6sTp1QL8Ei+D/jOADee26pH5bU2hHGdAgNpIacxFWZN5m0xrWDtT9A+sDC8EjbdrMbkA9YGG6zRiTDo4Z+ILfBGFjyFEud0HNLQ6C8IxFjoCwcM/zTij231AfO2G4KrmIAnEnuJaydBaLyHPhEete7iEBynK9+eawAETH1d0eSJM22jIEH4EjzkbF/x1Ps8vf8Lzhk8IJBjI2ZAAAAAElFTkSuQmCC", "rtl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAgVBMVEX////+lyYAsv7+jQAAZ/KG0v4JdfMWuP4Atv7+v4sArv6ErfcAc/MAcPP+kxcAXvHS4PzQ7f9uoPb+lR2P1f49v/7+kQN7z/7+vYYAYvIAWPH+hAD+iQA4hPS/0/vI2fv/2LpKjPXf6f3/7eBlmvbr8f3/9Ov+tHT+uH0AafJ4pvcnBzhXAAAAmElEQVQ4je3QyRKCMAyA4ZAG2oJtkbUoLrgBvv8DGgEfwJPjDN90cuk/OQRg9T+IyDnXEO0gRowZT9gL0YoJRJtDejwlJiJAKbdMSgQR2LMN3jjo0iy7jHOAYYhzUF1Fnn+C2z1bNqiiUEvw6IeeCzAm6kZKjGkAlVJlyQOhtdXgva+shWTy5Ad1uKhh0Jr/vdb610dcfeEFdIcJHY+OVDcAAAAASUVORK5CYII=", "telegraaf": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAaVBMVEX///8nUJouVp36+/09YaSWqs7v8vhDZ6eIn8emt9ZHaqkzWp++y+GvvtosVJzW3ux3kb9vi7xce7PI0uW1w9xkgbbi5/KtvdnV3ezp7vV+lsPf5fDP2OmUqM1Tc65qh7mgstKFnMZYd7GuL35yAAABf0lEQVQ4ja2T25KDIAyGEw8pKlYUPFCt2r7/Qy6E1la3M53Z2dwI5iPk8APwjxZr0Zyi6NQIHX9yZwlulmS/EJPjznJz8Ef+nLje2vODiOTO7909ybWcaOVYucK3GJU7X3QyNXJti8s49WlpW4yGLT9/Jn1sbHpK6tui3VX5M9PMx6zg2tQT72mo6OT/ZcFPXF9VYiJBNL3/pUNNCTHQ88aYmWymTEytoWexTIMKhddUxkRw6ZvVPoELAw2vz500wpXmgLR7Ag0DnA8KWOiMElTZpOPWTwZC72ysBgzAdQOKF5BDpTSihtrMR4CvqEEvLvkJ2inxwPp2xd0vFXSJQ0doO3RJJsNbkhe/nAFybZDArJhaNKE5NwYkT9d977EbyFjgSinUDITWw+zXI4C4E0wzFm7OdH6EfYXwTbsVwjqnpkeATTMcwuvDlqJVmQ3z3QIEwWDx0ljwR9Vecu4WFkgsw3BwJ1sZ8cBmJZbik2gBhqPsKzjYt4cDX5/en+0Hw6ET/dqqYyQAAAAASUVORK5CYII=", "volkskrant": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAByUlEQVRYhe3VMYwNURjF8Z/ZjeJlI6J8kS0UKtmGiEo2SoUChYiGQq1QiE4UohKJrRQbUYkoFKJQIogoRVQbGkEhwkbkWaOYO7GYuffOvImGfzLNm+/c79z77pyPf50NOIBDPfVX8aDl3RyWEvpbs3iN+9iE49iRED3GDXzGu0jdt7DuHHbiWPj9O67geej9C1uxijLy7EoYbONh0F9GESu8lDBwokfzAiv4qtpklHlMIgYepXbQwO6gXc4VXI8YKLGno4FrQbeQK1hIGLjZoflYdfR3dTi5IgjaDEywLXOt80GzL9tyYDFioFRd1hQjvMcz3e+NAk8iBj5ic2KNk6H2aNfmNYcjBkqcTmzgBV5hY18Ds3gZMRBbfH+oOdW3eU19jG3PkQZNgXv4oIr4qRjhbcTAU39esPozvjht85qzEQMl9v5Wv6z69sdDGdiCTxEDt9fVjvFFh9jNJTak1rA91NXBkxrrnZlXHWubiSU/g+fO0M1rYkNqFWf0jN1cUkNqTfNXMRiF6ni75sKgLEaar5gidnOJDampYzeXgw3NB4ndXJqG1IW/1bxm/ZAaNHZzGeFNMNA7dmemMDBR/e8zOKdKwP905gdCO+J9AikJ1wAAAABJRU5ErkJggg==", "nu": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAFjElEQVRYhcVXa0yTVxh+Tm+CCAqKCEMBuSpeqswBZjAdUBO3msCIF9BkZm5unbpYR4LG3XRRk80aMPnmosvcHLIhpG4NLATxykREkKGOAkJTgnJR2o5Sevvabz8s2CsXjfNJ3h/nnPc77/Oe7zlv3kPe/mg3XiZYLzU6AM5kP5BREgKAZzMAMApFYtOzEiAT+QUySsKlaUt0Z2ffyrbWhwn9/f/O1+kM0wkhVl9fb1VwiH9bXFxo/bx5s2oBdAlFYutECYx5AjJKwtZq9Sv+rGjcXlnZtKb2envQ/Y4+1uDgMCxWCwgANpuDmf7T3opdEEynpi7oEgj4UmnhN6cyd+XJJ0LA4wnIKMmMxsbOnT/9eGlHyW83Zvc+egSAAUBsZg/GZmxERb6CLVtSOnI3v3E4MjLoF6FIbByLADtmRbK74HMqyhsKPtv/68clpTW+Q8M6u8DOweEwr1JrcPWKPKC7W5URFh7onbc9p664vNKjRlwIyChJgEx2q3BvfvGm+oYWluegnkDAgEFLSxdXqRhIiokNYedtz7lWXF5pceftcA1llIRdV9e+5/Ah6fq79+47L08SBFXVjZyj3/7xiULRn+PJyyHC4ODwqh9OXfiw9sY9W+aWMYwBYLUbW21z9j5AWdmNqWeLruTLKEmMOwKjt0BGSbxKS2tFpaU3AwAGkRFzIVizxH1uhKCmphUzA3ywMD4UANAqfwil8jHSMxaDEMBopFF27iY0WhWKimpi30xb8i6AfR4J0LSVX1HRsFqtUQFgkJa+CNR3H3g6ORz4qgSxsSHYsPF1AMDv52+iuroZhce3AQC0Wj3u3ulGXb0acnk3LlT9nSmjJJRQJO6232f0F9y+3bm69nqbv32WI2AYBjqdAQzD2J0C4CBOpzGx0y4DE67WyCP7+jUrnBNhAYCMknDk8u4EhUIFd8LTaHQ4eOAcVCqt0wrj4usKBkGBc5DGD+ZyWu7ulubt3CijJFMdCADw7e1RR5hMerdbmM002tp7YDK5vUmeQzMMeLzpOP7+Emy8eAID2Zkpvfn5p/WNjTucCXhrtQY/Bp5LOGtSteAJrBYrEl8Nw/L26zA/eABuVBR01dVTdFVVm2SUZKY9gRcHhgHYbLCDQ8AODAThcgFCRv/dCAH9NF+vQfJcfBg4nyCLzUJdgxL185PA8fOD6c4d+AgEBh+BoEgoEg/YE9AGB/sreDzvZw4fHhaE5KRYhzlCCEymQez4vgk/J+TA/8zZy0EHD2z25vOpUZIAIBSJ6bi40IaIiABgDB244qkulvLDsSkn1c0awcBAP64095rp6AWFmUcKyoQi8ajaRwvRsmXzLyWvjFHLW5X+AGAymaHTGUAIgW7ICJOJhm7IgOFhIwghMBjM0OuNMBrNoGnn20Gg0xlgsc0TcJGaEtcRFDSj3jmFUQIcDqtp7dqES+elDVlqjQrSsluQt/SAEMBgNOOfez3YsP4YvLy4AID2+32Y5jMFJ09edChQI7nTtBXNzV0AgLi4UKRnLJU6V0EHAkKR2FB05GsqO/u1VSdPVQZotBrU1qkdtm1sGnQYP3rMQKF02dPBh8XiITc3tTU5OfY0zrh6OMjez2/q5fe2pZ9IToq3PqlyLDsj44zdGfBOVtJwbm7KEaFI3OaOogMBoUhsSUyMPrp3X2bJovgoTE6QzmCQkbac3vPpuoLwiNlnPXm5dETF5ZX6L8Vb/woLmxXS3aVeqOzqZz3tBScCK1iEg6yslfr9n2cfS0yMPmSv+nEJ2EgMfbF768Wl/HC9F48Xr1SofZ70hSNi89SUshAVORe7dq3tEO9Zt2/x4nmFYwUHxnkXjLTlNddaxmvLYd+WJyXHPH9b7kTE08OE8fX1Hnieh8mECDiR+f+fZi8SL/11/B8RdHRpsQcrrQAAAABJRU5ErkJggg==", "trouw": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAWlBMVEUAVpMAVpL////+/v49fqy1zd/5+/yCrMptnsEGWpU2eam40OE4e6pLh7Lm7vTx9fkUY5vN3emsyNx3pMVBga6lw9nU4u3b5+9om7+QtdAga6BakrnC1uXz9/oQkKPkAAAAx0lEQVQ4ja2T6RKDIAyEEYoK1koP23q9/2uWxINroj/sN+MguLJriIydJvMIJsv8vINDXwJ0nEHlIqBac6xcueBc2GsZi9ihhAfIPNaJQFpu8KiBO2n8DFuQO7g/gnoEu9ig1uFJfykG5S9aUIJDbsJFv/YtCN7Refh8oA4t7WCwAl9aUGOFdLTq2RUQYVJ0P0g4g5F2yLDQHS3o8ZiH5L2NAQV93JeODvqgoR3YCBGqnYwTCJJGcv2gsFdN/H/sWP6N7IDDDX6POAV2PeXhAQAAAABJRU5ErkJggg==", "ad": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAe1BMVEXRChD////OAADPAAD65OXsra7RBw3SAAD75+j42Nn++frQAAj64uP97Oz2z9HjgIL0yMndXF/dQUb98vLhc3bonJ7usbPokpTdR0vVGB7bSk3qpKX429zYPUDsqarYJSzeVVjvt7nxvb7XMTXfaGrdUVXVKC3fa23kiIle7RzHAAABDElEQVQ4jd1SCXKDMAzEUsJ9JhwhUAKUpvn/CyvJhpgOH2h3xkKS17qQ4/wnuMBAWIH4695LTic/zUgygvxcwI6CmWJc1BvXEiwCpOKsAouharAymFeZTVDNlgUb47rJy/beaTOK1gw9WXyGnMSZuvkQwmBCRC1bDzphyQRyQ82u2FSBFRk5hCRHQ8BRQhgC+FwRTCSnWROihxA8V+4/WXdx4U9xQMCBVN9zpNflIAVcrd7nWhfJj1QvBLzvpvMlbT5F76RNrHeEMpzaW6XsGmXIMaHnRtNu4750gIL1b9mCbhu3JNAl4swGcjCU3/1K5DpZ1jH6tCqz6SdmvfGDfBjfCyMbZut4sHJ/HD9dXwvwmjDluwAAAABJRU5ErkJggg==", "parool": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABK0lEQVRYhe3WMUoDQRTG8Z8asbNU0cY2FlaCCEECegDBCyiIZ8gl7EXwBoKNWCloIWghiKhprNVOGyFCjBabIixLZk02a4r9YJrvzb757+x7M0uhQv+skUB8CVvYTJj7jEdUMI433OIQD5lS4gk/sXHUjk3jpsNv4RhTWQJcdwGAMr5j8UvRznTVaEaAdVzFvFVs5wVAVBNxreQJ8J7gzeUJMJvg3ecJsJjgXeQFUMVCzNvHSUb5u7bhMl47/C/sSdGCUOoDqowD0UF0jhfc4RQfaZP0A1DHbh/PI9siLAAGCpBUK5NZAIwF4jPYwE4CxLzoBVpo4LMXgFAXlESXTDUwb6KXxYdCoV+yNaynyHMmOoz+rNAnqKCWIk9jUADNdvKQmr0sXqjQUOgXKxo/RmuXHtsAAAAASUVORK5CYII=", "dds": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAeFBMVEUjKIX///8KE3+qq8jY2eoAAHceI4OLjbkSGYBBRpYAAHyWmL4AC30WHYHGx94gJYSgocNXW6B3ea8FEH7MzeEQGIBUV577+/6xssy3uNR1eK5oaqeAg7QyN49OUpne3+7m5vFKTpo7P5F+gLJvcqubncTv7/daXZ6rxPXLAAABL0lEQVQ4jd2SUXOCMBCEb4MJeiQEBIwUUWyt/f//sBdA7QP60JfOdGeS2cx9M8ltjuifyDiRic7dnXjV+Llebrfbtx0bcp24y4alYOwhyXo1AmqPqHA0fBrd4L3vQ3SHZgQS5EVRIzCvkBTFgDq6uksB4ycgZaVX6GT1VnFAYxG04wLpegbWcc8E2BjSNc49VkzuDXv1AIobYHOUhEGTf/8ozRNAB+wc+anlJcBmCOTmnJYAI22Eo3oBEOfApXoBkP4EOvcUkIA4leyeAS4Scjysl4FdibaiJkPyCKqSfQK4xuaM1lKT3oGDtvqKo/TWMxPACletJPPbFac8v2IY/zCX9trK1jglNWB/zEPt/TwPLZNvog1fU5jOitjKu5vRxXg8K3J8C3tZ3v9yxv9A3+azE991zK+bAAAAAElFTkSuQmCC", "geenstijl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAKlBMVEVHcEztJ5DtJpDtJpDtJ5DtJpDuKpHtJpDtJpDtJpDtJpDtJpDtJpDtJpDIRObYAAAADXRSTlMAcr9c1KUn5xcK74xBaVHEfwAAAQ9JREFUOI2FU0kOAyAIBBXc///dIi5V20QOJsoyM4AAX2Mk45whZPhnmOqyhD9uWy+zp9/c/lrN7vf9jSyHwJb6zd/+DRfPCK3v4l4yug3F/iCurM5U828/g9ZYePHyRwdx8konP4EEKNb0TOHJs5ICFzkyCisa2KxxNAOcPEhJpNCeSGvT3laquTqbIAMNeaRydHqFIcjAnIsyKmyyWOU3NUHTk23BBdgPWkH1rwC52gzexN5nngGaRUYu7G1RSjUZymVCdJIShhlrzpJjZ9c6ySETK4TcSm7r1mXORqE3d0sHldnqrBI2G63+Dsude7iGtcYdzlVe434vzHPl3kv7Xvv3x3l/PXh+3mZ/v/8HHLUUi7VA3ekAAAAASUVORK5CYII=", "euronews": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAclBMVEUBcvAAcvAAcfD///8Aau8AbfAAb/AAaO8AbPDe7P0AZe/M4fvO5PyawfiEs/ewx/ilx/hCivJ1q/ZMkPNXlPNuqPZdmfQmffGUvfifxPgAdvDr9P5gnfQqgvKGs/a61foAX+8yhvLk8f3N4/zz+v8le/G3+QigAAAAz0lEQVQ4jc2S6w6CMAyF13Ydgw1EBSd3vL3/KwoEY4bxn6InadJmzc7XdUJ8QDCHnzyrNfQPDA8UxaxGUxwT72QK0NtdsmcUCrP84BgWkCCPFFoqUJWGiKqMFxNwTfsoaqgNOqpiQ1fnuQy+dtcHQX8IT0QukIZy9hiwPFszyFYZWYVyQ7H2GLAM02RUvqXL1JBKf0admmiwiFs337BoEMjXMK8NNc2bBqHK1NrO8a1IELguah9yCNQAUgHq8Y1Y8+s2AXHt9T69xe+/3LcZ7h9FCR6FBbRJAAAAAElFTkSuQmCC", "france24": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAM1BMVEUAqeQApuQAoeL///8Krubp9/1ky+/Q7/q56Pin4vY5vetNw+0bs+iV2/R+0/EquOn5/f+amDyuAAABrklEQVQ4ja1T2XJlIQgUEFlc//9rB7xbUsm8hfLUsQQb6MZS/sTgWm5ywV3lcfKwWmt8cVDLXVBG7Ed93a/MulgUnBrwWjaYrB/RCs+AM0fjfsY6WiLYTMdqNBt8EFanY8DGLkpTJ/ZG9gmghk2a9GNnSueAZ2mkVl9lesW6S3fHsb3ujd5K7b2/u8Bu1goCLnO8bSIAIr79i+iQAU6KZL/QVJi60ymN+D8BFlWTBAv2a0DkgAQXcaFZ4acfhpBsYMpSfs2hFLyKzckZWN5CvYga55y4vRE1AVK0K12pr7hxLbZjB6/b3XufDmWvBwh85gFH95F/DD0KRnvf+4Xe0omwVS9BC7/7B+8YFF+qLbgeLOVL0+BBwRRVteUBU2ew/8WPPeEwRy9lcjuSwuEbHhePdGEU35Q5dI3Dak9/tqcUc6kizDJ7ScHrIn76Lz+7rTlX8/pA2vOc9czfFOF2/7LgiIljiJ7tbdJdHq7g2aMGiiKywrxXN0CPk1TLVELUIyviIefAE3/nW/NlEhYk9FHwerE2ofjPy+cnP97HCbXbIZ6JQP3HFI1mkUqj238KVA8a8feH4AAAAABJRU5ErkJggg==", "dw": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAUVBMVEUGsfsGsPoFsfv///8FsPoGsvwGsPsGsfoFsPsGr/kGsvsFsfzv+v7g9f6C1/xjzfui4f2S3P1Ew/vB6/7R8P4lufpUyPsVtPk0vvpz0vyx5v1+Rp87AAACCElEQVQ4jV1TibKkIAwMBAmHyHiN4/z/h24n+OrtbizRIp27Q9NUpqlOvhTvyRPZgbdQrXpNfvITRP/o0ZGH4K/CsOpZCvAmpowi+MAAzmolWP/ognMx4YkxBRF16T0AtRZzGCORuERJHEXv3fCpqZhjqGJK8OHsDRSTDMgIIAF6ZyoXDAOHYWStB8xddAYQiAEAQSKah4YGBgCogkFigBoiwTyEFGjbZ+ajA3YtB/P8+kQXUJfFoHS9cLWsjdv5aTxkRRgKGgKgnddLw/bWZv6Rl0NkLUWo86Lxc87nr5757bwX1CC+He5sre0954Xvzt9+tL7w7kaDZeMuJzekueaL77xv+X65lfkcOcqbt3DyEq6Zc257fud8bQ7JbqNR0vmjgDwA85UV8mEFkI5EPny7k+emIU7mjlSvfANwjjkHmnfRJL9L1vu9f/nVEeFwTw7+1jLRhv/K7CFaEkEbBUTIYfu7USsGA3KhF57QagRYj39bDcvwzCLS+wvTfUHDz9uGtWH0kR7SKA+NJZKz5EEI3CArMZ6j4UnJCpvsVC1u8Neph0FZZVVQPhrlkDA8JLEMSrVlAmniQzpFeDJzWzBslZJClNfARSV3Iq1P/VZ4qNNDXYFv/JkX2yuPraGim2loZYb8bBkVPVRly12tGCpjvAODBzqsLfYPC1ynZ0lGTVhmX23p/wCEUBZz3cc4XwAAAABJRU5ErkJggg==", "bia": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAYFBMVEX///8RERFKSkomJiZBQUExMTGgoKBQUFDAwMA0NDSwsLBiYmJDQ0MjIyMdHR3u7u5ubm6Dg4POzs7c3Nzo6Oiampp7e3v5+flzc3O3t7dSUlKNjY2np6dbW1s5OTksLCxOAJ5UAAAAqUlEQVQ4jdWQ2xKCIBBAWQKJJMALUVL5/3/pkpdmGlqfPU8MnlnZw9hRqOUHLVTTrndGynoTOHzh3Xx3wmNRgLEvCvKChNsVDV8UxHxyGsBGQmAJR3SUUKHQU4LHXxBviHnAvShYhZi8hHZ0B+72QqnyBH1GHmFAw+x2eFJC/vAiBQPwpoSImxpKaNZSv8JYZZLJi7Z0hz+pN2wqlPRigfuwlGaDEJ4dhQnBkAa6/mAdgQAAAABJRU5ErkJggg==", "yahoo": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAQlBMVEV9Lv97Kf94If/u5P+AL/99Lv////99Lv99L/9/L/+PTf90Ff+nef/Wv//i0f9yB/+KQv+6lv/Fpv+yif+XX//IrP9YPZCVAAAACnRSTlP8////Ff//pa4VQXKMsAAAANlJREFUOI2V09sCgiAMBmA2JZVxMu39XzXjoDLHRbsK9zH/ItQyK92vaVETfwa5ykrYbnKVleIA9iGVpyoYIPdKtaIMAHN/MCADfGfg6oDHK4YMzgEM4Jb7PmgZ1IgbygAij8gAlYifa0ADwJSIGjrAloikZUBlgEUZnBEjyAD5MTBwRmz6N4BrOQbqANhtKgMdoDEEQsS2fwEIm3c2aF4VgPEpQBfUf4rFDggv8Tv8AchLP+M9Qz5JH6EDNJrjujji/dvVAm0in/8D8/UZHtuP663Gx/Vuto9f1QIWTs2vcc8AAAAASUVORK5CYII="};
+  const MARKS = {
+    claim: { color: "var(--m-claim)", sign: "!", label: "Bewering zonder bewijs" },
+    statistic: { color: "var(--m-stat)", sign: "#", label: "Cijfer" },
+    fallacy: { color: "var(--m-fallacy)", sign: "↯", label: "Redeneerfout" },
+  };
+  const KIND = { org: ["unhcr", "iom", "vluchtelingenwerk", "amnesty", "ec", "hrw", "freedomhouse", "clingendael", "ministerie"], group: ["hulp46"], anonymous: ["ingewijden", "clubs"] };
+  const KIND_COLOR = { person: "var(--k-person)", org: "var(--k-org)", group: "var(--k-group)", anonymous: "var(--k-anon)" };
+  VOICES.forEach((v) => { v.kind = Object.keys(KIND).find((k) => KIND[k].includes(v.id)) || "person"; });
+  // Findings of the analysis (6 December): where it stands, the sentence, what is wrong, the question
+  const FINDINGS = [
+    { id: "k9", type: "claim", outlet: "telegraaf", text: "De verwachting is dat de Europese landen hun oog laten vallen op de locaties die het Verenigd Koninkrijk voor zijn mislukte deal gebruikte.", why: "Een verwachting van de krant zelf, zonder bron en zonder reactie van de regeringen.", ask: "Wie verwacht dit en op welke informatie?" },
+    { id: "k1", type: "claim", outlet: "ad", text: "Eerder bleken terugkeerhubs voor Italië (in Albanië) en Australië (Papoea-Nieuw-Guinea) dure exercities.", why: "Als feit gebracht, zonder bedragen en zonder bron voor het oordeel.", ask: "Wat kostten deze hubs, en wie noemt ze duur?" },
+    { id: "k2", type: "claim", outlet: "ad", text: "Heel simpel: omdat ze er geld voor krijgen.", why: "Over het bedrag wordt nog onderhandeld; andere motieven van Rwanda ontbreken.", ask: "Waar blijkt uit dat geld de voornaamste reden is?" },
+    { id: "k3", type: "claim", outlet: "ad", text: "In Rwanda is de behandeling van vluchtelingen vaak prima, constateerden Europarlementariërs die er in september gingen kijken.", why: "De Europarlementariërs hebben geen naam; er is geen verslag en niet bekend wat ze mochten zien.", ask: "Wie organiseerde en betaalde het bezoek?" },
+    { id: "k6", type: "claim", outlet: "ad", text: "Een oppositieleider werd recent nog onthoofd teruggevonden.", why: "Zonder naam en plaats. De Volkskrant noemt die wel: Robert Kabera, gevonden in Oeganda.", ask: "Is er een aanwijzing dat de Rwandese staat erbij betrokken was?" },
+    { id: "f1", type: "fallacy", outlet: "ad", text: "Rwanda is ‘veilig genoeg’, omdat ook over Algerije en Tunesië ‘iets op te merken valt’ en daar toch naartoe wordt teruggestuurd.", why: "Vergelijkingsargument (tu quoque) van het kabinet: dat andere landen ook problemen hebben, zegt niets over Rwanda zelf." },
+    { id: "s2", type: "statistic", outlet: "ad", text: "In de hele EU gaat het om 7 op de 10 uitgeprocedeerde asielzoekers die niet vertrekken. In Nederland verlaat minder dan de helft aantoonbaar het land.", why: "Geen bron, jaar of definitie. ‘Aantoonbaar verlaten’ is een andere maat dan ‘niet vertrekken’." },
+    { id: "s3", type: "statistic", outlet: "ad", text: "Het Britse plan kostte 700 miljoen pond en het Nederlandse plan is ‘lang niet zo duur’.", why: "Het Britse bedrag ging over de hele asielprocedure, het Nederlandse plan over huisvesting voor ongeveer honderd plekken. Kosten van het Nederlandse plan zijn er niet." },
+    { id: "k7", type: "claim", outlet: "parool", text: "Een enkeltje Kigali moet asielzoekers vooral gaan afschrikken.", why: "Als doel van het kabinet gebracht, zonder bron. Het persbericht spreekt van meer terugkeer.", ask: "Heeft het kabinet afschrikking als doel uitgesproken?" },
+    { id: "f2", type: "fallacy", outlet: "parool", text: "Nederlandse rechters sturen ook mensen terug naar Tunesië, Marokko en Somalië, ‘waar op de mensenrechten ook van alles is af te dingen’.", why: "Hetzelfde vergelijkingsargument, nu van ingewijden: het zegt niets over de afspraak met Rwanda." },
+    { id: "k4", type: "claim", outlet: "volkskrant", text: "Het lijkt in strijd met de nieuwe EU-regels, die alleen afspraken toestaan met landen die internationale mensenrechtennormen respecteren.", why: "Een lezing van de redactie. Het tegenargument van Clingendael, dat het AD wel noemt, ontbreekt.", ask: "Is dit een juridische conclusie of een journalistieke lezing?" },
+    { id: "s4", type: "statistic", outlet: "volkskrant", text: "Zo kreeg Rwanda 6,7 miljoen euro van de VS en 346 miljoen euro van het Verenigd Koninkrijk voor het opvangen van migranten.", why: "Bedragen zonder periode, programma of aantal migranten." },
+    { id: "s5", type: "statistic", outlet: "volkskrant", text: "Een op de drie Rwandese kinderen is ondervoed.", why: "Geen bron, jaar of definitie (chronisch of acuut)." },
+    { id: "s1", type: "statistic", outlet: "trouw", text: "Als eerste groep moet ‘een groep van honderd mensen’ worden uitgezet, het liefst al begin 2027.", why: "Honderd is de capaciteit van de opvang. NOS, AD en Het Parool noemen als eerste groep enkele tientallen." },
+    { id: "k8", type: "claim", outlet: "parool", voice: "ingewijden", text: "Nederlandse rechters sturen ook mensen terug naar Tunesië, Marokko en Somalië, landen waar op de mensenrechten ook van alles is af te dingen.", why: "Een anonieme bron voor iets dat te controleren is; geen uitspraken of aantallen.", ask: "Welke uitspraken en aantallen worden bedoeld?" },
+    { id: "k5", type: "claim", outlet: "volkskrant", voice: "nyirubugara", text: "Deze mensen gaan een soort koninklijk onthaal krijgen, want Rwanda wil zijn reputatie goed houden.", why: "Een voorspelling zonder eerdere voorbeelden en zonder tweede deskundige.", ask: "Waarop baseert hij die voorspelling?" },
+  ];
+  // "Belang": what the analysis says an authority has at stake
+  const INTEREST = {
+    berendsen: "Niet onafhankelijk: zijn kabinet is partij bij de afspraak en beoordeelt het eigen plan.",
+    vdbrink: "Niet onafhankelijk: zijn ministerie is partij bij de afspraak en beoordeelt het eigen plan.",
+    ministerie: "Niet onafhankelijk: het ministerie is partij bij de afspraak. De hub is een speerpunt van het kabinet, midden in een kabinetscrisis.",
+    amnesty: "Voert campagne: de organisatie vraagt de vijf landen zich terug te trekken.",
+    strik: "Politieke positie in het Europees Parlement.",
+    hulp46: "Belangenorganisaties in de asielpraktijk.",
+    vluchtelingenwerk: "Belangenorganisatie in de Nederlandse asielpraktijk.",
+    reyntjens: "Al lang een Rwanda-kritisch onderzoeker; dat staat niet in het artikel.",
+    nyirubugara: "Mogelijke persoonlijke banden met Rwanda; het artikel noemt alleen zijn herkomst.",
+    unhcr: "Institutioneel belang bij een rol in een politiek omstreden project.",
+    iom: "Institutioneel belang bij een rol in een politiek omstreden project.",
+  };
+  // A voice an outlet has through the ANP
+  const VIA = { strik: ["dds"], lenaers: ["dds"], biruta: ["dds"], sanchez: ["dds"], hulp46: ["dds"], berendsen: ["dds"] };
+  // Outlets of this item that stand outside the ring: foreign papers (headline only) and the talk show
+  const EXTRA = [
+    { id: "euronews", name: "Euronews", flag: "🇪🇺", when: "16 november, 07:00", kind: "foreign", text: "First-ever EU return hub for migrants to be announced in Rwanda" },
+    { id: "france24", name: "France 24", flag: "🇫🇷", when: "16 november, 07:07", kind: "foreign", text: "Five EU nations set to announce migrant deportation centre deal with Rwanda" },
+    { id: "bia", name: "Business Insider Africa", flag: "🇳🇬", when: "16 november, 09:03", kind: "foreign", text: "Germany, Austria, Greece, Denmark and the Netherlands set to unveil Rwanda deportation hub after Britain’s £700 million plan collapsed" },
+    { id: "yahoo", name: "Yahoo", flag: "🇺🇸", when: "16 november, 12:17", kind: "foreign", text: "Five EU countries expected to announce migrant deportation centre in Rwanda" },
+    { id: "dw", name: "DW", flag: "🇩🇪", when: "16 november, 13:14", kind: "foreign", text: "Germany and 4 other EU states set to announce new deportation hub scheme in Rwanda" },
+    { id: "nvdd", name: "Nieuws van de Dag", when: "17 november, 11:30", kind: "talkshow", text: "Alexander Bakker bij Nieuws van de Dag: Nederland en vier EU-landen kondigen terugkeerhub in Rwanda aan" },
+  ];
+  // Numbers as the app gives them: outlets by first publication, their speakers, contradictions, same text, missing voices
+  const NUM = {};
+  let fixedCount = 0;
+  for (const key of ["dds", "nos", "telegraaf", "nu", "ad", "parool", "volkskrant", "rtl", "trouw", "geenstijl"]) for (const fd of FINDINGS) if (fd.outlet === key && !fd.voice) NUM[fd.id] = ++fixedCount;
+  for (const fd of FINDINGS) if (fd.voice) NUM[fd.id] = ++fixedCount;
+  for (const c of CLASHES) NUM[c.id] = ++fixedCount;
+  COPIES.forEach((c, i) => { c.id = "copy" + i; NUM[c.id] = ++fixedCount; });
+  function renumber() { let n = fixedCount; for (const g of GHOSTS) NUM[g.id] = ++n; for (const c of CONTEXT) NUM[c.id] = ++n; }
+  renumber();
+
   // What each outlet's article says about a voice: the passage itself, word for word ("…" = left out)
   const QUOTES = {
     berendsen: {
@@ -546,11 +829,12 @@ p { margin: 0; }
     const narrow = W < 520;
     const chipSize = narrow ? 11.5 : 13.5, chipFont = "600 " + chipSize + "px " + SANS;
     const chipH = narrow ? 22 : 29, chipPad = narrow ? 8 : 12, chipGap = narrow ? 4 : 6, hullPad = narrow ? 9 : 14;
-    const lane = narrow ? 20 : 30, r0 = narrow ? 21 : 29;
+    const lane = narrow ? 20 : 30, r0 = narrow ? 8 : 10;
     const R = Math.min((W - 6) / 2, 250), edge = R - lane;
     const cx = W / 2;
     const chipW = {};
-    for (const o of OUTLETS) chipW[o.key] = Math.ceil(measure(o.short, chipFont)) + 2 * chipPad;
+    const logo = narrow ? 11 : 14;
+    for (const o of OUTLETS) chipW[o.key] = Math.ceil(measure(o.short, chipFont)) + 2 * chipPad + logo + 3;
 
     /** One angle group as a small bunch of outlets, seated against the lane in direction theta. */
     function pebble(members, theta, flat) {
@@ -644,7 +928,7 @@ p { margin: 0; }
       const th = Math.atan2(p.y, p.x), beta = 0.28;
       const seen = outline.map((q) => ({ q, d: angleDiff(Math.atan2(q[1] - cy, q[0] - cx), th) })).sort((a, b) => a.d - b.d);
       const aside = (q, sign) => { const a = Math.atan2(q[1] - cy, q[0] - cx) + (sign * Math.PI) / 2; return [q[0] + Math.cos(a) * hullPad * 0.8, q[1] + Math.sin(a) * hullPad * 0.8]; };
-      p.beam = pointsOf([[cx + r0 * Math.cos(th - beta), cy + r0 * Math.sin(th - beta)], aside(seen[0].q, -1), aside(seen[seen.length - 1].q, 1), [cx + r0 * Math.cos(th + beta), cy + r0 * Math.sin(th + beta)]]);
+      p.beam = pointsOf([[cx, cy], aside(seen[0].q, -1), aside(seen[seen.length - 1].q, 1)]);
     }
     const labels = [];
     for (const it of top.items) labels.push({ p: it.p, lines: it.lines, cx: it.cx, y: top.h - it.lines.length * lineH, w: it.w, h: it.lines.length * lineH,
@@ -658,7 +942,7 @@ p { margin: 0; }
     function row(items, kind, first, caption) {
       const m = 22, gap = 7, total = items.length * m + (items.length - 1) * gap + 10 + measure(caption, "400 12px " + SANS);
       let x = cx - total / 2;
-      const marks = items.map((item, i) => { const mark = { item, kind, num: first + i, x: x + m / 2, y }; x += m + gap; return mark; });
+      const marks = items.map((item, i) => { const mark = { item, kind, num: NUM[item.id], x: x + m / 2, y }; x += m + gap; return mark; });
       rows.push({ marks, caption, tx: x + 3, ty: y });
       y += 34;
     }
@@ -682,6 +966,37 @@ p { margin: 0; }
       for (let it = 0; it < 40; it++) for (let i = 0; i < clashes.length; i++) for (let j = i + 1; j < clashes.length; j++) {
         const a = clashes[i], b = clashes[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, min = a.r + b.r + 8;
         if (d < min) { a.x -= (dx / d) * (min - d) / 2; a.y -= (dy / d) * (min - d) / 2; b.x += (dx / d) * (min - d) / 2; b.y += (dy / d) * (min - d) / 2; }
+      }
+    }
+
+    // Where a text comes from: a tag between the outlets that take it over
+    const origins = [];
+    if (on.origins) {
+      const oFont = "700 11px " + SANS;
+      for (const origin of ORIGINS) {
+        const w = Math.ceil(measure(origin.short, oFont)) + 16, h = 20;
+        let sx = 0, sy = 0;
+        for (const use of origin.uses) { sx += chips[use.key].cx; sy += chips[use.key].cy; }
+        let x = sx / origin.uses.length, yy = sy / origin.uses.length;
+        const d = Math.hypot(x - cx, yy - cy), min = r0 + w / 2 + 6;
+        if (d < min) { const ang = d < 1 ? -Math.PI / 2 : Math.atan2(yy - cy, x - cx); x = cx + Math.cos(ang) * min; yy = cy + Math.sin(ang) * min; }
+        origins.push({ origin, x, y: yy, r: w / 2, w, h });
+      }
+    }
+    const badges = clashes.concat(origins);
+    if (origins.length) {
+      const chipList = Object.keys(chips).map((key) => chips[key]);
+      for (let it = 0; it < 80; it++) {
+        for (let i = 0; i < badges.length; i++) for (let j = i + 1; j < badges.length; j++) {
+          const a = badges[i], b = badges[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, min = a.r + b.r + 8;
+          if (d < min) { a.x -= (dx / d) * (min - d) / 2; a.y -= (dy / d) * (min - d) / 2; b.x += (dx / d) * (min - d) / 2; b.y += (dy / d) * (min - d) / 2; }
+        }
+        for (const b of origins) {
+          const dx = b.x - cx, dy = b.y - cy, d = Math.hypot(dx, dy) || 1, min = r0 + b.r + 6;
+          if (d < min) { b.x = cx + (dx / d) * min; b.y = cy + (dy / d) * min; continue; }
+          const hit = chipList.some((c) => Math.abs(b.x - c.cx) < c.w / 2 + b.w / 2 + 3 && Math.abs(b.y - c.cy) < c.h / 2 + b.h / 2 + 3);
+          if (hit && d > min + 4) { b.x -= (dx / d) * 4; b.y -= (dy / d) * 4; }
+        }
       }
     }
 
@@ -742,7 +1057,7 @@ p { margin: 0; }
           if (d > max) { n.x = cx + (dx / d) * max; n.y = cy + (dy / d) * max; }
           // out of the outlets of a group that has this voice, out of the whole cloud of a group that does not
           for (const p of pebbles) { const has = n.v.all.some((key) => outletOf[key].group === p.group); leave(n, has ? p.block : p.box, has ? n.rad + 3 : n.rad + 1); }
-          for (const c of clashes) away(n, c.x, c.y, n.rad + c.r + 4);
+          for (const c of badges) away(n, c.x, c.y, n.rad + c.r + 4);
         }
       };
       for (let it = 0; it < 500; it++) relax(true);
@@ -752,7 +1067,7 @@ p { margin: 0; }
       const vFont = "500 11.5px " + SANS;
       const taken = chipBoxes.map((B) => ({ x: B.x0, y: B.y0, w: B.x1 - B.x0, h: B.y1 - B.y0 }));
       taken.push({ x: cx - r0, y: cy - r0, w: 2 * r0, h: 2 * r0 });
-      for (const c of clashes) taken.push({ x: c.x - c.r, y: c.y - c.r, w: 2 * c.r, h: 2 * c.r });
+      for (const c of badges) taken.push({ x: c.x - c.r, y: c.y - c.r, w: 2 * c.r, h: 2 * c.r });
       const hitsDot = (rect, self) => nodes.some((m) => {
         if (m === self) return false;
         const qx = clamp(m.x, rect.x, rect.x + rect.w), qy = clamp(m.y, rect.y, rect.y + rect.h);
@@ -779,7 +1094,7 @@ p { margin: 0; }
       });
     }
 
-    return { W, H, R, cx, cy, r0, narrow, hullPad, chipH, chipSize, labelSize, lineH, pebbles, chips, labels, rows, clashes, nodes };
+    return { W, H, R, cx, cy, r0, narrow, hullPad, chipH, chipSize, labelSize, lineH, pebbles, chips, labels, rows, clashes, origins, nodes, logo };
   }
 
   // ---- Draw once per width and per layer; paint on every change ---------------------------------
@@ -788,8 +1103,29 @@ p { margin: 0; }
   const readout = document.getElementById("readout");
   const keyBox = document.getElementById("key");
   const matrix = document.getElementById("matrix");
-  const layers = { voices: false, clashes: false };
-  let L = null, refs = null, sel = null, hover = null, showAll = false;
+  const layers = { voices: false, clashes: false, findings: true, origins: true, owners: true, ties: false, stance: false, time: false, around: false };
+  let L = null, refs = null, sel = null, hover = null, showAll = false, timeIdx = MOMENTS.length - 1;
+  const aroundBox = document.getElementById("around"), timeBox = document.getElementById("time"), timeRange = document.getElementById("time-range");
+  const nowTime = () => (layers.time ? MOMENTS[timeIdx].t : null);
+  /** The point on a chip's edge towards (px, py). */
+  function edgePoint(c, px, py) {
+    const dx = px - c.cx, dy = py - c.cy, hw = c.w / 2 + 3, hh = c.h / 2 + 3;
+    const t = Math.min(dx ? hw / Math.abs(dx) : Infinity, dy ? hh / Math.abs(dy) : Infinity, 1);
+    return [c.cx + dx * t, c.cy + dy * t];
+  }
+  /** A line from a tag to an outlet that bends round the news in the middle. */
+  function curve(x, y, chip) {
+    const dx = chip.cx - x, dy = chip.cy - y, len2 = dx * dx + dy * dy || 1;
+    const t = clamp(((L.cx - x) * dx + (L.cy - y) * dy) / len2, 0, 1), nx = x + t * dx, ny = y + t * dy;
+    let mx = (x + chip.cx) / 2, my = (y + chip.cy) / 2;
+    const near = Math.hypot(nx - L.cx, ny - L.cy), need = L.r0 + 12;
+    if (near < need) {
+      let ox = nx - L.cx, oy = ny - L.cy, od = Math.hypot(ox, oy);
+      if (od < 0.5) { ox = -dy; oy = dx; od = Math.hypot(ox, oy) || 1; }
+      mx += (ox / od) * (need - near) * 2.4; my += (oy / od) * (need - near) * 2.4;
+    }
+    return "M" + x.toFixed(1) + " " + y.toFixed(1) + " Q" + mx.toFixed(1) + " " + my.toFixed(1) + " " + chip.cx.toFixed(1) + " " + chip.cy.toFixed(1);
+  }
 
   const same = (a, b) => Boolean(a && b && a.type === b.type && a.id === b.id);
   function choose(next) { sel = same(sel, next) ? null : next; hover = null; showAll = false; paint(); }
@@ -806,7 +1142,15 @@ p { margin: 0; }
   function build() {
     const W = Math.max(300, Math.min(680, Math.floor(wrap.clientWidth)));
     L = layout(W, layers);
-    refs = { clouds: {}, beams: {}, labels: {}, leaders: {}, chips: {}, voices: {}, spokes: [], marks: {}, clashes: {}, copies: [] };
+    refs = { clouds: {}, beams: {}, labels: {}, leaders: {}, chips: {}, voices: {}, spokes: [], marks: {}, clashes: {}, copies: [], owners: {}, origins: {}, cites: [], ties: {}, findings: [] };
+    const fbadge = (fd, x, y, r) => {
+      const g = svgEl("g", { class: "fbadge" }, svg), m = MARKS[fd.type];
+      svgEl("circle", { class: "hit", cx: x.toFixed(1), cy: y.toFixed(1), r: r + 3 }, g);
+      svgEl("circle", { class: "b", cx: x.toFixed(1), cy: y.toFixed(1), r, style: "fill:" + m.color }, g);
+      svgEl("text", { x: x.toFixed(1), y: (y + 0.5).toFixed(1), "font-size": (r * 0.98).toFixed(1) }, g).textContent = m.sign + NUM[fd.id];
+      wire(g, { type: "finding", id: fd.id }, m.label + " " + NUM[fd.id] + ": " + fd.text);
+      refs.findings.push({ g, fd });
+    };
     svg.setAttribute("viewBox", "0 0 " + L.W + " " + L.H);
     svg.setAttribute("width", L.W); svg.setAttribute("height", L.H);
     svg.replaceChildren();
@@ -835,6 +1179,7 @@ p { margin: 0; }
       const line = svgEl("line", { class: "copy-line", x1: a.cx.toFixed(1), y1: a.cy.toFixed(1), x2: b.cx.toFixed(1), y2: b.cy.toFixed(1) }, svg);
       refs.copies.push({ line, copy });
     }
+    const originLayer = svgEl("g", {}, svg);
     const clashLayer = svgEl("g", {}, svg);
     const spokeLayer = svgEl("g", {}, svg);
     for (const n of L.nodes) for (const key of n.v.all) {
@@ -847,38 +1192,90 @@ p { margin: 0; }
       const g = svgEl("g", { class: "chip" }, svg);
       svgEl("rect", { class: "focus-ring", x: c.x - 3, y: c.y - 3, width: c.w + 6, height: c.h + 6, rx: c.h / 2 + 3 }, g);
       svgEl("rect", { class: "body", x: c.x.toFixed(1), y: c.y.toFixed(1), width: c.w, height: c.h, rx: c.h / 2 }, g);
-      svgEl("text", { x: c.cx.toFixed(1), y: (c.cy + 0.5).toFixed(1), "font-size": L.chipSize }, g).textContent = o.short;
+      svgEl("image", { href: LOGOS[key], x: (c.x + (L.narrow ? 6 : 9)).toFixed(1), y: (c.cy - L.logo / 2).toFixed(1), width: L.logo, height: L.logo }, g);
+      svgEl("text", { x: (c.cx + (L.logo + 1) / 2).toFixed(1), y: (c.cy + 0.5).toFixed(1), "font-size": L.chipSize }, g).textContent = o.short;
       wire(g, { type: "outlet", id: key }, o.name);
       refs.chips[key] = g;
     }
     for (const copy of COPIES) {
       const a = L.chips[copy.a], b = L.chips[copy.b];
       if (a.group !== b.group) continue;
-      const x = (a.cx + b.cx) / 2, y = (a.cy + b.cy) / 2;
+      const x = Math.min(a.x, b.x) - 9, y = (a.cy + b.cy) / 2;
       const g = svgEl("g", {}, svg);
       svgEl("title", {}, g).textContent = "Zelfde tekst (" + copy.from + ")";
-      svgEl("circle", { class: "same", cx: x.toFixed(1), cy: y.toFixed(1), r: 7.5 }, g);
-      svgEl("text", { class: "same-text", x: x.toFixed(1), y: y.toFixed(1) }, g).textContent = "=";
+      svgEl("circle", { class: "same", cx: x.toFixed(1), cy: y.toFixed(1), r: 9 }, g);
+      svgEl("text", { class: "same-text", x: x.toFixed(1), y: y.toFixed(1) }, g).textContent = "=" + NUM[copy.id];
     }
-    // The news in the middle
-    const core = svgEl("g", { class: "core" }, svg);
-    svgEl("circle", { class: "focus-ring", cx: L.cx, cy: L.cy, r: L.r0 + 4 }, core);
-    svgEl("circle", { class: "disc", cx: L.cx, cy: L.cy, r: L.r0 }, core);
-    const coreSize = L.narrow ? 9 : 10.5;
-    svgEl("text", { x: L.cx, y: L.cy - coreSize * 0.55, "font-size": coreSize }, core).textContent = "het";
-    svgEl("text", { x: L.cx, y: L.cy + coreSize * 0.6, "font-size": coreSize }, core).textContent = "nieuws";
-    wire(core, { type: "core", id: "core" }, "Het nieuws");
-    refs.core = core;
+    // Numbered findings on the lower edge of the outlet they stand in (three, then "+N")
+    if (layers.findings) for (const key of RING) {
+      const list = FINDINGS.filter((fd) => fd.outlet === key && !fd.voice), c = L.chips[key], r = L.narrow ? 6.5 : 8;
+      const shown = list.length > 3 ? list.slice(0, 2) : list;
+      shown.forEach((fd, i) => fbadge(fd, c.x + r + 2 + i * (2 * r + 1), c.y + c.h - 2, r));
+      if (list.length > shown.length) {
+        const x = c.x + r + 2 + shown.length * (2 * r + 1), y = c.y + c.h - 2;
+        const g = svgEl("g", { class: "fbadge" }, svg);
+        svgEl("circle", { class: "b", cx: x.toFixed(1), cy: y.toFixed(1), r, style: "fill:var(--ink)" }, g);
+        svgEl("text", { x: x.toFixed(1), y: (y + 0.5).toFixed(1), "font-size": (r * 0.98).toFixed(1) }, g).textContent = "+" + (list.length - shown.length);
+        wire(g, { type: "outlet", id: key }, "Nog " + (list.length - shown.length) + " bevindingen bij " + outletOf[key].name);
+      }
+    }
+    // The owner: a small tag on the corner of each of its outlets
+    if (layers.owners) for (const owner of OWNERS) {
+      refs.owners[owner.id] = [];
+      for (const key of owner.keys) {
+        const size = L.narrow ? 7.5 : 8.5, h = L.narrow ? 11 : 13;
+        const c = L.chips[key], w = Math.ceil(measure(owner.short, "700 " + size + "px " + SANS)) + 8;
+        const x = clamp(c.x + c.w - w + 6, 2, L.W - w - 2), y = c.y - h + 3;
+        const g = svgEl("g", { class: "own-tag" }, svg);
+        svgEl("rect", { class: "hit", x: x - 4, y: y - 5, width: w + 8, height: h + 8 }, g);
+        svgEl("rect", { class: "tag", x: x.toFixed(1), y: y.toFixed(1), width: w, height: h, rx: 4 }, g);
+        svgEl("text", { x: (x + w / 2).toFixed(1), y: (y + h / 2 + 0.5).toFixed(1), "font-size": size }, g).textContent = owner.short;
+        wire(g, { type: "owner", id: owner.id }, outletOf[key].name + " is van " + owner.name);
+        refs.owners[owner.id].push(g);
+      }
+    }
+    // An outlet that cites another: a dashed arrow to the one it cites
+    if (layers.origins) CITES.forEach((cite, i) => {
+      const from = L.chips[cite.from], to = L.chips[cite.to];
+      const A = edgePoint(from, to.cx, to.cy), B = edgePoint(to, from.cx, from.cy);
+      const dx = B[0] - A[0], dy = B[1] - A[1], len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
+      const g = svgEl("g", { class: "cite" }, svg), d = "M" + A[0].toFixed(1) + " " + A[1].toFixed(1) + " L" + (B[0] - ux * 6).toFixed(1) + " " + (B[1] - uy * 6).toFixed(1);
+      svgEl("path", { class: "wide", d }, g);
+      svgEl("path", { d }, g);
+      svgEl("polygon", { class: "head", points: pointsOf([B, [B[0] - ux * 9 - uy * 4, B[1] - uy * 9 + ux * 4], [B[0] - ux * 9 + uy * 4, B[1] - uy * 9 - ux * 4]]) }, g);
+      wire(g, { type: "cite", id: i }, outletOf[cite.from].name + " haalt " + outletOf[cite.to].name + " aan");
+      refs.cites.push({ g, cite, i });
+    });
 
+    // Voices that belong together: a line between them
+    if (layers.ties && L.nodes.length) {
+      const at = Object.fromEntries(L.nodes.map((n) => [n.v.id, n]));
+      for (const tie of TIES) {
+        const g = svgEl("g", { class: "tie" }, svg);
+        for (let i = 0; i < tie.members.length; i++) for (let j = i + 1; j < tie.members.length; j++) {
+          if (tie.hub && tie.members[i] !== tie.hub && tie.members[j] !== tie.hub) continue;
+          const a = at[tie.members[i]], b = at[tie.members[j]];
+          const pos = { x1: a.x.toFixed(1), y1: a.y.toFixed(1), x2: b.x.toFixed(1), y2: b.y.toFixed(1) };
+          svgEl("line", Object.assign({ class: "wide" }, pos), g);
+          svgEl("line", Object.assign({ class: "bond" }, pos), g);
+        }
+        wire(g, { type: "tie", id: tie.id }, tie.label + ": " + tie.members.map((id) => VOICES.find((v) => v.id === id).name).join(", "));
+        refs.ties[tie.id] = g;
+      }
+    }
     for (const n of L.nodes) {
-      const g = svgEl("g", { class: "voice" }, svg);
+      const g = svgEl("g", { class: "voice", style: "--k:" + KIND_COLOR[n.v.kind] }, svg);
       svgEl("circle", { class: "hit", cx: n.x.toFixed(1), cy: n.y.toFixed(1), r: Math.max(n.rad + 3, 12) }, g);
       svgEl("circle", { class: "focus-ring", cx: n.x.toFixed(1), cy: n.y.toFixed(1), r: n.rad + 4 }, g);
       svgEl("circle", { class: "disc", cx: n.x.toFixed(1), cy: n.y.toFixed(1), r: n.rad }, g);
-      if (n.rad >= 9) svgEl("text", { class: "ini", x: n.x.toFixed(1), y: n.y.toFixed(1), "font-size": Math.max(7.5, n.rad * 0.8).toFixed(1) }, g).textContent = n.v.ini;
+      const side = layers.stance ? STANCE_OF[n.v.id] : null;
+      if (side) svgEl("text", { class: "ini", x: n.x.toFixed(1), y: n.y.toFixed(1), "font-size": Math.max(10, n.rad * 1.25).toFixed(1) }, g).textContent = GLYPH[side];
+      else if (n.rad >= 9) svgEl("text", { class: "ini", x: n.x.toFixed(1), y: n.y.toFixed(1), "font-size": Math.max(7.5, n.rad * 0.8).toFixed(1) }, g).textContent = n.v.kind === "anonymous" ? "?" : n.v.ini;
+      if (layers.findings && INTEREST[n.v.id]) svgEl("circle", { class: "interest", cx: (n.x + n.rad * 0.75).toFixed(1), cy: (n.y + n.rad * 0.75).toFixed(1), r: 3.2 }, g);
       let label = null;
       if (n.label) { label = svgEl("text", { class: "v-label", x: n.label.tx.toFixed(1), y: n.label.ty.toFixed(1), "text-anchor": n.label.anchor }, svg); label.textContent = n.label.text; }
       wire(g, { type: "voice", id: n.v.id }, voiceLabel(n.v));
+      if (layers.findings) FINDINGS.filter((fd) => fd.voice === n.v.id).forEach((fd, i) => fbadge(fd, n.x + n.rad * 0.8 + i * 12, n.y - n.rad * 0.8, 6));
       refs.voices[n.v.id] = { g, label, n };
     }
     for (const c of L.clashes) {
@@ -898,9 +1295,18 @@ p { margin: 0; }
       svgEl("circle", { class: "hit", cx: c.x.toFixed(1), cy: c.y.toFixed(1), r: 14 }, g);
       svgEl("circle", { class: "focus-ring", cx: c.x.toFixed(1), cy: c.y.toFixed(1), r: c.r + 4 }, g);
       svgEl("circle", { class: "badge", cx: c.x.toFixed(1), cy: c.y.toFixed(1), r: c.r }, g);
-      svgEl("text", { class: "sign", x: c.x.toFixed(1), y: (c.y + 0.5).toFixed(1), "font-size": c.r * 1.25 }, g).textContent = "≠";
+      svgEl("text", { class: "sign", x: c.x.toFixed(1), y: (c.y + 0.5).toFixed(1), "font-size": c.r * 0.95 }, g).textContent = "⚡" + NUM[c.clash.id];
       wire(g, { type: "clash", id: c.clash.id }, "Tegenspraak: " + c.clash.topic);
       refs.clashes[c.clash.id] = { g, lines };
+    }
+    for (const b of L.origins) {
+      const lines = svgEl("g", { class: "origin" }, originLayer), g = svgEl("g", { class: "origin" }, svg);
+      for (const use of b.origin.uses) svgEl("path", { d: curve(b.x, b.y, L.chips[use.key]) }, lines);
+      svgEl("rect", { class: "focus-ring", x: (b.x - b.w / 2 - 3).toFixed(1), y: (b.y - b.h / 2 - 3).toFixed(1), width: b.w + 6, height: b.h + 6, rx: 8 }, g);
+      svgEl("rect", { class: "body", x: (b.x - b.w / 2).toFixed(1), y: (b.y - b.h / 2).toFixed(1), width: b.w, height: b.h, rx: 6 }, g);
+      svgEl("text", { x: b.x.toFixed(1), y: (b.y + 0.5).toFixed(1) }, g).textContent = b.origin.short;
+      wire(g, { type: "origin", id: b.origin.id }, b.origin.name + ", overgenomen door " + namesOf(b.origin.uses.map((u) => u.key)).join(", "));
+      refs.origins[b.origin.id] = { g, lines };
     }
     for (const label of L.labels) {
       const g = svgEl("g", { class: "a-label" }, svg);
@@ -917,7 +1323,7 @@ p { margin: 0; }
         svgEl("circle", { class: "hit", cx: mark.x, cy: mark.y, r: 15 }, g);
         svgEl("circle", { class: "focus-ring", cx: mark.x, cy: mark.y, r: 15 }, g);
         if (mark.kind === "gap") svgEl("rect", { class: "shape", x: mark.x - 11, y: mark.y - 11, width: 22, height: 22, rx: 7 }, g);
-        else svgEl("circle", { class: "shape", cx: mark.x, cy: mark.y, r: 11 }, g);
+        else svgEl("circle", { class: "shape ghost" + (mark.item.own ? " own" : ""), cx: mark.x, cy: mark.y, r: 11 }, g);
         svgEl("text", { class: "num", x: mark.x, y: mark.y + 0.5 }, g).textContent = String(mark.num);
         wire(g, { type: mark.kind, id: mark.item.id }, mark.item.text + (mark.kind === "gap" ? ", belicht niemand" : ", bij niemand aan het woord"));
         refs.marks[mark.item.id] = g;
@@ -939,12 +1345,20 @@ p { margin: 0; }
   function paint() {
     const f = hover || sel;
     const clash = f && f.type === "clash" ? CLASHES.find((c) => c.id === f.id) : null;
-    const keys = !f ? null : f.type === "outlet" ? [f.id] : f.type === "group" ? membersOf(f.id) : clash ? clash.a.keys.concat(clash.b.keys) : null;
+    const owner = f && f.type === "owner" ? OWNERS.find((x) => x.id === f.id) : null;
+    const origin = f && f.type === "origin" ? ORIGINS.find((x) => x.id === f.id) : null;
+    const cite = f && f.type === "cite" ? CITES[f.id] : null;
+    const around = f && f.type === "around" ? AROUND.find((x) => x.id === f.id) : null;
+    const tie = f && f.type === "tie" ? TIES.find((x) => x.id === f.id) : null;
+    const finding = f && f.type === "finding" ? FINDINGS.find((x) => x.id === f.id) : null;
+    const tNow = nowTime();
+    const keys = !f ? null : f.type === "outlet" ? [f.id] : f.type === "group" ? membersOf(f.id) : clash ? clash.a.keys.concat(clash.b.keys)
+      : owner ? owner.keys : origin ? origin.uses.map((u) => u.key) : cite ? [cite.from, cite.to] : around && around.keys.length ? around.keys : finding ? [finding.outlet] : null;
     const focusVoice = f && f.type === "voice" ? VOICES.find((v) => v.id === f.id) : null;
     const lit = (key) => (keys ? keys.includes(key) : focusVoice ? focusVoice.all.includes(key) : true);
 
     for (const p of L.pebbles) {
-      const on = p.members.some((o) => lit(o.key));
+      const on = p.members.some((o) => lit(o.key) && !(tNow && FIRST[o.key] > tNow));
       refs.clouds[p.group].setAttribute("class", "cloud" + (on ? "" : " is-faded") + (f && f.type === "group" && f.id === p.group ? " is-on" : ""));
       refs.beams[p.group].setAttribute("class", "beam" + (on ? "" : " is-faded"));
       refs.labels[p.group].setAttribute("class", "a-label" + (on ? "" : " is-faded"));
@@ -953,16 +1367,17 @@ p { margin: 0; }
     for (const o of OUTLETS) {
       let cls = "chip";
       if (f && f.type === "outlet" && f.id === o.key) cls += " is-sel";
-      else if (clash) cls += keys.includes(o.key) ? " is-on" : " is-muted";
+      else if (keys && (clash || owner || origin || cite || around || finding)) cls += keys.includes(o.key) ? " is-on" : " is-muted";
       else if (keys) cls += keys.includes(o.key) ? "" : " is-muted";
       else if (focusVoice) cls += focusVoice.s.includes(o.key) ? " is-on" : focusVoice.n.includes(o.key) ? " is-named" : " is-muted";
+      if (tNow && FIRST[o.key] > tNow) cls += " is-late";
       refs.chips[o.key].setAttribute("class", cls);
     }
     for (const v of VOICES) {
       const ref = refs.voices[v.id];
       if (!ref) continue;
-      const st = keys ? stateFor(v, keys) : v.s.length ? "speaks" : "named";
-      const dim = (focusVoice && focusVoice !== v) || Boolean(f && (f.type === "gap" || f.type === "ghost" || f.type === "core"));
+      const st = tNow && VOICE_FIRST[v.id] > tNow ? "off" : keys ? stateFor(v, keys) : v.s.length ? "speaks" : "named";
+      const dim = (focusVoice && focusVoice !== v) || Boolean(tie && !tie.members.includes(v.id)) || Boolean(f && (f.type === "gap" || f.type === "ghost" || f.type === "core"));
       ref.g.setAttribute("class", "voice" + (st === "named" ? " is-open" : "") + (st === "off" ? " is-off" : "") + (dim ? " is-dim" : ""));
       if (ref.label) ref.label.setAttribute("class", "v-label" + (st === "off" || dim ? " is-hidden" : ""));
     }
@@ -979,9 +1394,27 @@ p { margin: 0; }
       ref.g.setAttribute("class", "clash" + (on ? " is-on" : "") + (faded ? " is-faded" : ""));
       ref.lines.setAttribute("class", "clash" + (on ? " is-on" : "") + (faded ? " is-faded" : ""));
     }
+    for (const id in refs.owners) for (const g of refs.owners[id]) g.setAttribute("class", "own-tag" + (owner && owner.id === id ? " is-on" : f ? " is-faded" : ""));
+    for (const o of ORIGINS) {
+      const ref = refs.origins[o.id];
+      if (!ref) continue;
+      const on = origin === o || Boolean(f && f.type === "outlet" && o.uses.some((u) => u.key === f.id));
+      const cls = "origin" + (on ? " is-on" : f ? " is-faded" : "");
+      ref.g.setAttribute("class", cls); ref.lines.setAttribute("class", cls);
+    }
+    for (const ref of refs.cites) {
+      const on = cite === ref.cite || Boolean(f && f.type === "outlet" && (ref.cite.from === f.id || ref.cite.to === f.id));
+      ref.g.setAttribute("class", "cite" + (on ? " is-on" : f ? " is-faded" : ""));
+    }
+    for (const t of TIES) {
+      if (!refs.ties[t.id]) continue;
+      const on = tie === t || Boolean(focusVoice && t.members.includes(focusVoice.id));
+      refs.ties[t.id].setAttribute("class", "tie" + (t.kind === "geld" ? " is-money" : "") + (on ? " is-on" : f ? " is-faded" : ""));
+    }
+    for (const ref of refs.findings) ref.g.setAttribute("class", "fbadge" + (finding === ref.fd ? " is-on" : (keys && !keys.includes(ref.fd.outlet)) || (focusVoice && ref.fd.voice !== focusVoice.id && !focusVoice.all.includes(ref.fd.outlet)) ? " is-faded" : ""));
+    for (const node of aroundBox.querySelectorAll("[data-around]")) node.classList.toggle("is-on", Boolean(around && around.id === node.dataset.around));
     for (const ref of refs.copies) ref.line.setAttribute("class", "copy-line" + (f && f.type === "outlet" && (f.id === ref.copy.a || f.id === ref.copy.b) ? " is-on" : ""));
     for (const item of CONTEXT.concat(GHOSTS)) if (refs.marks[item.id]) refs.marks[item.id].setAttribute("class", "mark" + (f && (f.type === "gap" || f.type === "ghost") && f.id === item.id ? " is-on" : ""));
-    refs.core.setAttribute("class", "core" + (f && f.type === "core" ? " is-on" : ""));
 
     // The name of the voice in view, at its dot
     if (focusVoice && refs.voices[focusVoice.id]) {
@@ -1010,13 +1443,39 @@ p { margin: 0; }
 
   // ---- What you tapped, in words ----------------------------------------------------------------
   function swatchOf(group) { const s = el("i", { class: "swatch" }); s.style.background = groupOf[group].color; return s; }
+  function kindDot(v, kind) {
+    const dot = el("i", { class: "dot" + (kind === "named" ? " open" : "") });
+    if (kind === "named") dot.style.borderColor = KIND_COLOR[v.kind]; else dot.style.background = KIND_COLOR[v.kind];
+    return dot;
+  }
+  function logoOf(key, name) { return LOGOS[key] ? el("img", { src: LOGOS[key], alt: "" }) : el("span", { class: "letter", text: name.charAt(0) }); }
+  function signOf(fd) { const sign = el("i", { class: "fsign", text: MARKS[fd.type].sign + NUM[fd.id] }); sign.style.background = MARKS[fd.type].color; return sign; }
+  function findingRow(fd) {
+    const row = el("button", { class: "clash-row", type: "button" }, el("b", null, signOf(fd), " " + MARKS[fd.type].label), el("span", { text: fd.text }));
+    row.addEventListener("click", () => choose({ type: "finding", id: fd.id }));
+    return row;
+  }
+  /** A dashed "＋" button that turns into one field: what the reader adds stands in the picture as "jij". */
+  function addForm(label, placeholder, id, onAdd) {
+    const box = el("div", { class: "addform" }), open = el("button", { class: "add", type: "button", text: "＋ " + label });
+    box.append(open);
+    open.addEventListener("click", () => {
+      const input = el("input", { type: "text", id, placeholder, "aria-label": placeholder }), ok = el("button", { type: "button", text: "Zet erbij" });
+      const done = () => { const value = input.value.trim(); if (value) onAdd(value); };
+      ok.addEventListener("click", done);
+      input.addEventListener("keydown", (event) => { if (event.key === "Enter") done(); });
+      box.replaceChildren(input, ok);
+      input.focus();
+    });
+    return box;
+  }
   function voiceChip(v, kind, extra) {
-    const chip = el("button", { class: "chip-btn", type: "button" }, el("i", { class: "dot" + (kind === "named" ? " open" : "") }), el("span", { text: v.name }), extra ? el("small", { text: extra }) : null);
+    const chip = el("button", { class: "chip-btn", type: "button" }, kindDot(v, kind), el("span", { text: v.name }), extra ? el("small", { text: extra }) : null);
     chip.addEventListener("click", () => choose({ type: "voice", id: v.id }));
     return chip;
   }
   function outletChip(o) {
-    const chip = el("button", { class: "chip-btn", type: "button" }, swatchOf(o.group), el("span", { text: o.name }));
+    const chip = el("button", { class: "chip-btn", type: "button" }, swatchOf(o.group), logoOf(o.key, o.name), el("span", { text: o.name }));
     chip.addEventListener("click", () => choose({ type: "outlet", id: o.key }));
     return chip;
   }
@@ -1034,7 +1493,7 @@ p { margin: 0; }
   function missingList(label, items, kind, first) {
     const list = el("div", { class: "missing" });
     items.forEach((item, i) => {
-      const button = el("button", { type: "button" }, el("b", { text: String(first + i) }), el("span", { text: item.text }));
+      const button = el("button", { type: "button" }, el("b", { text: String(NUM[item.id]) }), el("span", { text: item.text }), item.own ? el("span", { class: "tagpill", text: "jij" }) : null);
       button.addEventListener("click", () => choose({ type: kind, id: item.id }));
       list.append(button);
     });
@@ -1052,13 +1511,49 @@ p { margin: 0; }
     return el("div", { class: "block" }, el("div", { class: "label" }, el("span", { text: label })), box);
   }
   const inRing = (list) => RING.filter((key) => list.includes(key)).map((key) => outletOf[key]);
+  const voiceOf = (id) => VOICES.find((v) => v.id === id);
+  function pickRow(title, sub, target) {
+    const row = el("button", { class: "clash-row", type: "button" }, el("b", { text: title }), sub ? el("span", { text: sub }) : null);
+    row.addEventListener("click", () => choose(target));
+    return row;
+  }
+  function rowsBlock(label, rows) {
+    if (!rows.length) return null;
+    const box = el("div", { class: "missing" });
+    rows.forEach((row) => box.append(row));
+    return el("div", { class: "block" }, el("div", { class: "label" }, el("span", { text: label })), box);
+  }
+  /** How many of the voices that speak at these outlets are for, against, or explain. */
+  function balance(keys) {
+    const count = { voor: 0, tegen: 0, duidt: 0 };
+    for (const v of SPEAKING) if (STANCE_OF[v.id] && v.s.some((key) => keys.includes(key))) count[STANCE_OF[v.id]]++;
+    return count;
+  }
+  const balanceText = (keys) => { const c = balance(keys); return "Aan het woord: " + c.voor + " voor, " + c.tegen + " tegen, " + c.duidt + " duidend"; };
+  function balanceTable() {
+    const box = el("div", { class: "bal" }, el("span"));
+    for (const side of SIDES) box.append(el("span", { class: "h", text: side[1] + " " + side[0] }));
+    for (const key of RING) {
+      const c = balance([key]);
+      box.append(el("span", { text: outletOf[key].name }));
+      for (const side of SIDES) box.append(el("span", { class: "n" + (c[side[0]] ? "" : " zero"), text: String(c[side[0]]) }));
+    }
+    return el("div", { class: "block" }, el("div", { class: "label" }, el("span", { text: "Wie laat welke kant aan het woord?" })), box);
+  }
+  function plainList(lines) {
+    if (!lines.length) return null;
+    const box = el("div", { class: "block" });
+    lines.forEach((line) => box.append(el("p", { class: "plain", text: line })));
+    return box;
+  }
   /** Per outlet what its article says about this voice: the outlet, then the passage. */
   function quoteBlock(label, glyph, v, keys) {
     if (!keys.length) return null;
     const says = el("div", { class: "says" });
     for (const o of inRing(keys)) {
       const text = (QUOTES[v.id] || {})[o.key];
-      says.append(el("div", { class: "row" }, outletChip(o), text ? el("p", { class: "quote", text }) : null));
+      const head = el("div", { class: "chips" }, outletChip(o), (VIA[v.id] || []).includes(o.key) ? el("span", { class: "tagpill", text: "via ANP" }) : null);
+      says.append(el("div", { class: "row" }, head, text ? el("p", { class: "quote", text }) : null));
     }
     return el("div", { class: "block" }, el("div", { class: "label" }, el("i", { class: "dot" + (glyph === "open" ? " open" : "") }), el("span", { text: label })), says);
   }
@@ -1077,10 +1572,28 @@ p { margin: 0; }
       }
       put(list, missingList("Belicht niemand", CONTEXT, "gap", 1));
       if (layers.voices) {
-        put(missingList("Bij niemand aan het woord", GHOSTS, "ghost", CONTEXT.length + 1));
+        const ghosts = missingList("Bij niemand aan het woord", GHOSTS, "ghost", CONTEXT.length + 1);
+        ghosts.append(addForm("Toevoegen", "Wie mis jij?", "own-voice", (value) => {
+          GHOSTS.push({ id: "own-" + GHOSTS.length, text: value, why: "Door jou toegevoegd.", own: true });
+          renumber(); buildMatrix(); build();
+        }));
+        put(ghosts);
         put(block("Genoemd, nergens aan het woord", null, VOICES.filter((v) => v.s.length === 0).map((v) => voiceChip(v, "named", v.n.length + " outlets"))));
       }
       if (layers.clashes) put(clashBlock("Spreken elkaar tegen", CLASHES));
+      if (layers.findings) {
+        const n = (type) => FINDINGS.filter((fd) => fd.type === type).length;
+        put(el("p", { class: "plain", text: FINDINGS.length + " bevindingen: " + n("claim") + " beweringen zonder bewijs, " + n("statistic") + " cijfers, " + n("fallacy") + " redeneerfouten. Tik op een nummer in de kring." }));
+      }
+      if (layers.origins) put(rowsBlock("Waar komt het vandaan?", ORIGINS.map((o) => pickRow(o.name, namesOf(o.uses.map((u) => u.key)).join(", "), { type: "origin", id: o.id }))
+        .concat(CITES.map((c, i) => pickRow(outletOf[c.from].name + " → " + outletOf[c.to].name, "haalt aan", { type: "cite", id: i })))));
+      if (layers.owners) {
+        const box = rowsBlock("Eigenaar", OWNERS.filter((o) => o.keys.length > 1).map((o) => pickRow(o.name, namesOf(o.keys).join(", "), { type: "owner", id: o.id })));
+        box.append(el("p", { class: "plain", text: "Elk één outlet: " + OWNERS.filter((o) => o.keys.length === 1).map((o) => o.name + " (" + outletOf[o.keys[0]].name + ")").join(", ") + "." }));
+        put(box);
+      }
+      if (layers.ties) put(rowsBlock("Horen bij elkaar", TIES.map((t) => pickRow(t.label, t.members.map((id) => voiceOf(id).name).join(", "), { type: "tie", id: t.id }))));
+      if (layers.stance) put(balanceTable());
       put(el("p", { class: "hint", text: layers.voices ? "Tik op een invalshoek, een outlet of een stem." : "Tik op een invalshoek of een outlet." }));
       return;
     }
@@ -1101,6 +1614,7 @@ p { margin: 0; }
           block("Ook elders aan het woord", "filled", here.filter((v) => !v.s.every((key) => keys.includes(key))).map((v) => voiceChip(v, "speaks"))),
         );
       }
+      if (layers.stance) put(el("p", { class: "count", text: balanceText(keys) }));
       if (layers.clashes) put(clashBlock("Tegenspraak", CLASHES.filter((c) => c.a.keys.concat(c.b.keys).some((key) => keys.includes(key)))));
     } else if (f.type === "outlet") {
       const o = outletOf[f.id], g = groupOf[o.group];
@@ -1113,6 +1627,23 @@ p { margin: 0; }
       put(says);
       const copy = COPIES.find((c) => c.a === o.key || c.b === o.key);
       if (copy) put(el("p", { class: "plain", text: "Zelfde tekst als " + outletOf[copy.a === o.key ? copy.b : copy.a].name + " (" + copy.from + ")." }));
+      if (layers.findings) put(rowsBlock("Bevindingen", FINDINGS.filter((fd) => fd.outlet === o.key).map(findingRow)));
+      if (layers.time) put(el("p", { class: "plain", text: "Eerste bericht om " + FIRST[o.key] + "." }));
+      if (layers.owners) {
+        const own = OWNERS.find((x) => x.keys.includes(o.key)), others = own.keys.filter((key) => key !== o.key);
+        put(rowsBlock("Eigenaar", [pickRow(own.name, others.length ? "net als " + namesOf(others).join(", ") : "geen andere outlet in dit nieuws", { type: "owner", id: own.id })]));
+      }
+      if (layers.origins) {
+        const rows = [];
+        for (const origin of ORIGINS) for (const use of origin.uses) if (use.key === o.key) rows.push(pickRow("Uit: " + origin.name, use.how, { type: "origin", id: origin.id }));
+        CITES.forEach((c, i) => {
+          if (c.from === o.key) rows.push(pickRow("Haalt " + outletOf[c.to].name + " aan", c.how, { type: "cite", id: i }));
+          if (c.to === o.key) rows.push(pickRow("Aangehaald door " + outletOf[c.from].name, c.how, { type: "cite", id: i }));
+        });
+        put(rowsBlock("Waar komt het vandaan?", rows));
+        if (OWN_WORK[o.key]) put(el("p", { class: "plain", text: "Eigen werk: " + OWN_WORK[o.key] }));
+      }
+      if (layers.stance) put(el("p", { class: "count", text: balanceText([o.key]) }));
       if (layers.voices) {
         const speaks = VOICES.filter((v) => v.s.includes(o.key)), named = VOICES.filter((v) => v.n.includes(o.key));
         const elsewhere = SPEAKING.filter((v) => !v.all.includes(o.key));
@@ -1132,6 +1663,16 @@ p { margin: 0; }
     } else if (f.type === "voice") {
       const v = VOICES.find((x) => x.id === f.id);
       put(el("div", { class: "who" }, el("h3", { text: v.name }), v.role ? el("p", { class: "sub", text: v.role }) : null));
+      if (layers.stance && STANCE_OF[v.id]) put(el("p", { class: "count", text: SIDES.find((x) => x[0] === STANCE_OF[v.id])[2].replace(/^./, (ch) => ch.toUpperCase()) }));
+      if (layers.ties) put(rowsBlock("Hoort bij", TIES.filter((t) => t.members.includes(v.id)).map((t) => pickRow(t.label, "met " + t.members.filter((id) => id !== v.id).map((id) => voiceOf(id).name).join(", "), { type: "tie", id: t.id }))));
+      if (INTEREST[v.id]) put(el("div", { class: "block" }, el("div", { class: "chips" }, el("span", { class: "tagpill interest-pill", text: "belang" })), el("p", { class: "body", text: INTEREST[v.id] })));
+      if (layers.findings) put(rowsBlock("Bevindingen", FINDINGS.filter((fd) => fd.voice === v.id).map(findingRow)));
+      const pay = FUNDERS[v.id];
+      if (pay) {
+        const box = el("div", { class: "block" }, el("div", { class: "label" }, el("span", { text: "Wie betaalt?" })));
+        box.append(el("p", { class: "body", text: "Onderbouwd: " + pay.sure.join(", ") + "." }), el("p", { class: "plain", text: "Aannemelijk: " + pay.likely.join(", ") + "." }), el("p", { class: "plain", text: pay.board }));
+        put(box);
+      }
       put(quoteBlock("Aan het woord bij", "filled", v, v.s), quoteBlock("Alleen genoemd bij", "open", v, v.n));
     } else if (f.type === "clash") {
       const c = CLASHES.find((x) => x.id === f.id);
@@ -1145,10 +1686,46 @@ p { margin: 0; }
       put(sides);
     } else if (f.type === "core") {
       put(el("div", { class: "who" }, el("h3", { text: "Het nieuws" })), el("p", { class: "body", text: CORE }));
+    } else if (f.type === "finding") {
+      const fd = FINDINGS.find((x) => x.id === f.id), head = el("h3", null, signOf(fd), " " + MARKS[fd.type].label);
+      const where = el("div", { class: "chips" }, outletChip(outletOf[fd.outlet]), fd.voice ? voiceChip(voiceOf(fd.voice), "speaks") : null);
+      put(el("div", { class: "who" }, head), where, el("p", { class: "body", text: "‘" + fd.text + "’" }), el("p", { class: "body", text: fd.why }));
+      if (fd.ask) put(el("p", { class: "plain", text: "De vraag: " + fd.ask }));
+    } else if (f.type === "extra") {
+      const x = EXTRA.find((e) => e.id === f.id);
+      const sub = x.own ? "Door jou toegevoegd" : (x.kind === "talkshow" ? "Talkshow · " : "Buitenland · alleen de kop · ") + x.when;
+      put(el("div", { class: "who" }, el("h3", { text: (x.flag ? x.flag + " " : "") + x.name }), el("p", { class: "sub", text: sub })));
+      put(el("p", { class: "body", text: x.own ? "In de app wordt deze bron gelezen en bij een invalshoek gezet." : x.text }));
+    } else if (f.type === "owner") {
+      const o = OWNERS.find((x) => x.id === f.id), groups = new Set(o.keys.map((key) => outletOf[key].group)).size;
+      put(el("div", { class: "who" }, el("h3", { text: o.name }), el("p", { class: "sub", text: o.note })));
+      put(block(NUMBER[o.keys.length].replace(/^./, (ch) => ch.toUpperCase()) + " van de " + NUMBER[K] + " outlets", null, inRing(o.keys).map((x) => outletChip(x))));
+      if (o.keys.length > 1) put(el("p", { class: "body", text: "Ze staan in " + NUMBER[groups] + " van de " + NUMBER[GROUPS.length] + " invalshoeken. Zelfde tekst hebben alleen AD en Het Parool." }));
+    } else if (f.type === "origin") {
+      const o = ORIGINS.find((x) => x.id === f.id);
+      put(el("div", { class: "who" }, el("h3", { text: o.name }), el("p", { class: "sub", text: o.when })), el("p", { class: "body", text: o.text }));
+      const says = el("div", { class: "says" });
+      for (const x of inRing(o.uses.map((u) => u.key))) says.append(el("div", { class: "row" }, outletChip(x), el("p", { text: o.uses.find((u) => u.key === x.key).how })));
+      put(says);
+    } else if (f.type === "cite") {
+      const c = CITES[f.id];
+      put(el("div", { class: "who" }, el("h3", { text: outletOf[c.from].name + " haalt " + outletOf[c.to].name + " aan" })), el("p", { class: "body", text: c.how }));
+      put(block("", null, [outletChip(outletOf[c.from]), outletChip(outletOf[c.to])]));
+    } else if (f.type === "tie") {
+      const t = TIES.find((x) => x.id === f.id);
+      put(el("div", { class: "who" }, el("h3", { text: t.label }), el("p", { class: "sub", text: "Uit " + t.basis })), el("p", { class: "body", text: t.note }));
+      put(block("", null, t.members.map((id) => voiceChip(voiceOf(id), voiceOf(id).s.length ? "speaks" : "named"))));
+    } else if (f.type === "around") {
+      const a = AROUND.find((x) => x.id === f.id);
+      put(el("div", { class: "who" }, el("h3", { text: a.title }), el("p", { class: "sub", text: a.day + (a.kind === "doc" ? " · stuk van de overheid" : " · ander nieuwsitem") })), el("p", { class: "body", text: a.note }));
+      put(block("Ook hier", null, inRing(a.keys).map((x) => outletChip(x))));
+      if (a.also) put(el("p", { class: "plain", text: "En " + a.also + ", die niet in dit nieuws staan." }));
+      if (a.answers) put(el("p", { class: "plain", text: "Hier reageert de Kamer, die in dit nieuws bij niemand aan het woord komt." }));
     } else {
       const item = CONTEXT.concat(GHOSTS).find((x) => x.id === f.id);
       const sub = f.type === "gap" ? "Geen van de " + NUMBER[K] + " outlets werkt dit uit." : "Bij geen van de " + NUMBER[K] + " outlets aan het woord.";
       put(el("div", { class: "who" }, el("h3", { text: item.text }), el("p", { class: "sub", text: sub })), el("p", { class: "body", text: item.why }));
+      put(rowsBlock("Wel in een ander item", AROUND.filter((a) => a.answers === item.id).map((a) => pickRow(a.title, a.day, { type: "around", id: a.id }))));
     }
     if (sel) put(resetButton());
   }
@@ -1164,7 +1741,19 @@ p { margin: 0; }
         el("span", { text: "rand: bij één outlet" }),
       );
     }
-    if (layers.clashes) keyBox.append(el("span", null, el("i", { class: "glyph", text: "≠" }), "spreken elkaar tegen"));
+    if (layers.voices) {
+      const kinds = [["person", "persoon"], ["org", "organisatie"], ["group", "groep"], ["anonymous", "anoniem"]];
+      for (const k of kinds) { const dot = el("i", { class: "dot" }); dot.style.background = KIND_COLOR[k[0]]; keyBox.append(el("span", null, dot, k[1])); }
+    }
+    if (layers.findings) {
+      for (const type in MARKS) { const sign = el("i", { class: "fsign", text: MARKS[type].sign }); sign.style.background = MARKS[type].color; keyBox.append(el("span", null, sign, MARKS[type].label.toLowerCase())); }
+      if (layers.voices) { const dot = el("i", { class: "dot" }); dot.style.background = "var(--m-interest)"; keyBox.append(el("span", null, dot, "heeft een belang")); }
+    }
+    if (layers.clashes) { const sign = el("i", { class: "fsign", text: "⚡" }); sign.style.background = "var(--m-claim)"; keyBox.append(el("span", null, sign, "spreken elkaar tegen")); }
+    if (layers.origins) keyBox.append(el("span", { text: "label: bron die meer outlets overnemen" }), el("span", { text: "⇢ haalt aan" }));
+    if (layers.owners) keyBox.append(el("span", { text: "labeltje op een outlet: de eigenaar" }));
+    if (layers.ties) keyBox.append(el("span", { text: "lijn tussen stemmen: horen bij elkaar" }), el("span", { text: "stippellijn: geld" }));
+    if (layers.stance) keyBox.append(el("span", { text: SIDES.map((x) => x[1] + " " + x[2]).join("   ") }));
   }
 
   // ---- The voices as a table ---------------------------------------------------------------------
@@ -1194,7 +1783,7 @@ p { margin: 0; }
       body.append(tr);
     });
     GHOSTS.forEach((ghost, i) => {
-      const th = el("th", { scope: "row", colspan: String(K + 1), role: "button", tabindex: "0" }, el("div", { class: "none-row" }, el("span", { class: "num", text: String(CONTEXT.length + 1 + i) }), el("span", { text: ghost.text })));
+      const th = el("th", { scope: "row", colspan: String(K + 1), role: "button", tabindex: "0" }, el("div", { class: "none-row" }, el("span", { class: "num", text: String(NUM[ghost.id]) }), el("span", { text: ghost.text })));
       const pick = () => { if (!layers.voices) setLayer("voices", true); choose({ type: "ghost", id: ghost.id }); };
       th.addEventListener("click", pick);
       th.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); pick(); } });
@@ -1204,17 +1793,51 @@ p { margin: 0; }
   }
 
   // ---- Layers -------------------------------------------------------------------------------------
+  function syncLayers() {
+    for (const pill of document.querySelectorAll(".pill[data-layer]")) pill.setAttribute("aria-pressed", String(layers[pill.dataset.layer]));
+    timeBox.hidden = !layers.time; aroundBox.hidden = !layers.around;
+    document.getElementById("time-now").textContent = "16 november, " + MOMENTS[timeIdx].t;
+    document.getElementById("time-note").textContent = MOMENTS[timeIdx].note;
+  }
   function setLayer(name, value) {
     layers[name] = value;
-    for (const pill of document.querySelectorAll(".pill[data-layer]")) pill.setAttribute("aria-pressed", String(layers[pill.dataset.layer]));
+    if ((name === "ties" || name === "stance") && value) layers.voices = true;
+    if (name === "voices" && !value) { layers.ties = false; layers.stance = false; }
     if (sel && ((sel.type === "voice" || sel.type === "ghost") && !layers.voices)) sel = null;
     if (sel && sel.type === "clash" && !layers.clashes) sel = null;
+    if (sel && ((sel.type === "origin" || sel.type === "cite") && !layers.origins)) sel = null;
+    if (sel && sel.type === "finding" && !layers.findings) sel = null;
+    if (sel && ((sel.type === "owner" && !layers.owners) || (sel.type === "tie" && !layers.ties) || (sel.type === "around" && !layers.around))) sel = null;
     hover = null;
-    build(); buildKey();
+    syncLayers(); build(); buildKey();
+  }
+  timeRange.max = String(MOMENTS.length - 1); timeRange.value = String(timeIdx);
+  timeRange.addEventListener("input", () => { timeIdx = Number(timeRange.value); syncLayers(); paint(); });
+  const extraBox = document.getElementById("extra");
+  function buildExtra() {
+    extraBox.replaceChildren(el("span", { class: "cap", text: "Ook bij dit nieuws, buiten de kring" }));
+    for (const x of EXTRA) {
+      const chip = el("button", { class: "chip-btn", type: "button" }, logoOf(x.id, x.name), el("span", { text: (x.flag ? x.flag + " " : "") + x.name }),
+        el("small", { text: x.own ? "jij" : x.kind === "talkshow" ? "talkshow" : "alleen de kop" }));
+      chip.addEventListener("click", () => choose({ type: "extra", id: x.id }));
+      extraBox.append(chip);
+    }
+    extraBox.append(addForm("Bron", "Naam of adres van een bron", "own-source", (value) => { EXTRA.push({ id: "own-" + EXTRA.length, name: value, own: true }); buildExtra(); }));
+  }
+  function buildAround() {
+    aroundBox.replaceChildren();
+    for (const a of AROUND) {
+      const names = namesOf(a.keys).concat(a.also ? [a.also] : []).join(", ");
+      const item = el("button", { class: "around-item" + (a.kind === "doc" ? " is-doc" : a.kind === "this" ? " is-this" : ""), type: "button", "data-around": a.id },
+        el("span", { class: "day", text: a.day + (a.kind === "doc" ? " · stuk" : "") }), el("span", { class: "ttl", text: a.title }),
+        a.kind === "this" ? el("span", { class: "with", text: K + " outlets" }) : names ? el("span", { class: "with", text: names }) : null);
+      item.addEventListener("click", () => choose(a.kind === "this" ? { type: "core", id: "core" } : { type: "around", id: a.id }));
+      aroundBox.append(item);
+    }
   }
   for (const pill of document.querySelectorAll(".pill[data-layer]")) pill.addEventListener("click", () => setLayer(pill.dataset.layer, !layers[pill.dataset.layer]));
 
-  function start() { buildMatrix(); build(); buildKey(); }
+  function start() { buildMatrix(); buildAround(); buildExtra(); syncLayers(); build(); buildKey(); }
   start();
   let lastWidth = wrap.clientWidth;
   new ResizeObserver(() => {
