@@ -422,6 +422,8 @@ const INSIGHT_COLUMNS = [
   'scientific_plurality',
   // Story 14.44 (migration 028)
   'maatstaven',
+  // Story 14.59 (migration 042)
+  'origin',
 ].join(', ');
 
 /** Map an llm_insights row to the frontend insight shape. */
@@ -448,6 +450,7 @@ function mapInsightRow(insights: any): AggregationResponse {
     scientific_plurality: insights.scientific_plurality || null,
     involved_countries: insights.involved_countries || [],
     maatstaven: insights.maatstaven || [],
+    origin: insights.origin ?? null,
   };
 }
 
@@ -909,7 +912,7 @@ export async function getExploration(identifier: string | number): Promise<RawEx
       event_articles (
         found:scoring_breakdown->found_voice,
         copy:scoring_breakdown->copy,
-        articles ( id, title, url, source_name, published_at, is_international, source_country,
+        articles ( id, title, url, source_name, published_at, fetched_at, is_international, source_country,
                    spectrum:source_metadata->spectrum, digest:source_metadata->digest,
                    links:source_metadata->links, title_history:source_metadata->title_history,
                    sponsored:source_metadata->sponsored, talkshow:source_metadata->talkshow,
@@ -938,6 +941,8 @@ export async function getExploration(identifier: string | number): Promise<RawEx
       url: article.url,
       source_name: article.source_name ?? null,
       published_at: article.published_at ?? null,
+      // When the app read the text (Story 14.59): what it says holds for the text as read then
+      fetched_at: article.fetched_at ?? null,
       is_international: article.is_international ?? false,
       source_country: article.source_country ?? null,
       spectrum: article.spectrum ?? null,

@@ -247,6 +247,27 @@ make clean             # Clean up generated files
   (`frontend/lib/explore/texts.ts`). Speaking cells: 95 % right in the last own sample of 60; measure again
   (`scripts/measure_coverage_sample.py`) before changing a rule. Main sources without an article are computed
   but off (`EVENT_COVERAGE_SILENT_ENABLED`): the feeds do not hold everything an outlet publishes
+- **Oorsprong en keten (Story 14.59, 2026-12-15)**: owner: "ik wil van elk nieuws de oorsprong van het nieuws
+  weten en daarna de keten van doorvertellen". Without AI the backend reads per Dutch article what it names as
+  its source (`backend/app/nlp/sourcing.py`: a dateline "WENEN (ANP) -", "meldt de NOS", "bevestigt aan De
+  Telegraaf", "zegt tegen NU.nl" in NU.nl = own contact, "melden ingewijden"; `earlier` when the telling is older
+  reporting, "meldde de VRT in september") into `event_coverage.articles[id].via` (no migration). Blind, two
+  judges on a fresh sample after tuning: 115 of 120 readings right for both (95.8 %), now/earlier 93-96 %; it
+  finds about half of the sources the judges list in whole articles (`scripts/measure_sourcing.py`). The website
+  puts the steps together without AI (`frontend/lib/explore/chain.ts`): the origin, an earlier item of the story,
+  foreign papers before the first Dutch article, the first Dutch outlet and what it names, a press release with
+  who quotes it ("had it before it was online" only when the app read the text before: `fetched_at`), outlets
+  at once (each within 3 min, 15 in all; what is seen, never "embargo"), agency texts, retold via a medium, own
+  contact, anonymous sources; each step "staat er", "gemeten" or "afgeleid". Shown as "Van bron tot krant" on top
+  of the Tijdlijn (`components/explore/map/ChainStrip.tsx`), a line under the title, a pill per article under
+  "Alle bronnen en artikelen", and the "via" pills in the picture from what the texts name (else the analysis's
+  free text as before). The origin itself is one field of the factual analysis (switch `origin_in_analysis`,
+  off; block `templates/origin_block.txt`, added by the builder; `llm_insights.origin`, migration 042, both
+  databases): who, how (one of eleven), the literal sentence, the article; kept only when the sentence stands in
+  that article (`backend/app/llm/origin.py`), else `prompt_metadata.origin_rejected`. Gate B (the rest of the
+  analysis keeps its size, 90 % right blind) is not run yet: `scripts/measure_origin.py`. The analysis prompt
+  gives every time in Dutch clock time since then (`dutch_clock` in `prompt_builder.py`: it wrote a release of
+  16:06 as "om 15:06"). Spec: `docs/stories/active/story-14-59-oorsprong-en-keten.md`
 - **Op X en Bluesky (Story 14.50, 2026-12-07)**: a post on X or Bluesky about a news item is a small source of
   it (owner: "behandel het als bron", "iets kleinere bron … als de kranten"): a row of `event_documents` (source
   `x`/`bluesky`, `details.post`), never an article, so it counts nowhere as an outlet or article. The backend reads

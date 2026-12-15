@@ -1,0 +1,616 @@
+{
+ "event": {
+  "id": 11682,
+  "slug": "uitgeprocedeerde-asielzoekers-kunnen-straks-naar-rwanda-worden-gestuurd",
+  "event_type": "politics",
+  "article_count": 29,
+  "first_seen_at": "2026-11-16T06:00:10+00:00",
+  "last_updated_at": "2026-12-13T16:19:45.975606+00:00",
+  "archived_at": null
+ },
+ "articles": [
+  {
+   "id": 110520,
+   "title": "First-ever EU return hub for migrants to be announced in Rwanda - Euronews.com",
+   "url": "https://www.euronews.com/2026/11/16/five-eu-countries-to-announce-first-ever-return-hub-for-migrants-in-rwanda",
+   "source_name": "Euronews.com",
+   "published_at": "2026-11-16T06:00:10+00:00",
+   "fetched_at": "2026-11-16T15:35:31.064991+00:00",
+   "is_international": true,
+   "source_country": null,
+   "spectrum": null,
+   "copy": null
+  },
+  {
+   "id": 110519,
+   "title": "Five EU nations set to announce migrant deportation centre deal with Rwanda - France 24",
+   "url": "https://www.france24.com/en/africa/20261116-eu-nations-to-unveil-rwanda-deal-for-migrant-return-hub",
+   "source_name": "France 24",
+   "published_at": "2026-11-16T06:07:22+00:00",
+   "fetched_at": "2026-11-16T15:35:30.807358+00:00",
+   "is_international": true,
+   "source_country": null,
+   "spectrum": null,
+   "copy": null
+  },
+  {
+   "id": 110522,
+   "title": "Germany, Austria, Greece, Denmark and the Netherlands set to unveil Rwanda deportation hub after Britain’s £700 million plan collapsed - Business Insider Africa",
+   "url": "https://africa.businessinsider.com/local/markets/germany-austria-greece-denmark-and-the-netherlands-set-to-unveil-rwanda-deportation/rqnph1n",
+   "source_name": "Business Insider Africa",
+   "published_at": "2026-11-16T08:03:37+00:00",
+   "fetched_at": "2026-11-16T15:35:31.509549+00:00",
+   "is_international": true,
+   "source_country": null,
+   "spectrum": null,
+   "copy": null
+  },
+  {
+   "id": 110521,
+   "title": "Five EU countries expected to announce migrant deportation centre in Rwanda - Yahoo",
+   "url": "https://www.yahoo.com/news/world/articles/five-eu-countries-expected-announce-111738127.html",
+   "source_name": "Yahoo",
+   "published_at": "2026-11-16T11:17:38+00:00",
+   "fetched_at": "2026-11-16T15:35:31.226430+00:00",
+   "is_international": true,
+   "source_country": null,
+   "spectrum": null,
+   "copy": null
+  },
+  {
+   "id": 110518,
+   "title": "Germany and 4 other EU states set to announce new deportation hub scheme in Rwanda - DW.com",
+   "url": "https://www.dw.com/en/germany-to-join-other-eu-states-in-announcing-rwanda-deportation-hub/a-79959158",
+   "source_name": "DW.com",
+   "published_at": "2026-11-16T12:14:49+00:00",
+   "fetched_at": "2026-11-16T15:35:30.638374+00:00",
+   "is_international": true,
+   "source_country": null,
+   "spectrum": null,
+   "copy": null
+  },
+  {
+   "id": 110600,
+   "title": "Germany and 4 other EU states set to announce new deportation hub scheme in Rwanda - DW.com",
+   "url": "https://amp.dw.com/en/germany-to-join-other-eu-states-in-announcing-rwanda-deportation-hub/a-79959158",
+   "source_name": "DW.com",
+   "published_at": "2026-11-16T12:15:26+00:00",
+   "fetched_at": "2026-11-16T16:33:57.991928+00:00",
+   "is_international": true,
+   "source_country": null,
+   "spectrum": null,
+   "copy": null
+  },
+  {
+   "id": 110234,
+   "title": "Duitsland, Oostenrijk, Denemarken en Griekenland praten over een terugkeercentrum voor afgewezen asielzoekers, en Nederland stuurt de minister van Buitenlandse Zaken",
+   "url": "https://www.dagelijksestandaard.nl/immigratie/van-den-brink-cda-terugkeertop-wenen-catshuis-berendsen-terugkeercentrum-uitgeprocedeerde-asielzoekers",
+   "source_name": "De Dagelijkse Standaard",
+   "published_at": "2026-11-16T13:00:00+00:00",
+   "fetched_at": "2026-11-16T15:16:33.498937+00:00",
+   "is_international": false,
+   "source_country": null,
+   "spectrum": null,
+   "copy": null
+  },
+  {
+   "id": 110187,
+   "title": "Nederland wil uitgeprocedeerde asielzoekers uitzetten naar Rwanda",
+   "url": "https://nos.nl/l/2639728",
+   "source_name": "NOS",
+   "published_at": "2026-11-16T15:00:05+00:00",
+   "fetched_at": "2026-11-16T15:14:51.886702+00:00",
+   "is_international": false,
+   "source_country": null,
+   "spectrum": null,
+   "copy": null
+  },
+  {
+   "id": 110370,
+   "title": "Afgewezen asielzoekers die niet meewerken aan vertrek straks op vliegtuig gezet naar terugkeerhub in Rwanda",
+   "url": "https://www.telegraaf.nl/binnenland/afgewezen-asielzoekers-die-niet-meewerken-aan-vertrek-straks-op-vliegtuig-gezet-naar-terugkeerhub-in-rwanda/164607066.html",
+   "source_name": "De Telegraaf",
+   "published_at": "2026-11-16T15:02:55+00:00",
+   "fetched_at": "2026-11-16T15:19:42.679726+00:00",
+   "is_international": false,
+   "source_country": null,
+   "spectrum": null,
+   "copy": null
+  },
+  {
+   "id": 110374,
+   "title": "Nederland gaat afgewezen asielzoekers naar Rwanda sturen",
+   "url": "https://www.nu.nl/politiek/6416671/nederland-en-andere-eu-landen-gaan-afgewezen-asielzoekers-naar-rwanda-sturen.html",
+   "source_name": "NU.nl",
+   "published_at": "2026-11-16T15:02:56+00:00",
+   "fetched_at": "2026-11-16T15:19:59.268530+00:00",
+   "is_international": false,
+   "source_country": null,
+   "spectrum": null,
+   "copy": null
+  },
+  {
+   "id": 110378,
+   "title": "Rwanda wordt eerste ‘terugkeerhub’ voor uitgeprocedeerde asielzoekers, kabinet hoopt op afschrikkende werking",
+   "url": "https://www.ad.nl/politiek/rwanda-wordt-eerste-terugkeerhub-voor-uitgeprocedeerde-asielzoekers-kabinet-hoopt-op-afschrikkende-werking~a411dbd6/",
+   "source_name": "AD",
+   "published_at": "2026-11-16T15:03:00+00:00",
+   "fetched_at": "2026-11-16T15:20:14.444417+00:00",
+   "is_international": false,
+   "source_country": null,
+   "spectrum": null,
+   "copy": {
+    "v": 2,
+    "group": 110378,
+    "match": 110269,
+    "share": 0.745,
+    "agency": null,
+    "source": "uitgever",
+    "publisher": "DPG Media",
+    "probability": 1.0,
+    "likely_agency": null,
+    "group_probability": 1.0
+   }
+  },
+  {
+   "id": 110269,
+   "title": "Kabinet wil ‘bewijzen’ dat het kan: uitgeprocedeerde asielzoekers naar Rwanda sturen, ook al komen ze daar helemaal niet vandaan",
+   "url": "https://www.parool.nl/nederland/kabinet-wil-bewijzen-dat-het-kan-uitgeprocedeerde-asielzoekers-naar-rwanda-sturen-ook-al-komen-ze-daar-helemaal-niet-vandaan~b411dbd6/",
+   "source_name": "Het Parool",
+   "published_at": "2026-11-16T15:05:27+00:00",
+   "fetched_at": "2026-11-16T15:17:07.480996+00:00",
+   "is_international": false,
+   "source_country": null,
+   "spectrum": null,
+   "copy": {
+    "v": 2,
+    "group": 110378,
+    "match": 110378,
+    "share": 0.737,
+    "agency": null,
+    "source": "uitgever",
+    "publisher": "DPG Media",
+    "probability": 1.0,
+    "likely_agency": null,
+    "group_probability": 1.0
+   }
+  },
+  {
+   "id": 110365,
+   "title": "Nederland en vier andere landen gaan uitgeprocedeerde asielzoekers uitzetten naar Rwanda",
+   "url": "https://www.volkskrant.nl/politiek/nederland-en-vier-andere-landen-gaan-uitgeprocedeerde-asielzoekers-uitzetten-naar-rwanda~b38085d5/",
+   "source_name": "de Volkskrant",
+   "published_at": "2026-11-16T15:06:00+00:00",
+   "fetched_at": "2026-11-16T15:19:11.549002+00:00",
+   "is_international": false,
+   "source_country": null,
+   "spectrum": null,
+   "copy": null
+  },
+  {
+   "id": 110199,
+   "title": "Uitgeprocedeerde asielzoekers worden straks van Nederland naar Rwanda gestuurd",
+   "url": "https://www.rtl.nl/nieuws/politiek/artikel/5665355/uitgeprocedeerde-asielzoekers-kunnen-straks-naar-rwanda-worden",
+   "source_name": "RTL Nieuws",
+   "published_at": "2026-11-16T15:06:25+00:00",
+   "fetched_at": "2026-11-16T15:15:22.569714+00:00",
+   "is_international": false,
+   "source_country": null,
+   "spectrum": null,
+   "copy": null
+  },
+  {
+   "id": 110409,
+   "title": "Kabinet probeert volgend jaar asielzoekers naar Rwanda te sturen",
+   "url": "https://www.trouw.nl/binnenland/kabinet-probeert-volgend-jaar-asielzoekers-naar-rwanda-te-sturen~ba944de4/",
+   "source_name": "Trouw",
+   "published_at": "2026-11-16T15:13:46+00:00",
+   "fetched_at": "2026-11-16T15:23:30.556134+00:00",
+   "is_international": false,
+   "source_country": null,
+   "spectrum": null,
+   "copy": {
+    "v": 2,
+    "group": 110409,
+    "match": 110486,
+    "share": 0.953,
+    "agency": "ANP",
+    "source": "persbureau",
+    "publisher": null,
+    "probability": 1.0,
+    "likely_agency": null,
+    "group_probability": 1.0
+   }
+  },
+  {
+   "id": 110486,
+   "title": "Kabinet probeert volgend jaar asielzoekers naar Rwanda te sturen",
+   "url": "https://www.dagelijksestandaard.nl/nieuws/kabinet-probeert-volgend-jaar-asielzoekers-naar-rwanda-te-sturen",
+   "source_name": "De Dagelijkse Standaard",
+   "published_at": "2026-11-16T15:15:49+00:00",
+   "fetched_at": "2026-11-16T15:29:58.737343+00:00",
+   "is_international": false,
+   "source_country": null,
+   "spectrum": null,
+   "copy": {
+    "v": 2,
+    "group": 110409,
+    "match": 110409,
+    "share": 0.86,
+    "agency": "ANP",
+    "source": "persbureau",
+    "publisher": null,
+    "probability": 1.0,
+    "likely_agency": null,
+    "group_probability": 1.0
+   }
+  },
+  {
+   "id": 110638,
+   "title": "PRO Europa bezorgd over uitzetcentrum Rwanda, CDA positief",
+   "url": "https://www.dagelijksestandaard.nl/nieuws/pro-europa-bezorgd-over-uitzetcentrum-rwanda-cda-positief",
+   "source_name": "De Dagelijkse Standaard",
+   "published_at": "2026-11-16T16:28:24+00:00",
+   "fetched_at": "2026-11-16T16:46:02.501517+00:00",
+   "is_international": false,
+   "source_country": null,
+   "spectrum": null,
+   "copy": null
+  },
+  {
+   "id": 110584,
+   "title": "Nederland maakt Europese afspraken om asielzoekers uit te zetten naar Rwanda",
+   "url": "https://www.geenstijl.nl/5193122/rwanda/",
+   "source_name": "GeenStijl",
+   "published_at": "2026-11-16T16:30:00+00:00",
+   "fetched_at": "2026-11-16T16:31:00.224271+00:00",
+   "is_international": false,
+   "source_country": null,
+   "spectrum": null,
+   "copy": null
+  },
+  {
+   "id": 110635,
+   "title": "Hulporganisaties fel tegen plan voor uitzetcentrum Rwanda",
+   "url": "https://www.dagelijksestandaard.nl/nieuws/hulporganisaties-fel-tegen-plan-voor-uitzetcentrum-rwanda",
+   "source_name": "De Dagelijkse Standaard",
+   "published_at": "2026-11-16T16:33:12+00:00",
+   "fetched_at": "2026-11-16T16:46:00.821103+00:00",
+   "is_international": false,
+   "source_country": null,
+   "spectrum": null,
+   "copy": null
+  },
+  {
+   "id": 110652,
+   "title": "Nederland wil uitgeprocedeerde asielzoekers naar Rwanda sturen",
+   "url": "https://www.rtl.nl/nieuws/video/video/de51d43b-d7b8-43f0-863d-b5e5ec3e586b/nederland-wil-uitgeprocedeerde-asielzoekers",
+   "source_name": "RTL Nieuws",
+   "published_at": "2026-11-16T16:48:37+00:00",
+   "fetched_at": "2026-11-16T17:01:00.920894+00:00",
+   "is_international": false,
+   "source_country": null,
+   "spectrum": null,
+   "copy": null
+  },
+  {
+   "id": 110856,
+   "title": "Om mensenrechten geeft Rwanda weinig, maar Nederland stuurt toch uitgeprocedeerde asielzoekers naar het land",
+   "url": "https://www.volkskrant.nl/buitenland/om-mensenrechten-geeft-rwanda-weinig-maar-nederland-stuurt-toch-uitgeprocedeerde-asielzoekers-naar-het-land~b5f7e96c/",
+   "source_name": "de Volkskrant",
+   "published_at": "2026-11-16T17:03:43+00:00",
+   "fetched_at": "2026-11-16T19:17:52.359944+00:00",
+   "is_international": false,
+   "source_country": null,
+   "spectrum": null,
+   "copy": null
+  },
+  {
+   "id": 110732,
+   "title": "Kabinet hoopt op 'afschrikkende werking' uitzetcentrum Rwanda",
+   "url": "https://www.dagelijksestandaard.nl/nieuws/kabinet-hoopt-op-afschrikkende-werking-uitzetcentrum-rwanda",
+   "source_name": "De Dagelijkse Standaard",
+   "published_at": "2026-11-16T17:44:45+00:00",
+   "fetched_at": "2026-11-16T18:01:23.863848+00:00",
+   "is_international": false,
+   "source_country": null,
+   "spectrum": null,
+   "copy": null
+  },
+  {
+   "id": 110797,
+   "title": "Rwanda zegt dat plan voor uitzetcentrum niet uit eigenbelang is",
+   "url": "https://www.dagelijksestandaard.nl/nieuws/rwanda-zegt-dat-plan-voor-uitzetcentrum-niet-uit-eigenbelang-is",
+   "source_name": "De Dagelijkse Standaard",
+   "published_at": "2026-11-16T18:19:46+00:00",
+   "fetched_at": "2026-11-16T18:31:24.195686+00:00",
+   "is_international": false,
+   "source_country": null,
+   "spectrum": null,
+   "copy": null
+  },
+  {
+   "id": 110860,
+   "title": "Nederland gaat uitgeprocedeerde asielzoekers naar Rwanda sturen: kan dat zomaar?",
+   "url": "https://www.ad.nl/politiek/nederland-gaat-uitgeprocedeerde-asielzoekers-naar-rwanda-sturen-kan-dat-zomaar~a358f699/",
+   "source_name": "AD",
+   "published_at": "2026-11-16T19:00:35+00:00",
+   "fetched_at": "2026-11-16T19:18:29.596160+00:00",
+   "is_international": false,
+   "source_country": null,
+   "spectrum": null,
+   "copy": null
+  },
+  {
+   "id": 110854,
+   "title": "Nederland en vier andere Europese landen kondigen ‘uitzetcentrum’ in Rwanda aan",
+   "url": "https://www.trouw.nl/buitenland/nederland-en-vier-andere-europese-landen-kondigen-uitzetcentrum-in-rwanda-aan~b1aa13a2/",
+   "source_name": "Trouw",
+   "published_at": "2026-11-16T19:08:52+00:00",
+   "fetched_at": "2026-11-16T19:17:24.408276+00:00",
+   "is_international": false,
+   "source_country": null,
+   "spectrum": null,
+   "copy": null
+  },
+  {
+   "id": 110904,
+   "title": "Terugkeerhub is stapje dichterbij, maar er zijn ook veel zorgen en onzekerheden",
+   "url": "https://www.nu.nl/politiek/6416788/terugkeerhub-is-stapje-dichterbij-maar-er-zijn-ook-veel-zorgen-en-onzekerheden.html",
+   "source_name": "NU.nl",
+   "published_at": "2026-11-16T19:52:31+00:00",
+   "fetched_at": "2026-11-16T20:01:39.761112+00:00",
+   "is_international": false,
+   "source_country": null,
+   "spectrum": null,
+   "copy": null
+  },
+  {
+   "id": 110976,
+   "title": "Spaanse premier ziet uitzetcentrum in Rwanda niet als oplossing",
+   "url": "https://www.dagelijksestandaard.nl/nieuws/spaanse-premier-ziet-uitzetcentrum-in-rwanda-niet-als-oplossing",
+   "source_name": "De Dagelijkse Standaard",
+   "published_at": "2026-11-16T21:55:33+00:00",
+   "fetched_at": "2026-11-16T22:01:02.485884+00:00",
+   "is_international": false,
+   "source_country": null,
+   "spectrum": null,
+   "copy": null
+  },
+  {
+   "id": 113603,
+   "title": "Alexander Bakker bij Nieuws van de Dag: Nederland en vier EU-landen kondigen terugkeerhub in Rwanda aan",
+   "url": "https://www.youtube.com/watch?v=GjdiYmT3pmw",
+   "source_name": "Nieuws van de Dag",
+   "published_at": "2026-11-17T10:30:03+00:00",
+   "fetched_at": "2026-12-01T20:40:49.283385+00:00",
+   "is_international": false,
+   "source_country": "NL",
+   "spectrum": null,
+   "copy": null
+  },
+  {
+   "id": 113627,
+   "title": "Announcement about plan to make Rwanda a return hub - European Council on Refugees and Exiles (ECRE) |",
+   "url": "https://ecre.org/announcement-about-plan-to-make-rwanda-a-return-hub/",
+   "source_name": "European Council on Refugees and Exiles (ECRE) |",
+   "published_at": "2026-11-19T08:00:00+00:00",
+   "fetched_at": "2026-12-01T21:32:07.151095+00:00",
+   "is_international": true,
+   "source_country": null,
+   "spectrum": null,
+   "copy": null
+  }
+ ],
+ "documents": [
+  {
+   "term": "",
+   "source": "persbericht",
+   "doc_type": "Persbericht",
+   "title": "Nederland en Europese partners werken samen met Rwanda aan een terugkeerhub",
+   "url": "https://www.rijksoverheid.nl/actueel/nieuws/2026/11/16/nederland-en-europese-partners-werken-samen-met-rwanda-aan-een-terugkeerhub",
+   "location": "Ministerie van Justitie en Veiligheid",
+   "published_at": "2026-11-16T15:06:00+00:00",
+   "details": {
+    "quoted_by": [
+     {
+      "share": 0.0,
+      "outlet": "NOS",
+      "quotes": [
+       "Terugkeer is een essentieel onderdeel van ons asielsysteem en cruciaal voor draagvlak van opvang",
+       "Mensen die geen recht hebben op verblijf moeten Nederland daarom ook daadwerkelijk verlaten. Deze terugkeerhub moet daar aan bijdragen.",
+       "De terugkeerhub voorziet in een open faciliteit waarvandaan de migrant kan integreren in de samenleving van Rwanda. Dat betekent ook dat zij verblijfsrecht krijgen en toegang hebben tot onderwijs, de arbeidsmarkt, gezondheidszorg en het rec"
+      ],
+      "article_id": 110187
+     }
+    ]
+   }
+  }
+ ],
+ "coverage": {
+  "voices": [],
+  "details": [],
+  "articles": {
+   "110199": {
+    "words": 842,
+    "via": [
+     {
+      "kind": "eigen",
+      "sentence": "Vluchtelingenwerk zei eerder tegen RTL Nieuws dat onafhankelijke toezichthouders hebben aangegeven dat daar mensenrechten worden geschonden.",
+      "at": 58,
+      "name": "RTL Nieuws",
+      "outlet": "RTL Nieuws",
+      "earlier": true
+     }
+    ]
+   },
+   "110234": {
+    "words": 503,
+    "via": [
+     {
+      "kind": "medium",
+      "sentence": "Minister Tom Berendsen van Buitenlandse Zaken gaat in zijn plaats, meldt de NOS.",
+      "at": 5,
+      "name": "NOS",
+      "outlet": "NOS"
+     },
+     {
+      "kind": "medium",
+      "sentence": "In september mikten de vijf landen op een akkoord tegen begin volgend jaar, meldde de VRT.",
+      "at": 16,
+      "name": "VRT",
+      "earlier": true
+     }
+    ]
+   },
+   "110269": {
+    "words": 690,
+    "via": [
+     {
+      "kind": "anoniem",
+      "sentence": "Voor de vijf EU-landen samen gaat het om ‘maximaal enkele tientallen’ vreemdelingen die op het vliegtuig naar Rwanda worden gezet, zo schatten ingewijden.",
+      "at": 8,
+      "name": "ingewijden"
+     }
+    ]
+   },
+   "110378": {
+    "words": 682,
+    "author": "Hanneke Keultjes, Sander van Mersbergen",
+    "via": [
+     {
+      "kind": "anoniem",
+      "sentence": "Voor de vijf EU-landen samen gaat het om ‘maximaal enkele tientallen’ vreemdelingen die op het vliegtuig naar Rwanda worden gezet, zo schatten ingewijden.",
+      "at": 8,
+      "name": "ingewijden"
+     }
+    ]
+   },
+   "110486": {
+    "words": 216,
+    "via": [
+     {
+      "kind": "persbureau",
+      "sentence": "WENEN (ANP) -",
+      "at": 0,
+      "name": "ANP",
+      "whole": true
+     }
+    ]
+   },
+   "110635": {
+    "words": 304,
+    "via": [
+     {
+      "kind": "persbureau",
+      "sentence": "WENEN (ANP) -",
+      "at": 0,
+      "name": "ANP",
+      "whole": true
+     }
+    ]
+   },
+   "110638": {
+    "words": 172,
+    "via": [
+     {
+      "kind": "persbureau",
+      "sentence": "BRUSSEL (ANP) -",
+      "at": 0,
+      "name": "ANP",
+      "whole": true
+     }
+    ]
+   },
+   "110732": {
+    "words": 284,
+    "via": [
+     {
+      "kind": "persbureau",
+      "sentence": "WENEN (ANP) -",
+      "at": 0,
+      "name": "ANP",
+      "whole": true
+     }
+    ]
+   },
+   "110797": {
+    "words": 169,
+    "via": [
+     {
+      "kind": "persbureau",
+      "sentence": "WENEN (ANP) -",
+      "at": 0,
+      "name": "ANP",
+      "whole": true
+     }
+    ]
+   },
+   "110854": {
+    "words": 442,
+    "via": [
+     {
+      "kind": "persbureau",
+      "sentence": "Als eerste, zo vertellen betrokken diplomaten aan persbureau AFP, moet een groep van honderd mensen worden uitgezet , het liefst al begin 2027.",
+      "at": 16,
+      "name": "AFP"
+     },
+     {
+      "kind": "anoniem",
+      "sentence": "Als eerste, zo vertellen betrokken diplomaten aan persbureau AFP, moet een groep van honderd mensen worden uitgezet , het liefst al begin 2027.",
+      "at": 16,
+      "name": "betrokken diplomaten"
+     },
+     {
+      "kind": "eigen",
+      "sentence": "Een dergelijke deal zou de repressieve praktijken van de Rwandese autoriteiten ook kunnen ‘legitimeren’, zei Europarlementariër Tineke Strik in september tegen Trouw.",
+      "at": 21,
+      "name": "Trouw",
+      "outlet": "Trouw",
+      "earlier": true
+     }
+    ]
+   },
+   "110904": {
+    "words": 521,
+    "via": [
+     {
+      "kind": "eigen",
+      "sentence": "Minister van Buitenlandse Zaken Tom Berendsen, die namens Nederland aanwezig was in Wenen, zegt tegen NU.nl te snappen dat die organisaties \"waarde hechten aan de bescherming van mensenrechten\".",
+      "at": 13,
+      "name": "NU.nl",
+      "outlet": "NU.nl"
+     }
+    ]
+   },
+   "110976": {
+    "words": 165,
+    "via": [
+     {
+      "kind": "persbureau",
+      "sentence": "MADRID (ANP/AFP) -",
+      "at": 0,
+      "name": "ANP",
+      "whole": true
+     },
+     {
+      "kind": "persbureau",
+      "sentence": "MADRID (ANP/AFP) -",
+      "at": 0,
+      "name": "AFP",
+      "whole": true
+     }
+    ]
+   }
+  }
+ },
+ "insight": null,
+ "entities": [],
+ "relations": [],
+ "bias": [],
+ "availability": {
+  "entities": false,
+  "relations": false,
+  "bias": false
+ }
+}

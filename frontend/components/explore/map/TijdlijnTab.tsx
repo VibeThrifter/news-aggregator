@@ -23,6 +23,7 @@ import type { Finding } from "@/lib/explore/types";
 import { researchRounds, roundLine, type ResearchRound } from "@/lib/research";
 
 import { useExplore } from "../ExploreContext";
+import { ChainStrip } from "./ChainStrip";
 import { EntityText } from "../entity/EntityText";
 import { Favicon, SubHeading } from "../ui/primitives";
 import { FindingActions, FindingRow } from "./FindingRow";
@@ -153,6 +154,7 @@ export function TijdlijnTab() {
 
   return (
     <div className="space-y-3">
+      <ChainStrip />
       <section
         ref={ref}
         aria-label="Tijdlijn"

@@ -6,6 +6,7 @@ import { motion } from "framer-motion";
 import { ArrowLeft, ChevronDown, ChevronUp, FolderOpen } from "lucide-react";
 
 import { getCategoryForEventType } from "@/lib/categories";
+import { originLine, sourceChain } from "@/lib/explore/chain";
 import { newsStart, storyThread } from "@/lib/explore/chronology";
 import { useFocusStore } from "@/lib/explore/focus";
 import { useExploreStore } from "@/lib/explore/store";
@@ -14,6 +15,7 @@ import { formatEventTimeframe, getCountryFlag, getCountryName, outletsLine } fro
 import { useExplore } from "./ExploreContext";
 import { EntityText } from "./entity/EntityText";
 import { ShareButton } from "./ShareButton";
+import { clock } from "./map/TijdlijnTab";
 import { StoryStrip } from "./StoryStrip";
 import { FullStory } from "./summary/FullStory";
 import { Balloon } from "./ui/Balloon";
@@ -34,6 +36,13 @@ export function ExploreHeader() {
   const storyItems = input.story ?? [];
   const ownStory = storyItems.some((item) => item.eventId !== input.event.id);
   const first = exploration.findings.find((finding) => finding.body.type === "first");
+  // Van bron tot krant (Story 14.59): the origin and who had it first, under the title
+  const chainLine = useMemo(() => originLine(sourceChain(input)), [input]);
+  const firstName = chainLine.first ? input.outlets.find((outlet) => outlet.key === chainLine.first?.outletKeys[0])?.name : null;
+  const openChain = () => {
+    setPref("findingsTab", "tijdlijn");
+    window.setTimeout(() => document.getElementById("van-bron-tot-krant")?.scrollIntoView({ block: "start", behavior: "smooth" }), 50);
+  };
   const countries = (input.insight?.involved_countries ?? []).filter((country) => country.iso_code);
   // From the first Dutch article: an old foreign article can make the event's own start far too early
   const startMs = newsStart(input);
@@ -103,6 +112,19 @@ export function ExploreHeader() {
       </div>
 
       <h1 className="font-serif text-2xl font-bold leading-tight text-ink-900 sm:text-3xl">{input.event.title}</h1>
+
+      {chainLine.origin || (firstName && chainLine.first?.t) ? (
+        <button type="button" onClick={openChain} className="block text-left text-sm text-ink-600 hover:text-ink-900">
+          {chainLine.origin ? <span>Oorsprong: {chainLine.origin}</span> : null}
+          {chainLine.origin && firstName ? <span aria-hidden="true"> · </span> : null}
+          {firstName && chainLine.first?.t ? (
+            <span>
+              {chainLine.origin ? "eerst" : "Eerst"} in Nederland bij {firstName}, {clock.format(new Date(chainLine.first.t))}
+            </span>
+          ) : null}
+          <span aria-hidden="true"> ›</span>
+        </button>
+      ) : null}
 
       {ownStory ? (
         <StoryStrip story={storyItems} currentId={input.event.id} />

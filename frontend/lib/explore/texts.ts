@@ -37,6 +37,26 @@ export interface ArticleForm {
   words?: number;
   kind?: string;
   author?: string;
+  /** What the article names as its source (Story 14.59, backend/app/nlp/sourcing.py) */
+  via?: SourceReading[];
+}
+
+/** One sentence in which an article names where it has (part of) its news from */
+export interface SourceReading {
+  kind: "persbureau" | "medium" | "eigen" | "anoniem";
+  /** As the article names it ("NOS", "AT5", "ingewijden"); the outlet itself for "eigen" */
+  name?: string;
+  /** The outlet of this news item it is, when it is one (source_name) */
+  outlet?: string;
+  sentence: string;
+  /** Index of the sentence in the text; -1 for "door ANP" at the end */
+  at: number;
+  /** The sentence tells older reporting: background, no step of this news */
+  earlier?: boolean;
+  /** A dateline: the whole text is the agency's */
+  whole?: boolean;
+  /** "Amerikaanse media": a medium without a name */
+  unnamed?: boolean;
 }
 
 export interface EventCoverage {

@@ -156,6 +156,18 @@ export type AggregationResponse = {
   involved_countries?: InvolvedCountry[];
   /** Journalistieke maatstaven per artikel (Story 14.44) */
   maatstaven?: ArticleStandards[];
+  /** How the news came out, as an article says it (Story 14.59); null when no article says it */
+  origin?: InsightOrigin | null;
+};
+
+/** llm_insights.origin (Story 14.59): checked by the backend, the sentence stands in the article */
+export type InsightOrigin = {
+  wie: string;
+  hoe: string;
+  zin: string;
+  article_url: string;
+  /** A medium that brought the news before, as an article names it */
+  eerder_bij?: string | null;
 };
 
 /** Wederhoor (Leidraad B.3): an accusation in the article and whether the accused answers there */

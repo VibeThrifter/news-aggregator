@@ -30,6 +30,8 @@ export interface RawExploreArticle {
   url: string;
   source_name: string | null;
   published_at: string | null;
+  /** When the app fetched the text (Story 14.59) */
+  fetched_at?: string | null;
   is_international: boolean | null;
   source_country: string | null;
   /** source_metadata.spectrum: 0..10, "alternative" or null */
@@ -291,6 +293,7 @@ export function buildExploreInput(raw: RawExploration): ExploreInput {
       outletKey: key,
       outletName: name,
       publishedAt: rawArticle.published_at ?? null,
+      fetchedAt: rawArticle.fetched_at ?? null,
       isInternational,
       sourceCountry: rawArticle.source_country ?? null,
       digest: parseDigest(rawArticle.digest),

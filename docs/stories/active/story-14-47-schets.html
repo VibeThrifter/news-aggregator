@@ -6,6 +6,8 @@
   de stemmen met relax/leave) zijn de referentie voor de bouw.
   2026-12-12: zes lagen erbij (herkomst, eigenaar, banden, voor of tegen, tijd, eromheen), met de gegevens
   die de app voor dit item heeft.
+  2026-12-15: drie standen van hetzelfde beeld (kring, gesprek, links–rechts); de outlets, stemmen en tekens
+  schuiven van de ene stand naar de andere (layout(W, on, stand), track/fades in build).
 -->
 <html lang="nl">
 <head>
@@ -203,6 +205,12 @@ p { margin: 0; }
 .fbadge.is-faded { opacity: 0.2; }
 .interest { fill: var(--m-interest); stroke: var(--card); stroke-width: 1.5; pointer-events: none; }
 .chip image { pointer-events: none; }
+.chip text.say { text-anchor: start; font-weight: 500; }
+.axes line { stroke: var(--line-2); stroke-width: 1.2; stroke-dasharray: 4 4; }
+.axes text { fill: var(--ink-3); font-size: 11.5px; font-weight: 600; paint-order: stroke; stroke: var(--card); stroke-width: 4px; stroke-linejoin: round; }
+.stands { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.stands .cap { font-size: 13px; color: var(--ink-3); margin-right: 2px; }
+.pill.play { border-style: dashed; }
 .tagpill { display: inline-flex; align-items: center; border-radius: 999px; padding: 1px 8px; font-size: 11.5px; font-weight: 600; border: 1px solid var(--line-2); color: var(--ink-3); background: var(--card); white-space: nowrap; }
 .tagpill.interest-pill { border-color: var(--m-interest); color: var(--m-interest); }
 .fsign { display: inline-flex; min-width: 22px; height: 18px; padding: 0 5px; border-radius: 999px; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: var(--card); flex: none; font-style: normal; }
@@ -226,6 +234,9 @@ p { margin: 0; }
 .around { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; padding: 2px; margin: 0 -2px; }
 .around::-webkit-scrollbar { display: none; }
 .around-item { appearance: none; font: inherit; text-align: left; flex: none; width: 172px; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 9px 11px; display: flex; flex-direction: column; gap: 3px; cursor: pointer; color: var(--ink); }
+.chain-cap { font-size: 13px; color: var(--ink-3); margin: 14px 0 6px; }
+.chain .arrow { flex: none; align-self: center; color: var(--ink-4, var(--ink-3)); font-size: 15px; }
+.chain .around-item { width: 158px; }
 .around-item:hover { border-color: var(--line-2); background: var(--wash); }
 .around-item:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .around-item .day { font-size: 12px; color: var(--ink-3); }
@@ -309,6 +320,13 @@ p { margin: 0; }
   <section class="card" aria-labelledby="fig-title">
     <div class="top">
       <h2 id="fig-title">Wie zegt wat?</h2>
+      <div class="stands" role="group" aria-label="Stand van het beeld">
+        <span class="cap">Stand</span>
+        <button class="pill" type="button" aria-pressed="true" data-stand="kring">Kring</button>
+        <button class="pill" type="button" aria-pressed="false" data-stand="gesprek">Gesprek</button>
+        <button class="pill" type="button" aria-pressed="false" data-stand="spectrum">Links–rechts</button>
+        <button class="pill play" type="button" id="play">▶ Speel af</button>
+      </div>
       <div class="layers" role="group" aria-label="Ook tonen">
         <span class="cap">Ook tonen</span>
         <button class="pill" type="button" aria-pressed="false" data-layer="voices">Stemmen</button>
@@ -338,6 +356,8 @@ p { margin: 0; }
         <div class="readout" id="readout" aria-live="polite"></div>
       </div>
     </div>
+    <p class="chain-cap" id="chain-cap">Van bron tot krant</p>
+    <div class="around chain" id="chain"></div>
     <div class="around" id="around" hidden></div>
   </section>
 
@@ -352,6 +372,7 @@ p { margin: 0; }
       <li>Het nieuws en de 21 artikelen zijn echt. De invalshoeken, wat elke outlet benadrukt, de tegenspraak, ‘zelfde tekst’ en wat niemand belicht staan zo in de app.</li>
       <li>Van de zes ontbrekende stemmen uit de app staan er drie buiten de kring. De andere drie staan er anders in: UNHCR en IOM worden genoemd, de Spaanse premier en een jurist komen aan het woord.</li>
       <li>Wie bij welke outlet praat of alleen genoemd wordt, is voor deze schets met de hand uit de teksten gehaald. Tik op een stem en je leest per outlet de passage uit het artikel zelf, woordelijk (… = weggelaten).</li>
+      <li>Drie standen van hetzelfde beeld. Kring: de invalshoeken rond het nieuws. Gesprek: het beeld dat de app nu heeft, per invalshoek een blok met per outlet wat die benadrukt. Links–rechts: elke outlet op de plek die de app hem geeft (links tot rechts, gevestigd tot alternatief; een redactionele inschatting), en hij blijft altijd aan zijn eigen kant van de lijnen. Wissel je van stand, dan schuift alles mee: outlets, stemmen en tekens.</li>
       <li>Welke wolk naast welke staat is uitgerekend: outlets die stemmen of tekst delen zo dicht mogelijk bij elkaar. De afstand tussen twee wolken zegt niets.</li>
       <li>Herkomst, eigenaar, tijd en eromheen komen uit wat de app al heeft: het persbericht en de passages die eruit zijn overgenomen, ‘zelfde tekst’, de links in de artikelen, het propagandamodel, de publicatietijden en de verwante items. De app vond alleen bij de NOS passages uit het persbericht; dat de Volkskrant en GeenStijl er de uitspraak van Van den Brink uit halen is met de hand vastgesteld.</li>
       <li>Banden tussen stemmen: partij, ambt en Europees Parlement komen uit het propagandamodel, de regeringen en de gezamenlijke verklaring uit de artikelen. Ook wie een stem betaalt komt uit het propagandamodel: bij Clingendael onder meer het ministerie van Buitenlandse Zaken, Defensie en de NAVO. Van de andere organisaties in dit nieuws staan de financiers niet in het model.</li>
@@ -459,7 +480,7 @@ p { margin: 0; }
   ];
   // Where a text comes from: one source that more outlets take over
   const ORIGINS = [
-    { id: "pers", name: "Persbericht van het kabinet", short: "Persbericht", when: "Rijksoverheid, 16 november 15:06",
+    { id: "pers", name: "Persbericht van het kabinet", short: "Persbericht", when: "Rijksoverheid, 16 november 16:06",
       text: "‘Nederland en Europese partners werken samen met Rwanda aan een terugkeerhub’. Hierin staan de zinnen die Berendsen in Wenen uitspreekt en de uitspraak van Van den Brink.",
       uses: [
         { key: "nos", how: "Drie passages woordelijk, als citaat van Berendsen." },
@@ -481,7 +502,7 @@ p { margin: 0; }
   ];
   // An outlet that cites or links another outlet
   const CITES = [
-    { from: "dds", to: "nos", how: "‘Meldt de NOS’: vier keer in het eerste bericht (14:00), met links naar twee NOS-artikelen. De Dagelijkse Standaard had het nieuws zo twee uur voor de NOS het zelf bracht." },
+    { from: "dds", to: "nos", how: "‘Meldt de NOS’: vier keer in het eerste bericht (14:00), met links naar twee NOS-artikelen. Het stuk gaat over de top in Wenen, twee uur voor de aankondiging; Rwanda staat er niet in." },
     { from: "volkskrant", to: "nos", how: "Het achtergrondstuk linkt naar het NOS-bericht over de Grand Prix van Formule 1 in Rwanda." },
     { from: "geenstijl", to: "nos", how: "Linkt naar hetzelfde NOS-bericht over de Grand Prix in Rwanda." },
   ];
@@ -527,18 +548,35 @@ p { margin: 0; }
     biruta: "16:06", hrw: "16:06", ministerie: "16:06", vluchtelingenwerk: "16:06", lenaers: "17:28", strik: "17:28", hulp46: "17:33",
     freedomhouse: "18:03", kagame: "18:03", nyirubugara: "18:03", palmer: "18:03", reyntjens: "18:03", clingendael: "20:00",
     bodskov: "20:08", karner: "20:08", stocker: "20:08", frederiksen: "20:08", sanchez: "22:55" };
+  // Where the app puts each outlet: left (0) to right (10), alternative (-1) to established (+1); an editorial estimate
+  const SPECTRUM = { nos: [4, 0.9], rtl: [5, 0.8], telegraaf: [7, 0.7], volkskrant: [2, 0.7], nu: [6, 0.7], trouw: [4.5, 0.7], ad: [5.5, 0.6], parool: [3, 0.6], dds: [9, -0.7], geenstijl: [8, -0.5] };
   const MOMENTS = [
     { t: "07:00", note: "Euronews en France 24 melden vooraf dat vijf EU-landen de hub gaan aankondigen. Nog geen Nederlandse outlet." },
     { t: "14:00", note: "De Dagelijkse Standaard is de eerste, op gezag van de NOS: Berendsen gaat in plaats van Van den Brink naar Wenen." },
-    { t: "15:06", note: "De Rijksoverheid zet het persbericht online." },
-    { t: "16:00", note: "De NOS brengt het nieuws, met passages uit het persbericht." },
-    { t: "16:15", note: "Binnen een kwartier volgen De Telegraaf, NU.nl, AD, Het Parool, de Volkskrant, RTL Nieuws en Trouw. Trouw en De Dagelijkse Standaard plaatsen het ANP-bericht." },
+    { t: "16:00", note: "De NOS brengt het nieuws als eerste van de grote outlets." },
+    { t: "16:06", note: "De Rijksoverheid zet het persbericht online; de NOS heeft er drie passages uit. In zes minuten zijn ook De Telegraaf, NU.nl, AD, Het Parool, de Volkskrant en RTL Nieuws er." },
+    { t: "16:15", note: "Trouw en De Dagelijkse Standaard plaatsen het ANP-bericht uit Wenen." },
     { t: "17:33", note: "De reacties komen via het ANP bij De Dagelijkse Standaard: Strik, Lenaers en de 46 hulporganisaties. GeenStijl plaatst zijn stuk." },
     { t: "18:03", note: "De Volkskrant plaatst een achtergrondstuk over Rwanda met drie wetenschappers en Freedom House." },
     { t: "20:08", note: "Het AD legt uit of het juridisch kan (Clingendael). Trouw brengt een eigen verslag met Amnesty en de Deense en Oostenrijkse regering." },
     { t: "22:55", note: "NU.nl sprak Berendsen zelf (20:52). Als laatste komt de kritiek van de Spaanse premier Sánchez (ANP/AFP)." },
   ];
   // Round this news: the documents before it and the other items about it (titles only)
+  // The chain: where the news starts and how it is passed on (times from the articles; what is inferred says so)
+  const CHAIN = [
+    { id: "k0", when: "De oorsprong", title: "Vijf regeringen en Rwanda", keys: [], src: true, note: "Nederland, Duitsland, Oostenrijk, Denemarken en Griekenland sluiten een politiek akkoord met Rwanda. Zij zijn de enige bron van het nieuws: geen outlet heeft het zelf gevonden. Zij kiezen het moment, de woorden en de eerste citaten." },
+    { id: "k1", when: "15 november, 22:00", title: "Het ANP, via ingewijden", keys: [], also: "De Dagelijkse Standaard, in een ander nieuwsitem", note: "De avond ervoor meldt het ANP op gezag van ‘ingewijden’ dat Berendsen in plaats van Van den Brink naar de top in Wenen gaat. In dat bericht staat ook: ‘Het terugkeercentrum komt volgens meerdere media in Rwanda.’ Het land was dus al voor de aankondiging bekend; welke media het brachten, staat er niet bij." },
+    { id: "k2", when: "07:00–13:14", title: "Vooraf bij de buitenlandse pers", keys: [], also: "Euronews, France 24, Business Insider Africa, Yahoo en DW", note: "Vijf buitenlandse outlets schrijven al in de ochtend dat de hub in Rwanda ‘aangekondigd gaat worden’. Wie het hun vertelde is niet bekend: van deze artikelen is alleen de kop opgeslagen. Trouw schrijft ’s avonds dat ‘betrokken diplomaten’ met persbureau AFP spraken." },
+    { id: "k3", when: "14:00", title: "Eerst in Nederland, via de NOS", keys: ["dds"], also: "twee eerdere NOS-berichten en de VRT", note: "De Dagelijkse Standaard heeft het eerste Nederlandse stuk, een eigen tekst over de top in Wenen. Er staat vier keer ‘meldt de NOS’ in, met links naar twee NOS-berichten, en één keer de VRT. Rwanda staat er niet in, al noemde het ANP het land de avond ervoor." },
+    { id: "k4", when: "Rond 16:00", title: "Presentatie in Wenen", keys: ["nu", "telegraaf", "trouw", "dds"], also: "Nieuws van de Dag", note: "De vijf landen en Rwanda presenteren het plan op een migratieconferentie, met een persconferentie. NU.nl schrijft dat het protest daar te horen was en spreekt Berendsen. Het ANP is erbij (‘WENEN (ANP)’, verslaggevers vragen door bij de Rwandese minister) en Nieuws van de Dag heeft er een correspondent. Het uur staat in geen artikel; het is afgeleid uit wat volgt." },
+    { id: "k5", when: "16:00–16:06", title: "Zeven outlets in zes minuten", keys: ["nos", "telegraaf", "nu", "ad", "parool", "volkskrant", "rtl"], note: "NOS (16:00), De Telegraaf, NU.nl, AD, Het Parool, de Volkskrant en RTL Nieuws (16:06) publiceren vrijwel tegelijk. Dat wijst op één afgesproken moment, een embargo of het begin van de presentatie. Dat is afgeleid uit de tijden en staat in geen artikel." },
+    { id: "k6", when: "16:06", title: "Persbericht online", keys: ["nos", "volkskrant", "geenstijl"], note: "De Rijksoverheid zet de eigen tekst online, met citaten van Van den Brink en Berendsen. Het NOS-artikel is van 16:00 en bevat drie passages woordelijk. De app las dat artikel om 16:14: of de passages er om 16:00 al in stonden, is niet te zien. De Volkskrant en GeenStijl nemen de uitspraak van Van den Brink over." },
+    { id: "k7", when: "16:13", title: "Het ANP", keys: ["trouw", "dds"], note: "Trouw (16:13) en De Dagelijkse Standaard (16:15) plaatsen dezelfde ANP-tekst uit Wenen, voor 95 procent gelijk. Tot 22:55 volgen bij De Dagelijkse Standaard nog vijf ANP-berichten, met de reacties." },
+    { id: "k8", when: "Erbij", title: "Ingewijden", keys: ["ad", "parool"], note: "Het AD en Het Parool vullen aan met anonieme ‘ingewijden’: mensen rond het kabinet, dus dezelfde kant als de oorsprong." },
+    { id: "k9", when: "17:30", title: "GeenStijl", keys: ["geenstijl"], note: "GeenStijl schrijft anderhalf uur later. Het linkt naar het persbericht en neemt de uitspraak van Van den Brink daaruit over. De link naar de NOS gaat naar een ouder bericht over de Grand Prix in Rwanda: achtergrond, geen bron van dit nieuws." },
+    { id: "k10", when: "20:08–20:52", title: "Eigen verslag", keys: ["trouw", "nu"], note: "Trouw brengt een eigen verslag, met ‘betrokken diplomaten’ via persbureau AFP. NU.nl spreekt Berendsen zelf (‘zegt tegen NU.nl’)." },
+    { id: "k11", when: "17:28–22:55", title: "De reacties", keys: ["nu", "volkskrant", "dds", "trouw"], note: "Amnesty, VluchtelingenWerk, de 46 organisaties, Strik en de Spaanse premier reageren op de aankondiging. Zij zijn geen bron van het nieuws, maar het antwoord erop." },
+  ];
   const AROUND = [
     { id: "d1", kind: "doc", day: "26 mei", title: "Kamerstuk: verslag van het overleg over de EU-Terugkeerverordening", keys: [], note: "Verslag van een nader schriftelijk overleg met de minister van Asiel en Migratie. De verordening maakt een terugkeerhub buiten de EU mogelijk." },
     { id: "d2", kind: "doc", day: "3 juni", title: "Kamerbrief: kabinetspositie bij de stemming over de Terugkeerverordening", keys: [], note: "Brief van de minister van Asiel en Migratie aan de Kamer." },
@@ -825,12 +863,16 @@ p { margin: 0; }
   const RING = [].concat.apply([], ORDER).map((o) => o.key);
 
   // ---- Layout for one width --------------------------------------------------------------------
-  function layout(W, on) {
+  function layout(W, on, stand) {
+    const ringStand = stand === "kring";
     const narrow = W < 520;
     const chipSize = narrow ? 11.5 : 13.5, chipFont = "600 " + chipSize + "px " + SANS;
-    const chipH = narrow ? 22 : 29, chipPad = narrow ? 8 : 12, chipGap = narrow ? 4 : 6, hullPad = narrow ? 9 : 14;
-    const lane = narrow ? 20 : 30, r0 = narrow ? 8 : 10;
-    const R = Math.min((W - 6) / 2, 250), edge = R - lane;
+    const chipH = narrow ? 22 : 29, chipPad = narrow ? 8 : 12, chipGap = narrow ? 4 : 6;
+    let hullPad = narrow ? 9 : 14;
+    const lane = narrow ? 20 : 30;
+    let r0 = narrow ? 8 : 10, R = Math.min((W - 6) / 2, 250), edge = R - lane;
+    // The other stands have no ring and no middle to keep free
+    if (!ringStand) { r0 = -200; R = 4000; edge = 4000; }
     const cx = W / 2;
     const chipW = {};
     const logo = narrow ? 11 : 14;
@@ -889,7 +931,7 @@ p { margin: 0; }
     }
     let best = null;
     for (let s = 0; s < 72; s++) { const t = arrange(-Math.PI / 2 + (s * TAU) / 72); if (!best || t.cost < best.cost - 1e-6) best = t; }
-    const pebbles = best.peb;
+    let pebbles = best.peb;
 
     // The names of the angles, above and under the ring, each near its own cloud
     const labelSize = narrow ? 11.5 : 13, labelFont = "600 " + labelSize + "px " + SANS, lineH = narrow ? 14.5 : 17;
@@ -906,13 +948,90 @@ p { margin: 0; }
       for (let i = n - 1; i >= 0; i--) { const max = (i === n - 1 ? W : items[i + 1].cx - items[i + 1].w / 2 - gap) - items[i].w / 2; if (items[i].cx > max) items[i].cx = max; }
       return { h: Math.max.apply(null, items.map((it) => it.lines.length)) * lineH, items };
     }
-    const top = band(pebbles.filter((p) => p.y < 0)), bottom = band(pebbles.filter((p) => p.y >= 0));
-    const cy = (top.h ? top.h + 20 : 8) + R;
-    const bottomY = cy + R + 20;
+    let top = { h: 0, items: [] }, bottom = { h: 0, items: [] }, cy = 0, bottomY = 0, axes = null, picH = 0;
+    const fixedLabels = [];
+    if (ringStand) {
+      top = band(pebbles.filter((p) => p.y < 0)); bottom = band(pebbles.filter((p) => p.y >= 0));
+      cy = (top.h ? top.h + 20 : 8) + R;
+      bottomY = cy + R + 20;
+    } else if (stand === "gesprek") {
+      // Gesprek: the app's own picture. Every angle is a block, every outlet a balloon with what it stresses
+      const gapX = on.voices ? (narrow ? 26 : 34) : (narrow ? 12 : 18), gapY = narrow ? 10 : 12, rowGap = on.voices ? 30 : 18;
+      const bW = narrow ? Math.min(150, Math.floor((W - gapX - 10) / 2) - 2 * hullPad) : 164, bH = narrow ? 52 : 58, blockW = bW + 2 * hullPad;
+      const per = Math.max(1, Math.floor((W + gapX) / (blockW + gapX)));
+      const list = GROUPS.map((g) => ({ g, members: OUTLETS.filter((o) => o.group === g.key) })).filter((x) => x.members.length);
+      const made = [];
+      let yy = 4;
+      for (let i = 0; i < list.length; i += per) {
+        const line = list.slice(i, i + per), lab = line.map((x) => wrapText(x.g.label, labelFont, blockW - 24));
+        const labH = Math.max.apply(null, lab.map((l) => l.length)) * lineH;
+        let x = (W - (line.length * blockW + (line.length - 1) * gapX)) / 2, tall = 0;
+        line.forEach((it, j) => {
+          const n = it.members.length, bh = n * bH + (n - 1) * gapY, ax = x + blockW / 2, ay = yy + labH + 10 + hullPad + bh / 2;
+          made.push({ group: it.g.key, members: it.members, theta: 0, bw: bW, bh, ax, ay,
+            chips: it.members.map((o, k) => ({ key: o.key, x: -bW / 2, y: -bh / 2 + k * (bH + gapY), w: bW, h: bH })) });
+          const w = Math.max.apply(null, lab[j].map((l) => measure(l, labelFont))), h = lab[j].length * lineH, ly = yy + labH - h;
+          const dot = [ax + 6 - w / 2 - 10, ly + lineH / 2];
+          fixedLabels.push({ group: it.g.key, lines: lab[j], cx: ax + 6, y: ly, w, h, dot, to: dot });
+          tall = Math.max(tall, labH + 10 + 2 * hullPad + bh);
+          x += blockW + gapX;
+        });
+        yy += tall + rowGap;
+      }
+      picH = yy - rowGap + (on.voices ? 22 : 4);
+      cy = picH / 2; bottomY = picH + 8;
+      pebbles = made.map((p) => Object.assign(p, { x: p.ax - cx, y: p.ay - cy }));
+    } else {
+      // Links–rechts: every outlet where the app puts it. Making room never moves an outlet over a line:
+      // it stays on its own side, the side with more outlets gets more room and the picture grows
+      hullPad = narrow ? 5 : 7;
+      const padX = narrow ? 8 : 30, padT = 30, padB = 30, sepX = narrow ? 8 : 12, sepY = on.owners ? 20 : 13, clear = hullPad + 4;
+      const above = OUTLETS.filter((o) => SPECTRUM[o.key][1] > 0).length, below = OUTLETS.filter((o) => SPECTRUM[o.key][1] < 0).length;
+      const share = clamp(above / Math.max(1, above + below), 0.28, 0.72);
+      let Hs = narrow ? 330 : 360, lineY = 0, boxes = [];
+      for (let attempt = 0; attempt < 10; attempt++) {
+        lineY = padT + share * (Hs - padT - padB);
+        boxes = OUTLETS.map((o) => {
+          const w = chipW[o.key], h = chipH, sx = SPECTRUM[o.key][0], est = SPECTRUM[o.key][1];
+          const tx = padX + w / 2 + (sx / 10) * (W - 2 * padX - w);
+          const ty = est >= 0 ? lineY - h / 2 - clear - est * (lineY - h - clear - padT) : lineY + h / 2 + clear - est * (Hs - padB - h - clear - lineY);
+          return { key: o.key, o, w, h, tx, ty, x: tx, y: ty, sx: Math.sign(sx - 5), sy: Math.sign(est) };
+        });
+        for (let it = 0; it < 400; it++) {
+          for (const b of boxes) { b.x += (b.tx - b.x) * 0.12; b.y += (b.ty - b.y) * 0.12; }
+          for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+            const a = boxes[i], b = boxes[j], dx = b.x - a.x, dy = b.y - a.y;
+            const ox = (a.w + b.w) / 2 + sepX - Math.abs(dx), oy = (a.h + b.h) / 2 + sepY - Math.abs(dy);
+            if (ox <= 0 || oy <= 0) continue;
+            if (ox < oy) { const s = (ox / 2) * (dx < 0 ? -1 : 1); a.x -= s; b.x += s; } else { const s = (oy / 2) * (dy < 0 ? -1 : 1); a.y -= s; b.y += s; }
+          }
+          for (const b of boxes) {
+            let x0 = b.w / 2 + 3, x1 = W - b.w / 2 - 3, y0 = padT + b.h / 2 - 4, y1 = Hs - padB + 4 - b.h / 2;
+            if (b.sx < 0) x1 = Math.min(x1, W / 2);
+            if (b.sx > 0) x0 = Math.max(x0, W / 2);
+            if (b.sy > 0) y1 = lineY - b.h / 2 - clear;
+            if (b.sy < 0) y0 = lineY + b.h / 2 + clear;
+            b.x = clamp(b.x, x0, Math.max(x0, x1)); b.y = clamp(b.y, y0, Math.max(y0, y1));
+          }
+        }
+        let overlap = 0;
+        for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+          const a = boxes[i], b = boxes[j];
+          const ox = (a.w + b.w) / 2 + sepX - 4 - Math.abs(b.x - a.x), oy = (a.h + b.h) / 2 + sepY - 4 - Math.abs(b.y - a.y);
+          if (ox > 0 && oy > 0) overlap += Math.min(ox, oy);
+        }
+        if (overlap <= 2) break;
+        Hs = Math.round(Hs * 1.12);
+      }
+      picH = Hs; cy = picH / 2; bottomY = picH + 8;
+      axes = { x: W / 2, y: lineY, h: Hs };
+      pebbles = boxes.map((b) => ({ id: b.key, group: b.o.group, members: [b.o], theta: 0, bw: b.w, bh: b.h, x: b.x - cx, y: b.y - cy,
+        chips: [{ key: b.key, x: -b.w / 2, y: -b.h / 2, w: b.w, h: b.h }] }));
+    }
 
     const chips = {};
     for (const p of pebbles) {
-      p.ax = cx + p.x; p.ay = cy + p.y;
+      p.id = p.id || p.group; p.ax = cx + p.x; p.ay = cy + p.y;
       p.box = { x0: p.ax - p.bw / 2 - hullPad, x1: p.ax + p.bw / 2 + hullPad, y0: p.ay - p.bh / 2 - hullPad, y1: p.ay + p.bh / 2 + hullPad };
       p.block = { x0: p.ax - p.bw / 2, x1: p.ax + p.bw / 2, y0: p.ay - p.bh / 2, y1: p.ay + p.bh / 2 };
       const pts = [];
@@ -935,6 +1054,7 @@ p { margin: 0; }
       dot: [it.cx, top.h + 8], to: [clamp(it.cx, it.p.box.x0 + hullPad, it.p.box.x1 - hullPad), it.p.box.y0 + 2] });
     for (const it of bottom.items) labels.push({ p: it.p, lines: it.lines, cx: it.cx, y: bottomY, w: it.w, h: it.lines.length * lineH,
       dot: [it.cx, bottomY - 8], to: [clamp(it.cx, it.p.box.x0 + hullPad, it.p.box.x1 - hullPad), it.p.box.y1 - 2] });
+    for (const it of fixedLabels) labels.push(Object.assign({ p: pebbles.find((p) => p.group === it.group) }, it));
 
     // Outside the ring: what no outlet lights, and (with the voices) who speaks at no outlet
     let y = bottomY + bottom.h + (bottom.h ? 30 : 14);
@@ -1000,6 +1120,21 @@ p { margin: 0; }
       }
     }
 
+    // Without a ring: a sign never lies on an outlet
+    if (!ringStand) {
+      // (nor on the name of an angle)
+      const chipList = Object.keys(chips).map((key) => chips[key]).concat(fixedLabels.map((l) => ({ cx: l.cx - 6, cy: l.y + l.h / 2, w: l.w + 14, h: l.h })));
+      for (let it = 0; it < 30; it++) for (const b of badges) {
+        const hw = b.w ? b.w / 2 : b.r, hh = b.h ? b.h / 2 : b.r;
+        for (const c of chipList) {
+          const px = c.w / 2 + hw + 3 - Math.abs(b.x - c.cx), py = c.h / 2 + hh + 3 - Math.abs(b.y - c.cy);
+          if (px <= 0 || py <= 0) continue;
+          if (px < py) b.x += (b.x >= c.cx ? 1 : -1) * px; else b.y += (b.y >= c.cy ? 1 : -1) * py;
+        }
+        b.x = clamp(b.x, hw + 2, W - hw - 2); b.y = clamp(b.y, hh + 2, picH - hh - 2);
+      }
+    }
+
     // Voices: one outlet = in the lane next to it; more outlets = between the outlets that have them
     let nodes = [];
     if (on.voices) {
@@ -1010,20 +1145,24 @@ p { margin: 0; }
         const rad = dotR(v.c), own = v.c === 1;
         let tx, ty;
         let ring = laneR;
-        if (own) {
+        if (own && ringStand) {
           const c = chips[v.all[0]], mine = ownVoices(v.all[0]), at = mine.indexOf(v), box = pebbles.find((p) => p.group === c.group).box;
           const a0 = Math.atan2(c.cy - cy, c.cx - cx), ux = Math.cos(a0), uy = Math.sin(a0);
           const out = Math.min(ux > 0 ? (box.x1 - cx) / ux : ux < 0 ? (box.x0 - cx) / ux : Infinity, uy > 0 ? (box.y1 - cy) / uy : uy < 0 ? (box.y0 - cy) / uy : Infinity);
           ring = Math.min(laneR, out + rad + 5);
           const a = a0 + ((at - (mine.length - 1) / 2) * (2 * rad + 4)) / ring;
           tx = cx + ring * Math.cos(a); ty = cy + ring * Math.sin(a);
+        } else if (own) {
+          // no lane: right under its outlet
+          const c = chips[v.all[0]], mine = ownVoices(v.all[0]), at = mine.indexOf(v);
+          tx = c.cx + (at - (mine.length - 1) / 2) * (2 * rad + 4); ty = c.y + c.h + rad + 4;
         } else {
           let sx = 0, sy = 0, w = 0;
           for (const key of v.s) { sx += 2 * chips[key].cx; sy += 2 * chips[key].cy; w += 2; }
           for (const key of v.n) { sx += chips[key].cx; sy += chips[key].cy; w += 1; }
           tx = sx / w; ty = sy / w;
         }
-        return { v, i, rad, tx, ty, x: tx, y: ty, own, ring, stiff: own ? 0.5 : 0.07 };
+        return { v, i, rad, tx, ty, x: tx, y: ty, own: own && ringStand, ring, stiff: own ? 0.5 : 0.07 };
       });
       /** Move a dot out of a box, by the way out that ends nearest to the middle of the ring. */
       function leave(n, B, pad) {
@@ -1058,6 +1197,8 @@ p { margin: 0; }
           // out of the outlets of a group that has this voice, out of the whole cloud of a group that does not
           for (const p of pebbles) { const has = n.v.all.some((key) => outletOf[key].group === p.group); leave(n, has ? p.block : p.box, has ? n.rad + 3 : n.rad + 1); }
           for (const c of badges) away(n, c.x, c.y, n.rad + c.r + 4);
+          for (const l of fixedLabels) leave(n, { x0: l.cx - l.w / 2 - 14, x1: l.cx + l.w / 2, y0: l.y, y1: l.y + l.h }, n.rad + 1);
+          if (!ringStand) { n.x = clamp(n.x, n.rad + 2, W - n.rad - 2); n.y = clamp(n.y, n.rad + 2, picH - n.rad - 2); }
         }
       };
       for (let it = 0; it < 500; it++) relax(true);
@@ -1066,7 +1207,7 @@ p { margin: 0; }
       // Names next to the voices, where they fit
       const vFont = "500 11.5px " + SANS;
       const taken = chipBoxes.map((B) => ({ x: B.x0, y: B.y0, w: B.x1 - B.x0, h: B.y1 - B.y0 }));
-      taken.push({ x: cx - r0, y: cy - r0, w: 2 * r0, h: 2 * r0 });
+      if (ringStand) taken.push({ x: cx - r0, y: cy - r0, w: 2 * r0, h: 2 * r0 });
       for (const c of badges) taken.push({ x: c.x - c.r, y: c.y - c.r, w: 2 * c.r, h: 2 * c.r });
       const hitsDot = (rect, self) => nodes.some((m) => {
         if (m === self) return false;
@@ -1094,7 +1235,7 @@ p { margin: 0; }
       });
     }
 
-    return { W, H, R, cx, cy, r0, narrow, hullPad, chipH, chipSize, labelSize, lineH, pebbles, chips, labels, rows, clashes, origins, nodes, logo };
+    return { W, H, R, cx, cy, r0, narrow, hullPad, chipH, chipSize, labelSize, lineH, pebbles, chips, labels, rows, clashes, origins, nodes, logo, stand, axes, picH };
   }
 
   // ---- Draw once per width and per layer; paint on every change ---------------------------------
@@ -1105,7 +1246,10 @@ p { margin: 0; }
   const matrix = document.getElementById("matrix");
   const layers = { voices: false, clashes: false, findings: true, origins: true, owners: true, ties: false, stance: false, time: false, around: false };
   let L = null, refs = null, sel = null, hover = null, showAll = false, timeIdx = MOMENTS.length - 1;
-  const aroundBox = document.getElementById("around"), timeBox = document.getElementById("time"), timeRange = document.getElementById("time-range");
+  // The stand of the picture, and what moves when it changes
+  let stand = "kring", moving = false, prevT = null, playing = null;
+  const MOVE = 850, still = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const chainBox = document.getElementById("chain"), aroundBox = document.getElementById("around"), timeBox = document.getElementById("time"), timeRange = document.getElementById("time-range");
   const nowTime = () => (layers.time ? MOMENTS[timeIdx].t : null);
   /** The point on a chip's edge towards (px, py). */
   function edgePoint(c, px, py) {
@@ -1141,7 +1285,10 @@ p { margin: 0; }
 
   function build() {
     const W = Math.max(300, Math.min(680, Math.floor(wrap.clientWidth)));
-    L = layout(W, layers);
+    L = layout(W, layers, stand);
+    // track: a thing that keeps its identity between stands and slides to its new place; fades: the rest comes up after
+    const T = [], fades = [];
+    const track = (key, node, x, y, w, h) => { T.push({ key, node, x, y, w: w || 0, h: h || 0 }); };
     refs = { clouds: {}, beams: {}, labels: {}, leaders: {}, chips: {}, voices: {}, spokes: [], marks: {}, clashes: {}, copies: [], owners: {}, origins: {}, cites: [], ties: {}, findings: [] };
     const fbadge = (fd, x, y, r) => {
       const g = svgEl("g", { class: "fbadge" }, svg), m = MARKS[fd.type];
@@ -1150,19 +1297,32 @@ p { margin: 0; }
       svgEl("text", { x: x.toFixed(1), y: (y + 0.5).toFixed(1), "font-size": (r * 0.98).toFixed(1) }, g).textContent = m.sign + NUM[fd.id];
       wire(g, { type: "finding", id: fd.id }, m.label + " " + NUM[fd.id] + ": " + fd.text);
       refs.findings.push({ g, fd });
+      track("fb:" + fd.id, g, x, y);
     };
     svg.setAttribute("viewBox", "0 0 " + L.W + " " + L.H);
     svg.setAttribute("width", L.W); svg.setAttribute("height", L.H);
     svg.replaceChildren();
     svg.onclick = () => { if (sel) { sel = null; paint(); } };
 
-    svgEl("circle", { class: "horizon", cx: L.cx, cy: L.cy, r: L.R }, svg);
-    for (const p of L.pebbles) refs.beams[p.group] = svgEl("polygon", { class: "beam", points: p.beam, style: "fill:" + groupOf[p.group].color }, svg);
+    if (L.stand === "kring") {
+      fades.push(svgEl("circle", { class: "horizon", cx: L.cx, cy: L.cy, r: L.R }, svg));
+      for (const p of L.pebbles) { refs.beams[p.group] = svgEl("polygon", { class: "beam", points: p.beam, style: "fill:" + groupOf[p.group].color }, svg); fades.push(refs.beams[p.group]); }
+    }
+    if (L.axes) {
+      const g = svgEl("g", { class: "axes", "aria-hidden": "true" }, svg), a = L.axes;
+      svgEl("line", { x1: a.x, y1: 22, x2: a.x, y2: a.h - 22 }, g);
+      svgEl("line", { x1: 4, y1: a.y.toFixed(1), x2: L.W - 4, y2: a.y.toFixed(1) }, g);
+      svgEl("text", { x: a.x, y: 11, "text-anchor": "middle", "dominant-baseline": "central" }, g).textContent = "▲ Gevestigd";
+      svgEl("text", { x: a.x, y: a.h - 10, "text-anchor": "middle", "dominant-baseline": "central" }, g).textContent = "▼ Alternatief";
+      svgEl("text", { x: 4, y: (a.y - 11).toFixed(1), "text-anchor": "start", "dominant-baseline": "central" }, g).textContent = "◀ Links";
+      svgEl("text", { x: L.W - 4, y: (a.y - 11).toFixed(1), "text-anchor": "end", "dominant-baseline": "central" }, g).textContent = "Rechts ▶";
+      fades.push(g);
+    }
     for (const label of L.labels) {
       const g = svgEl("g", {}, svg);
       svgEl("line", { class: "leader", x1: label.dot[0].toFixed(1), y1: label.dot[1].toFixed(1), x2: label.to[0].toFixed(1), y2: label.to[1].toFixed(1) }, g);
       svgEl("circle", { cx: label.dot[0].toFixed(1), cy: label.dot[1].toFixed(1), r: 4, style: "fill:" + groupOf[label.p.group].color }, g);
-      refs.leaders[label.p.group] = g;
+      refs.leaders[label.p.group] = g; fades.push(g);
     }
     for (const p of L.pebbles) {
       const g = svgEl("g", { class: "cloud" }, svg), color = groupOf[p.group].color;
@@ -1170,18 +1330,19 @@ p { margin: 0; }
       const tint = svgEl("g", { class: "cloud-tint" }, g);
       svgEl("polygon", { points: p.hull, "stroke-width": 2 * L.hullPad, style: "fill:" + color + ";stroke:" + color }, tint);
       wire(g, { type: "group", id: p.group }, groupOf[p.group].label + ": " + namesOf(membersOf(p.group)).join(", "));
-      refs.clouds[p.group] = g;
+      refs.clouds[p.id] = g; track("cloud:" + p.id, g, p.ax, p.ay);
     }
     // The same text at two outlets of different groups: a dotted line, shown with either outlet
     for (const copy of COPIES) {
       const a = L.chips[copy.a], b = L.chips[copy.b];
       if (a.group === b.group) continue;
       const line = svgEl("line", { class: "copy-line", x1: a.cx.toFixed(1), y1: a.cy.toFixed(1), x2: b.cx.toFixed(1), y2: b.cy.toFixed(1) }, svg);
-      refs.copies.push({ line, copy });
+      refs.copies.push({ line, copy }); fades.push(line);
     }
     const originLayer = svgEl("g", {}, svg);
     const clashLayer = svgEl("g", {}, svg);
     const spokeLayer = svgEl("g", {}, svg);
+    fades.push(originLayer, clashLayer, spokeLayer);
     for (const n of L.nodes) for (const key of n.v.all) {
       const c = L.chips[key];
       const line = svgEl("line", { class: "spoke", x1: n.x.toFixed(1), y1: n.y.toFixed(1), x2: c.cx.toFixed(1), y2: c.cy.toFixed(1) }, spokeLayer);
@@ -1190,10 +1351,19 @@ p { margin: 0; }
     for (const key of RING) {
       const c = L.chips[key], o = outletOf[key];
       const g = svgEl("g", { class: "chip" }, svg);
-      svgEl("rect", { class: "focus-ring", x: c.x - 3, y: c.y - 3, width: c.w + 6, height: c.h + 6, rx: c.h / 2 + 3 }, g);
-      svgEl("rect", { class: "body", x: c.x.toFixed(1), y: c.y.toFixed(1), width: c.w, height: c.h, rx: c.h / 2 }, g);
-      svgEl("image", { href: LOGOS[key], x: (c.x + (L.narrow ? 6 : 9)).toFixed(1), y: (c.cy - L.logo / 2).toFixed(1), width: L.logo, height: L.logo }, g);
-      svgEl("text", { x: (c.cx + (L.logo + 1) / 2).toFixed(1), y: (c.cy + 0.5).toFixed(1), "font-size": L.chipSize }, g).textContent = o.short;
+      const balloon = L.stand === "gesprek", inset = L.narrow ? 6 : 9;
+      svgEl("rect", { class: "focus-ring", x: c.x - 3, y: c.y - 3, width: c.w + 6, height: c.h + 6, rx: balloon ? 19 : c.h / 2 + 3 }, g);
+      svgEl("rect", { class: "body", x: c.x.toFixed(1), y: c.y.toFixed(1), width: c.w, height: c.h, rx: balloon ? 16 : c.h / 2 }, g);
+      svgEl("image", { href: LOGOS[key], x: (c.x + inset).toFixed(1), y: (c.cy - L.logo / 2).toFixed(1), width: L.logo, height: L.logo }, g);
+      if (balloon) {
+        // a balloon says what the outlet stresses, as in the app (three lines at most)
+        const size = L.narrow ? 10.5 : 11.5, tx = c.x + inset + L.logo + 6, lh = size + 2.5;
+        let lines = wrapText(o.says[0], "500 " + size + "px " + SANS, c.x + c.w - 8 - tx);
+        if (lines.length > 3) { lines = lines.slice(0, 3); lines[2] = lines[2].replace(/.{2}$/, "") + "…"; }
+        const text = svgEl("text", { class: "say", "font-size": size }, g);
+        lines.forEach((line, i) => { svgEl("tspan", { x: tx.toFixed(1), y: (c.cy + (i - (lines.length - 1) / 2) * lh).toFixed(1), "dominant-baseline": "central" }, text).textContent = line; });
+      } else svgEl("text", { x: (c.cx + (L.logo + 1) / 2).toFixed(1), y: (c.cy + 0.5).toFixed(1), "font-size": L.chipSize }, g).textContent = o.short;
+      track("chip:" + key, g, c.cx, c.cy, c.w, c.h);
       wire(g, { type: "outlet", id: key }, o.name);
       refs.chips[key] = g;
     }
@@ -1205,6 +1375,7 @@ p { margin: 0; }
       svgEl("title", {}, g).textContent = "Zelfde tekst (" + copy.from + ")";
       svgEl("circle", { class: "same", cx: x.toFixed(1), cy: y.toFixed(1), r: 9 }, g);
       svgEl("text", { class: "same-text", x: x.toFixed(1), y: y.toFixed(1) }, g).textContent = "=" + NUM[copy.id];
+      track("same:" + copy.id, g, x, y);
     }
     // Numbered findings on the lower edge of the outlet they stand in (three, then "+N")
     if (layers.findings) for (const key of RING) {
@@ -1231,7 +1402,7 @@ p { margin: 0; }
         svgEl("rect", { class: "tag", x: x.toFixed(1), y: y.toFixed(1), width: w, height: h, rx: 4 }, g);
         svgEl("text", { x: (x + w / 2).toFixed(1), y: (y + h / 2 + 0.5).toFixed(1), "font-size": size }, g).textContent = owner.short;
         wire(g, { type: "owner", id: owner.id }, outletOf[key].name + " is van " + owner.name);
-        refs.owners[owner.id].push(g);
+        refs.owners[owner.id].push(g); track("own:" + owner.id + ":" + key, g, x + w / 2, y + h / 2);
       }
     }
     // An outlet that cites another: a dashed arrow to the one it cites
@@ -1244,7 +1415,7 @@ p { margin: 0; }
       svgEl("path", { d }, g);
       svgEl("polygon", { class: "head", points: pointsOf([B, [B[0] - ux * 9 - uy * 4, B[1] - uy * 9 + ux * 4], [B[0] - ux * 9 + uy * 4, B[1] - uy * 9 - ux * 4]]) }, g);
       wire(g, { type: "cite", id: i }, outletOf[cite.from].name + " haalt " + outletOf[cite.to].name + " aan");
-      refs.cites.push({ g, cite, i });
+      refs.cites.push({ g, cite, i }); fades.push(g);
     });
 
     // Voices that belong together: a line between them
@@ -1260,7 +1431,7 @@ p { margin: 0; }
           svgEl("line", Object.assign({ class: "bond" }, pos), g);
         }
         wire(g, { type: "tie", id: tie.id }, tie.label + ": " + tie.members.map((id) => VOICES.find((v) => v.id === id).name).join(", "));
-        refs.ties[tie.id] = g;
+        refs.ties[tie.id] = g; fades.push(g);
       }
     }
     for (const n of L.nodes) {
@@ -1277,6 +1448,8 @@ p { margin: 0; }
       wire(g, { type: "voice", id: n.v.id }, voiceLabel(n.v));
       if (layers.findings) FINDINGS.filter((fd) => fd.voice === n.v.id).forEach((fd, i) => fbadge(fd, n.x + n.rad * 0.8 + i * 12, n.y - n.rad * 0.8, 6));
       refs.voices[n.v.id] = { g, label, n };
+      track("voice:" + n.v.id, g, n.x, n.y);
+      if (label) track("vl:" + n.v.id, label, n.label.tx, n.label.ty);
     }
     for (const c of L.clashes) {
       const g = svgEl("g", { class: "clash" }, svg), lines = svgEl("g", {}, clashLayer);
@@ -1297,7 +1470,7 @@ p { margin: 0; }
       svgEl("circle", { class: "badge", cx: c.x.toFixed(1), cy: c.y.toFixed(1), r: c.r }, g);
       svgEl("text", { class: "sign", x: c.x.toFixed(1), y: (c.y + 0.5).toFixed(1), "font-size": c.r * 0.95 }, g).textContent = "⚡" + NUM[c.clash.id];
       wire(g, { type: "clash", id: c.clash.id }, "Tegenspraak: " + c.clash.topic);
-      refs.clashes[c.clash.id] = { g, lines };
+      refs.clashes[c.clash.id] = { g, lines }; track("clash:" + c.clash.id, g, c.x, c.y);
     }
     for (const b of L.origins) {
       const lines = svgEl("g", { class: "origin" }, originLayer), g = svgEl("g", { class: "origin" }, svg);
@@ -1306,7 +1479,7 @@ p { margin: 0; }
       svgEl("rect", { class: "body", x: (b.x - b.w / 2).toFixed(1), y: (b.y - b.h / 2).toFixed(1), width: b.w, height: b.h, rx: 6 }, g);
       svgEl("text", { x: b.x.toFixed(1), y: (b.y + 0.5).toFixed(1) }, g).textContent = b.origin.short;
       wire(g, { type: "origin", id: b.origin.id }, b.origin.name + ", overgenomen door " + namesOf(b.origin.uses.map((u) => u.key)).join(", "));
-      refs.origins[b.origin.id] = { g, lines };
+      refs.origins[b.origin.id] = { g, lines }; track("origin:" + b.origin.id, g, b.x, b.y);
     }
     for (const label of L.labels) {
       const g = svgEl("g", { class: "a-label" }, svg);
@@ -1315,7 +1488,7 @@ p { margin: 0; }
       const text = svgEl("text", { "font-size": L.labelSize }, g);
       label.lines.forEach((line, i) => { svgEl("tspan", { x: label.cx.toFixed(1), y: (label.y + (i + 0.5) * L.lineH).toFixed(1), "dominant-baseline": "central" }, text).textContent = line; });
       wire(g, { type: "group", id: label.p.group }, groupOf[label.p.group].label);
-      refs.labels[label.p.group] = g;
+      refs.labels[label.p.group] = g; fades.push(g);
     }
     for (const row of L.rows) {
       for (const mark of row.marks) {
@@ -1326,13 +1499,28 @@ p { margin: 0; }
         else svgEl("circle", { class: "shape ghost" + (mark.item.own ? " own" : ""), cx: mark.x, cy: mark.y, r: 11 }, g);
         svgEl("text", { class: "num", x: mark.x, y: mark.y + 0.5 }, g).textContent = String(mark.num);
         wire(g, { type: mark.kind, id: mark.item.id }, mark.item.text + (mark.kind === "gap" ? ", belicht niemand" : ", bij niemand aan het woord"));
-        refs.marks[mark.item.id] = g;
+        refs.marks[mark.item.id] = g; track("mark:" + mark.item.id, g, mark.x, mark.y);
       }
       svgEl("text", { class: "mark-cap", x: row.tx, y: row.ty + 0.5 }, svg).textContent = row.caption;
     }
     refs.float = svgEl("g", { class: "float", visibility: "hidden" }, svg);
     refs.floatRect = svgEl("rect", { rx: 8, height: 22 }, refs.float);
     refs.floatText = svgEl("text", {}, refs.float);
+    // From the last stand to this one: what was there slides (and grows or shrinks), what is new comes up after
+    if (moving && prevT && !still.matches && svg.animate) {
+      const ease = "cubic-bezier(0.3, 0.1, 0.2, 1)", late = [{ opacity: 0 }, { opacity: 0, offset: 0.55 }];
+      for (const t of T) {
+        const was = prevT[t.key];
+        if (!was) { t.node.animate(late, { duration: MOVE }); continue; }
+        const dx = was.x - t.x, dy = was.y - t.y, sx = t.w && was.w ? was.w / t.w : 1, sy = t.h && was.h ? was.h / t.h : 1;
+        if (Math.abs(dx) + Math.abs(dy) < 0.5 && sx === 1 && sy === 1) continue;
+        t.node.style.transformOrigin = t.x.toFixed(1) + "px " + t.y.toFixed(1) + "px";
+        t.node.animate([{ transform: "translate(" + dx.toFixed(1) + "px," + dy.toFixed(1) + "px) scale(" + sx.toFixed(3) + "," + sy.toFixed(3) + ")" }, { transform: "translate(0px,0px) scale(1,1)" }], { duration: MOVE, easing: ease });
+        if (sx !== 1 || sy !== 1) for (const text of t.node.querySelectorAll("text")) text.animate(late, { duration: MOVE });
+      }
+      for (const node of fades) node.animate(late, { duration: MOVE + 200 });
+    }
+    prevT = Object.fromEntries(T.map((t) => [t.key, t])); moving = false;
     paint();
   }
 
@@ -1350,24 +1538,26 @@ p { margin: 0; }
     const cite = f && f.type === "cite" ? CITES[f.id] : null;
     const around = f && f.type === "around" ? AROUND.find((x) => x.id === f.id) : null;
     const tie = f && f.type === "tie" ? TIES.find((x) => x.id === f.id) : null;
+    const link = f && f.type === "chain" ? CHAIN.find((x) => x.id === f.id) : null;
     const finding = f && f.type === "finding" ? FINDINGS.find((x) => x.id === f.id) : null;
     const tNow = nowTime();
     const keys = !f ? null : f.type === "outlet" ? [f.id] : f.type === "group" ? membersOf(f.id) : clash ? clash.a.keys.concat(clash.b.keys)
-      : owner ? owner.keys : origin ? origin.uses.map((u) => u.key) : cite ? [cite.from, cite.to] : around && around.keys.length ? around.keys : finding ? [finding.outlet] : null;
+      : owner ? owner.keys : origin ? origin.uses.map((u) => u.key) : cite ? [cite.from, cite.to] : around && around.keys.length ? around.keys : finding ? [finding.outlet] : link && link.keys.length ? link.keys : null;
     const focusVoice = f && f.type === "voice" ? VOICES.find((v) => v.id === f.id) : null;
     const lit = (key) => (keys ? keys.includes(key) : focusVoice ? focusVoice.all.includes(key) : true);
 
     for (const p of L.pebbles) {
       const on = p.members.some((o) => lit(o.key) && !(tNow && FIRST[o.key] > tNow));
-      refs.clouds[p.group].setAttribute("class", "cloud" + (on ? "" : " is-faded") + (f && f.type === "group" && f.id === p.group ? " is-on" : ""));
-      refs.beams[p.group].setAttribute("class", "beam" + (on ? "" : " is-faded"));
+      refs.clouds[p.id].setAttribute("class", "cloud" + (on ? "" : " is-faded") + (f && f.type === "group" && f.id === p.group ? " is-on" : ""));
+      if (L.stand === "spectrum") continue;
+      if (refs.beams[p.group]) refs.beams[p.group].setAttribute("class", "beam" + (on ? "" : " is-faded"));
       refs.labels[p.group].setAttribute("class", "a-label" + (on ? "" : " is-faded"));
       refs.leaders[p.group].setAttribute("opacity", on ? 1 : 0.3);
     }
     for (const o of OUTLETS) {
       let cls = "chip";
       if (f && f.type === "outlet" && f.id === o.key) cls += " is-sel";
-      else if (keys && (clash || owner || origin || cite || around || finding)) cls += keys.includes(o.key) ? " is-on" : " is-muted";
+      else if (keys && (clash || owner || origin || cite || around || finding || link)) cls += keys.includes(o.key) ? " is-on" : " is-muted";
       else if (keys) cls += keys.includes(o.key) ? "" : " is-muted";
       else if (focusVoice) cls += focusVoice.s.includes(o.key) ? " is-on" : focusVoice.n.includes(o.key) ? " is-named" : " is-muted";
       if (tNow && FIRST[o.key] > tNow) cls += " is-late";
@@ -1412,6 +1602,7 @@ p { margin: 0; }
       refs.ties[t.id].setAttribute("class", "tie" + (t.kind === "geld" ? " is-money" : "") + (on ? " is-on" : f ? " is-faded" : ""));
     }
     for (const ref of refs.findings) ref.g.setAttribute("class", "fbadge" + (finding === ref.fd ? " is-on" : (keys && !keys.includes(ref.fd.outlet)) || (focusVoice && ref.fd.voice !== focusVoice.id && !focusVoice.all.includes(ref.fd.outlet)) ? " is-faded" : ""));
+    for (const node of chainBox.querySelectorAll("[data-chain]")) node.classList.toggle("is-on", Boolean(link && link.id === node.dataset.chain));
     for (const node of aroundBox.querySelectorAll("[data-around]")) node.classList.toggle("is-on", Boolean(around && around.id === node.dataset.around));
     for (const ref of refs.copies) ref.line.setAttribute("class", "copy-line" + (f && f.type === "outlet" && (f.id === ref.copy.a || f.id === ref.copy.b) ? " is-on" : ""));
     for (const item of CONTEXT.concat(GHOSTS)) if (refs.marks[item.id]) refs.marks[item.id].setAttribute("class", "mark" + (f && (f.type === "gap" || f.type === "ghost") && f.id === item.id ? " is-on" : ""));
@@ -1564,7 +1755,8 @@ p { margin: 0; }
     readout.replaceChildren();
     if (!f) {
       const list = el("div", { class: "angles" });
-      for (const p of L.pebbles) {
+      for (const group of GROUPS.filter((x) => L.pebbles.some((p) => p.group === x.key)).map((x) => x.key).sort((a, b) => L.pebbles.findIndex((p) => p.group === a) - L.pebbles.findIndex((p) => p.group === b))) {
+        const p = { group };
         const g = groupOf[p.group];
         const row = el("button", { class: "angle", type: "button" }, swatchOf(p.group), el("span", { class: "name", text: g.label }), el("span", { class: "with", text: namesOf(membersOf(p.group)).join(", ") }));
         row.addEventListener("click", () => choose({ type: "group", id: p.group }));
@@ -1583,7 +1775,7 @@ p { margin: 0; }
       if (layers.clashes) put(clashBlock("Spreken elkaar tegen", CLASHES));
       if (layers.findings) {
         const n = (type) => FINDINGS.filter((fd) => fd.type === type).length;
-        put(el("p", { class: "plain", text: FINDINGS.length + " bevindingen: " + n("claim") + " beweringen zonder bewijs, " + n("statistic") + " cijfers, " + n("fallacy") + " redeneerfouten. Tik op een nummer in de kring." }));
+        put(el("p", { class: "plain", text: FINDINGS.length + " bevindingen: " + n("claim") + " beweringen zonder bewijs, " + n("statistic") + " cijfers, " + n("fallacy") + " redeneerfouten. Tik op een nummer in het beeld." }));
       }
       if (layers.origins) put(rowsBlock("Waar komt het vandaan?", ORIGINS.map((o) => pickRow(o.name, namesOf(o.uses.map((u) => u.key)).join(", "), { type: "origin", id: o.id }))
         .concat(CITES.map((c, i) => pickRow(outletOf[c.from].name + " → " + outletOf[c.to].name, "haalt aan", { type: "cite", id: i })))));
@@ -1715,6 +1907,11 @@ p { margin: 0; }
       const t = TIES.find((x) => x.id === f.id);
       put(el("div", { class: "who" }, el("h3", { text: t.label }), el("p", { class: "sub", text: "Uit " + t.basis })), el("p", { class: "body", text: t.note }));
       put(block("", null, t.members.map((id) => voiceChip(voiceOf(id), voiceOf(id).s.length ? "speaks" : "named"))));
+    } else if (f.type === "chain") {
+      const c = CHAIN.find((x) => x.id === f.id);
+      put(el("div", { class: "who" }, el("h3", { text: c.title }), el("p", { class: "sub", text: c.when + " · stap " + (CHAIN.indexOf(c) + 1) + " van " + CHAIN.length })), el("p", { class: "body", text: c.note }));
+      if (c.keys.length) put(block("Bij deze stap", null, inRing(c.keys).map((x) => outletChip(x))));
+      if (c.also) put(el("p", { class: "plain", text: "Buiten de kring: " + c.also + "." }));
     } else if (f.type === "around") {
       const a = AROUND.find((x) => x.id === f.id);
       put(el("div", { class: "who" }, el("h3", { text: a.title }), el("p", { class: "sub", text: a.day + (a.kind === "doc" ? " · stuk van de overheid" : " · ander nieuwsitem") })), el("p", { class: "body", text: a.note }));
@@ -1733,12 +1930,14 @@ p { margin: 0; }
   // ---- The key above the picture: only what the switched-on layers add ---------------------------
   function buildKey() {
     keyBox.replaceChildren();
+    if (stand === "gesprek") keyBox.append(el("span", { text: "ballon: wat de outlet benadrukt" }));
+    if (stand === "spectrum") keyBox.append(el("span", { text: "plek: inschatting van de app" }), el("span", { text: "kleur: de invalshoek" }));
     if (layers.voices) {
       keyBox.append(
         el("span", null, el("i", { class: "dot" }), "aan het woord"),
         el("span", null, el("i", { class: "dot open" }), "alleen genoemd"),
-        el("span", { text: "midden: bij veel outlets" }),
-        el("span", { text: "rand: bij één outlet" }),
+        el("span", { text: stand === "kring" ? "midden: bij veel outlets" : "tussen outlets: bij meer dan één" }),
+        el("span", { text: stand === "kring" ? "rand: bij één outlet" : "onder een outlet: alleen daar" }),
       );
     }
     if (layers.voices) {
@@ -1795,7 +1994,7 @@ p { margin: 0; }
   // ---- Layers -------------------------------------------------------------------------------------
   function syncLayers() {
     for (const pill of document.querySelectorAll(".pill[data-layer]")) pill.setAttribute("aria-pressed", String(layers[pill.dataset.layer]));
-    timeBox.hidden = !layers.time; aroundBox.hidden = !layers.around;
+    timeBox.hidden = !layers.time; aroundBox.hidden = !layers.around; chainBox.hidden = !layers.origins; document.getElementById("chain-cap").hidden = !layers.origins;
     document.getElementById("time-now").textContent = "16 november, " + MOMENTS[timeIdx].t;
     document.getElementById("time-note").textContent = MOMENTS[timeIdx].note;
   }
@@ -1807,6 +2006,7 @@ p { margin: 0; }
     if (sel && sel.type === "clash" && !layers.clashes) sel = null;
     if (sel && ((sel.type === "origin" || sel.type === "cite") && !layers.origins)) sel = null;
     if (sel && sel.type === "finding" && !layers.findings) sel = null;
+    if (sel && sel.type === "chain" && !layers.origins) sel = null;
     if (sel && ((sel.type === "owner" && !layers.owners) || (sel.type === "tie" && !layers.ties) || (sel.type === "around" && !layers.around))) sel = null;
     hover = null;
     syncLayers(); build(); buildKey();
@@ -1824,6 +2024,17 @@ p { margin: 0; }
     }
     extraBox.append(addForm("Bron", "Naam of adres van een bron", "own-source", (value) => { EXTRA.push({ id: "own-" + EXTRA.length, name: value, own: true }); buildExtra(); }));
   }
+  function buildChain() {
+    chainBox.replaceChildren();
+    CHAIN.forEach((c, i) => {
+      if (i) chainBox.append(el("span", { class: "arrow", text: "→" }));
+      const names = namesOf(c.keys).concat(c.also ? [c.also] : []).join(", ");
+      const item = el("button", { class: "around-item" + (c.src ? " is-this" : ""), type: "button", "data-chain": c.id },
+        el("span", { class: "day", text: c.when }), el("span", { class: "ttl", text: c.title }), names ? el("span", { class: "with", text: names }) : null);
+      item.addEventListener("click", () => choose({ type: "chain", id: c.id }));
+      chainBox.append(item);
+    });
+  }
   function buildAround() {
     aroundBox.replaceChildren();
     for (const a of AROUND) {
@@ -1837,7 +2048,28 @@ p { margin: 0; }
   }
   for (const pill of document.querySelectorAll(".pill[data-layer]")) pill.addEventListener("click", () => setLayer(pill.dataset.layer, !layers[pill.dataset.layer]));
 
-  function start() { buildMatrix(); buildAround(); buildExtra(); syncLayers(); build(); buildKey(); }
+  // ---- Stands ---------------------------------------------------------------------------------------
+  const playButton = document.getElementById("play");
+  function setStand(next) {
+    if (next === stand) return;
+    stand = next; moving = true; hover = null;
+    for (const pill of document.querySelectorAll(".pill[data-stand]")) pill.setAttribute("aria-pressed", String(pill.dataset.stand === stand));
+    build(); buildKey();
+  }
+  function stopPlay() { if (playing) clearInterval(playing); playing = null; playButton.textContent = "▶ Speel af"; }
+  for (const pill of document.querySelectorAll(".pill[data-stand]")) pill.addEventListener("click", () => { stopPlay(); setStand(pill.dataset.stand); });
+  // One round past the three stands, back to where it started
+  playButton.addEventListener("click", () => {
+    if (playing) { stopPlay(); return; }
+    const all = ["kring", "gesprek", "spectrum"];
+    let left = all.length;
+    const step = () => { setStand(all[(all.indexOf(stand) + 1) % all.length]); if (--left === 0) stopPlay(); };
+    playButton.textContent = "■ Stop";
+    step();
+    if (left) playing = setInterval(step, 2600);
+  });
+
+  function start() { buildMatrix(); buildChain(); buildAround(); buildExtra(); syncLayers(); build(); buildKey(); }
   start();
   let lastWidth = wrap.clientWidth;
   new ResizeObserver(() => {

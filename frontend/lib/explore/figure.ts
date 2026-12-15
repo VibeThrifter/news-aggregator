@@ -12,6 +12,7 @@
  * carry no numbers. Pure.
  */
 
+import { intake, readingsByArticle } from "./chain";
 import { newsStart } from "./chronology";
 import { GROUP_COLORS } from "./colors";
 import { copyShortLabel } from "./copies";
@@ -448,12 +449,21 @@ export function buildFigure(exploration: Exploration, shown: (outlet: ExploreOut
     for (const key of finding.outletKeys) if (!copyRank.has(key)) copyRank.set(key, rank);
   });
 
+  // Story 14.59: "via" from what the texts name (measured), else from the analysis's free text
+  const measured = readingsByArticle(input).size > 0;
+  const viaOf = (outlet: ExploreOutlet): string[] => {
+    if (!measured) return speakers.via.get(outlet.key) ?? [];
+    const got = intake(input, outlet.key);
+    if (!got || got.kind === "eigen" || got.kind === "anoniem") return [];
+    return [got.label.replace(/^via /, "")];
+  };
+
   const balloon = (outlet: ExploreOutlet, estimated = false, group?: Finding): OutletBalloonModel => ({
     anchor: outletAnchor(outlet.key),
     outletKey: outlet.key,
     ...outletText(outlet, exploration, sentences, group),
     estimated,
-    via: speakers.via.get(outlet.key) ?? [],
+    via: viaOf(outlet),
     speakers: speakers.byOutlet.get(outlet.key) ?? [],
     offDate: outlet.isInternational ? offDate(outlet, exploration) : null,
   });

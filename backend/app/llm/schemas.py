@@ -511,6 +511,18 @@ class FactualPayload(BaseModel):
         """A twice-escaped summary gets its line breaks and quotes back."""
         return unescape_literal_escapes(v) if isinstance(v, str) else v
 
+    oorsprong: dict[str, Any] | None = Field(
+        default=None,
+        description="How the news came out, as an article says it: wie, hoe, zin, article_url, "
+        "eerder_bij; null when no article says it (Story 14.59)",
+    )
+
+    @field_validator("oorsprong", mode="before")
+    @classmethod
+    def coerce_oorsprong(cls, v: object) -> dict | None:
+        """Anything but an object is no origin (never fail the analysis); the backend checks it."""
+        return v if isinstance(v, dict) else None
+
     @field_validator("zoektermen", mode="before")
     @classmethod
     def coerce_zoektermen(cls, v: object) -> list:
@@ -522,6 +534,17 @@ class FactualPayload(BaseModel):
         if not isinstance(v, list):
             return []
         return [str(item).strip() for item in v if str(item).strip()][:2]
+
+
+def _drop_origin(schema: dict[str, Any]) -> None:
+    schema.get("properties", {}).pop("oorsprong", None)
+
+
+class FactualPayloadNoOrigin(FactualPayload):
+    """Phase 1 while the switch origin_in_analysis is off (Story 14.59): the model does not see
+    the field oorsprong."""
+
+    model_config = ConfigDict(json_schema_extra=_drop_origin)
 
 
 class CriticalPayload(BaseModel):
@@ -628,6 +651,7 @@ __all__ = [
     "CriticalPayload",
     "CriticalPayloadNoStandards",
     "FactualPayload",
+    "FactualPayloadNoOrigin",
     "FrameAttribution",
     "InsightCluster",
     "InsightClusterSource",

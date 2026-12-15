@@ -421,6 +421,17 @@ SETTINGS: tuple[Setting, ...] = (
         cost="tokens",
     ),
     Setting(
+        "origin_in_analysis",
+        "analyse",
+        "Oorsprong van het nieuws",
+        "De feitenanalyse zegt ook hoe het nieuws naar buiten kwam (een aankondiging, een "
+        "persconferentie, een rechtszaak, onderzoek van een medium), met de zin uit het artikel "
+        "die het zegt. Zonder AI gecontroleerd: staat de zin niet in dat artikel, dan geen "
+        "oorsprong. Staat onder de titel en in Van bron tot krant.",
+        default=False,
+        cost="tokens",
+    ),
+    Setting(
         "owners_in_analysis",
         "analyse",
         "Eigenaar bij nieuws over een mediabedrijf",

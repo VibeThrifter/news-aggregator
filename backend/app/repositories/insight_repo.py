@@ -123,6 +123,7 @@ class InsightRepository:
         timing_analysis: Dict[str, Any] | None = None,
         scientific_plurality: Dict[str, Any] | None = None,
         maatstaven: list[Dict[str, Any]] | None = None,
+        origin: Dict[str, Any] | None = None,
         raw_response: str | None,
         generated_at: datetime | None = None,
     ) -> InsightPersistenceResult:
@@ -152,6 +153,7 @@ class InsightRepository:
             existing.timing_analysis = timing_analysis
             existing.scientific_plurality = scientific_plurality
             existing.maatstaven = maatstaven
+            existing.origin = origin
             existing.raw_response = raw_response
             existing.generated_at = timestamp
             insight = existing
@@ -177,6 +179,7 @@ class InsightRepository:
                 timing_analysis=timing_analysis,
                 scientific_plurality=scientific_plurality,
                 maatstaven=maatstaven,
+                origin=origin,
                 raw_response=raw_response,
                 generated_at=timestamp,
             )

@@ -5,6 +5,7 @@ import { ChevronDown, Newspaper } from "lucide-react";
 
 import { biasByOutlet } from "@/lib/explore/bias";
 import { linkHost, sharedLinks, type SharedLink } from "@/lib/explore/links";
+import { articleVia } from "@/lib/explore/chain";
 import { kamervragenByArticle, pressQuotesByArticle, pressReleasesOf, sponsoredLabel, type PressQuote } from "@/lib/explore/official";
 import { OWNERSHIP_TYPE_LABELS } from "@/lib/explore/media-landscape";
 import { postCountLabel, postPlatforms, postsOf } from "@/lib/explore/posts";
@@ -75,12 +76,32 @@ function ArticleLinks({ links }: { links: string[] }) {
  * reports (14.36), the press release it quotes word for word (14.34) and the Kamervragen that cite
  * it (14.33). Each line says what is there and links to it.
  */
-function ArticleTraces({ article, press, questions }: { article: ExploreArticle; press: PressQuote[]; questions: EventDocument[] }) {
+function ArticleTraces({
+  article,
+  press,
+  questions,
+  via = [],
+}: {
+  article: ExploreArticle;
+  press: PressQuote[];
+  questions: EventDocument[];
+  /** What the text names as its source (Story 14.59): "noemt de NOS", "tekst van ANP" */
+  via?: string[];
+}) {
   const history = article.titleHistory ?? [];
   const studies = article.sponsored ?? [];
-  if (!history.length && !studies.length && !press.length && !questions.length) return null;
+  if (!history.length && !studies.length && !press.length && !questions.length && !via.length) return null;
   return (
     <span className="mt-1 block space-y-0.5 text-xs leading-4 text-ink-600">
+      {via.length ? (
+        <span className="flex flex-wrap gap-1">
+          {via.map((label) => (
+            <span key={label} className="rounded-full border border-paper-300 bg-paper-50 px-2 py-0.5 text-ink-700">
+              {label}
+            </span>
+          ))}
+        </span>
+      ) : null}
       {history.length ? (
         <span className="block">
           {history.length === 1 ? "Eerdere kop" : `${history.length} eerdere koppen, de eerste`}:{" "}
@@ -250,7 +271,12 @@ export function SourcesRow() {
                             </button>
                           ) : null}
                           {article.links?.length && !demo ? <ArticleLinks links={article.links} /> : null}
-                          <ArticleTraces article={article} press={press.get(article.id) ?? []} questions={questions.get(article.id) ?? []} />
+                          <ArticleTraces
+                            article={article}
+                            press={press.get(article.id) ?? []}
+                            questions={questions.get(article.id) ?? []}
+                            via={articleVia(input, article.id)}
+                          />
                           <ArticleStandardsMarks articleId={article.id} />
                         </span>
                       </li>

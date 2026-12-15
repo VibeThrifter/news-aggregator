@@ -25,6 +25,7 @@ from backend.app.db.models import (
 )
 from backend.app.db.session import get_sessionmaker
 from backend.app.llm.claude_code import is_claude_code
+from backend.app.llm.origin import OriginArticle, check_origin
 from backend.app.llm.client import (
     BaseLLMClient,
     DeepSeekClient,
@@ -54,6 +55,7 @@ from backend.app.llm.schemas import (
     CriticalPayload,
     CriticalPayloadNoStandards,
     FactualPayload,
+    FactualPayloadNoOrigin,
     InsightCluster,
     InsightsPayload,
     KeywordExtractionPayload,
@@ -386,6 +388,37 @@ class InsightService:
         if world_queries:
             prompt_metadata["world_queries"] = dict(world_queries)
 
+    async def origin_for(
+        self,
+        package: PromptGenerationResult,
+        payload: FactualPayload,
+        prompt_metadata: dict[str, Any],
+        *,
+        event_id: int,
+    ) -> dict[str, Any] | None:
+        """Oorsprong (Story 14.59): the model's origin, kept only when its sentence stands in the
+        article it names (``llm/origin.py``); the reason it was left out goes to the metadata.
+        Never fails the analysis."""
+
+        try:
+            async with self.session_factory() as session:
+                rows = (
+                    await session.execute(
+                        select(Article.url, Article.content).where(
+                            Article.id.in_(package.selected_article_ids)
+                        )
+                    )
+                ).all()
+            texts = [OriginArticle(url=row.url or "", text=row.content or "") for row in rows]
+            origin, reason = check_origin(payload.oorsprong, texts)
+        except Exception as exc:  # noqa: BLE001 - the origin is extra, the analysis goes on
+            logger.warning("origin_check_failed", event_id=event_id, error=str(exc))
+            return None
+        if reason:
+            prompt_metadata["origin_rejected"] = reason
+        logger.info("origin_checked", event_id=event_id, kept=origin is not None, reason=reason)
+        return origin
+
     async def standards_for(
         self,
         package: PromptGenerationResult,
@@ -545,11 +578,17 @@ class InsightService:
         factual_result = await self._call_with_fallback(
             factual_client,
             factual_package.prompt,
-            FactualPayload,
+            FactualPayload if factual_package.origin_asked else FactualPayloadNoOrigin,
             phase="factual",
             correlation_id=correlation_id,
         )
         factual_payload: FactualPayload = factual_result.payload
+        # Story 14.59: the origin only when the sentence stands in that article
+        origin = None
+        if factual_package.origin_asked:
+            origin = await self.origin_for(
+                factual_package, factual_payload, prompt_metadata, event_id=event_id
+            )
         factual_payload.clusters = await self._simple_division(
             factual_payload.clusters,
             factual_client,
@@ -693,6 +732,7 @@ class InsightService:
                 timing_analysis=payload_dict.get("timing_analysis"),
                 scientific_plurality=payload_dict.get("scientific_plurality"),
                 maatstaven=maatstaven,
+                origin=origin,
                 raw_response=llm_result.raw_content,
             )
 

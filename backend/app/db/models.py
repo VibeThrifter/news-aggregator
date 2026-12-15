@@ -231,6 +231,9 @@ class LLMInsight(Base):
     scientific_plurality: Mapped[Dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     # Journalistieke maatstaven per artikel (Story 14.44, migration 028), checked against the texts
     maatstaven: Mapped[List[Dict[str, Any]] | None] = mapped_column(JSON, nullable=True)
+    # How the news came out, as an article says it (Story 14.59, migration 042), checked against
+    # that article's text (llm/origin.py); null when no article says it or the switch is off
+    origin: Mapped[Dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     raw_response: Mapped[str | None] = mapped_column(Text, nullable=True)
     generated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow

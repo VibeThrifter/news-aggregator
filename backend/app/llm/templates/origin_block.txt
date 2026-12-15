@@ -1,0 +1,8 @@
+OORSPRONG (voeg aan het JSON-object het veld "oorsprong" toe)
+Geef in "oorsprong" hoe dit nieuws naar buiten is gekomen, zoals de artikelen het zelf zeggen:
+- "wie": wie het naar buiten bracht, zoals het artikel die noemt (een persoon met functie, een organisatie, een medium).
+- "hoe": precies één van: aankondiging, persconferentie, persbericht, bericht op sociale media, zitting of uitspraak, debat of stemming, rapport of cijfers, eigen onderzoek van een medium, uitzending of interview, openbare gebeurtenis, anonieme bronnen.
+- "zin": de zin uit een artikel waarin dat staat, letterlijk overgenomen.
+- "article_url": het adres van dat artikel, zoals het hierboven staat.
+- "eerder_bij": zegt een artikel dat een ander medium dit nieuws al eerder bracht, de naam van dat medium zoals het er staat; anders null.
+Staat in geen artikel hoe het nieuws naar buiten kwam, geef dan "oorsprong": null. Raad niet en leid niets af uit tijdstippen.

@@ -57,7 +57,7 @@ def test_the_block_names_sender_time_and_text_after_the_note():
     block = _format_releases([_release("Twee verdachten langer vast")])
     assert block.startswith(RELEASE_NOTE)
     assert 'Persbericht van Openbaar Ministerie: "Twee verdachten langer vast"' in block
-    assert "Gepubliceerd: 2026-11-16T09:00:00+00:00" in block
+    assert "Gepubliceerd: 2026-11-16T10:00+01:00" in block
     assert "twee verdachten langer vast blijven" in block
 
 
@@ -71,3 +71,14 @@ def test_a_long_release_is_clipped():
 def test_no_releases_leaves_the_articles_as_they_are():
     assert _with_releases("1. Artikel", []) == "1. Artikel"
     assert _with_releases("1. Artikel", [_release("X")]).startswith("1. Artikel\n\nPersberichten:")
+
+
+def test_dutch_clock_gives_the_readers_time() -> None:
+    """Story 14.59: the release of 16:06 was stored as 15:06 UTC and the analysis said "om 15:06"."""
+    from datetime import datetime, timezone
+
+    from backend.app.llm.prompt_builder import dutch_clock
+
+    assert dutch_clock(datetime(2026, 11, 16, 15, 6, tzinfo=timezone.utc)) == "2026-11-16T16:06+01:00"
+    assert dutch_clock(datetime(2026, 7, 1, 10, 0)) == "2026-07-01T12:00+02:00"
+    assert dutch_clock(None) == "onbekend"

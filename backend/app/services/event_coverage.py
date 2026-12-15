@@ -48,6 +48,7 @@ from backend.app.db.models import (
     OutletPattern,
 )
 from backend.app.nlp.details import event_details
+from backend.app.nlp.sourcing import item_sourcing
 from backend.app.nlp.voices import VERB_COLOUR, VoiceArticle, event_voices, fold
 
 logger = get_logger(__name__).bind(component="EventCoverageService")
@@ -267,8 +268,23 @@ def build_coverage(articles: Sequence[dict[str, Any]], media: Sequence[str]) -> 
             if len(outlets) >= 2
             else []
         ),
-        "articles": {str(int(a["id"])): article_form(a) for a in articles if not is_talkshow(a)},
+        "articles": _with_sourcing(
+            {str(int(a["id"])): article_form(a) for a in articles if not is_talkshow(a)},
+            item_sourcing(written, media),
+        ),
     }
+
+
+def _with_sourcing(
+    forms: dict[str, dict[str, Any]], sourcing: dict[int, list[dict[str, Any]]]
+) -> dict[str, dict[str, Any]]:
+    """Story 14.59: per article what it names as its source (``via``), next to its form."""
+
+    for article_id, readings in sourcing.items():
+        form = forms.get(str(article_id))
+        if form is not None and readings:
+            form["via"] = readings
+    return forms
 
 
 def evidence(articles: Sequence[dict[str, Any]], media: Sequence[str]) -> list[dict[str, Any]]:

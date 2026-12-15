@@ -70,7 +70,7 @@ class _Client(BaseLLMClient):
     async def generate_json(self, prompt: str, schema_class, *, correlation_id=None):
         self.schemas.append(schema_class)
         payload = FactualPayload(summary=SUMMARY, timeline=[], clusters=[], contradictions=[])
-        if schema_class is not FactualPayload:
+        if not issubclass(schema_class, FactualPayload):
             payload = self.critical
         return LLMGenericResult(
             provider="mistral", model="m", payload=payload, raw_content="{}", usage=None

@@ -205,7 +205,7 @@ class _Client(BaseLLMClient):
                 raise self.division
             payload = self.division
         else:
-            payload = self.factual if schema_class is FactualPayload else self.critical
+            payload = self.factual if issubclass(schema_class, FactualPayload) else self.critical
         return LLMGenericResult(
             provider="mistral",
             model="mistral-small-latest",

@@ -57,7 +57,7 @@ class StubLLMClient(BaseLLMClient):
         correlation_id: str | None = None
     ) -> LLMGenericResult:
         # Return the appropriate payload based on schema type
-        if schema_class == FactualPayload:
+        if issubclass(schema_class, FactualPayload):
             payload = self._factual
         elif schema_class == CriticalPayload:
             payload = self._critical

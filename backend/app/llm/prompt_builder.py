@@ -35,6 +35,7 @@ from backend.app.services.document_texts import (
     phase_one_clause,
 )
 from backend.app.services.event_stories import other_story_news
+from backend.app.llm.origin import origin_on, with_origin_block
 from backend.app.services.foreign_text import foreign_as_source_on, readable
 from backend.app.services.link_reading import links_on, read_links, reading_line
 from backend.app.services.outlet_owners import owners_for, owners_on
@@ -397,6 +398,8 @@ class PromptGenerationResult:
     # Story 14.57: the foreign articles the prompt read with their own text (a later one with a
     # text starts one more analysis)
     foreign_text_ids: List[int] = field(default_factory=list)
+    # Story 14.59: the factual prompt asks for the origin (switch origin_in_analysis)
+    origin_asked: bool = False
 
 
 @dataclass(slots=True)
@@ -959,8 +962,8 @@ class PromptBuilder:
         total: int,
     ) -> str:
         times = [capsule.reference_time for capsule in capsules]
-        earliest = min(times).isoformat() if times else "onbekend"
-        latest = max(times).isoformat() if times else "onbekend"
+        earliest = dutch_clock(min(times)) if times else "onbekend"
+        latest = dutch_clock(max(times)) if times else "onbekend"
         distribution = _assemble_distribution(event, capsules)
 
         # Count international sources
@@ -996,7 +999,7 @@ class PromptBuilder:
         numbers = {capsule.article_id: idx for idx, capsule in enumerate(capsules, start=1)}
         blocks: List[str] = []
         for idx, capsule in enumerate(capsules, start=1):
-            timeframe = capsule.reference_time.isoformat()
+            timeframe = dutch_clock(capsule.reference_time)
             entity_block = ", ".join(capsule.entities[:5]) or "geen expliciete entiteiten"
             # Build source line with optional country for international sources
             source_line = f"   Bron: {capsule.source_name} | Spectrum: {capsule.spectrum} | Type: {capsule.source_type}"
@@ -1149,6 +1152,10 @@ class PromptBuilder:
         prompt = template
         prompt = prompt.replace("{event_context}", context_block)
         prompt = prompt.replace("{article_capsules}", capsule_block)
+        # Story 14.59: how the news came out, one field more (the prompt in the database stays)
+        origin_asked = await origin_on()
+        if origin_asked:
+            prompt = with_origin_block(prompt)
 
         LOG.info(
             "factual_prompt_built",
@@ -1167,6 +1174,7 @@ class PromptBuilder:
             total_articles=len(capsules),
             document_urls=[document.url for document in documents],
             foreign_text_ids=[c.article_id for c in selected if c.foreign_text],
+            origin_asked=origin_asked,
         )
 
     async def build_critical_prompt_package(
@@ -1554,7 +1562,7 @@ def _format_releases(releases: Sequence[ReleaseCapsule]) -> str:
     for release in releases:
         sender = release.sender or "de afzender"
         title = " ".join(release.title.split())
-        when = release.published_at.isoformat() if release.published_at else "onbekend"
+        when = dutch_clock(release.published_at)
         body = _clip_text(" ".join(release.text.split()), RELEASE_TEXT_CHARS)
         blocks.append(
             f'Persbericht van {sender}: "{title}"\n'
@@ -1755,6 +1763,19 @@ def _first_dutch(articles: Sequence[Article]) -> datetime | None:
     return min(times, key=lambda t: t.replace(tzinfo=None)) if times else None
 
 
+def dutch_clock(moment: datetime | None) -> str:
+    """A time as the reader's clock gives it, with its offset ("2026-11-16T16:06+01:00").
+
+    The database stores UTC and ``isoformat()`` wrote it so: the analysis then named a press release
+    of 16:06 "om 15:06" (Story 14.59, item 11682). A naive time is taken as UTC.
+    """
+
+    if moment is None:
+        return "onbekend"
+    aware = moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+    return aware.astimezone(DUTCH_TIME).isoformat(timespec="minutes")
+
+
 def _dutch_day(moment: datetime) -> date:
     """The day in the Netherlands: a Kamerbrief of 16 November is stored as 15 November 23:00
     UTC, and the analysis wrote that the Kamer dated it a day before the article said
@@ -1866,7 +1887,7 @@ def _format_posts(posts: Sequence[PostCapsule]) -> str:
     blocks = [POST_NOTE]
     for post in posts:
         who = f"{post.name} (@{post.handle})" if post.handle else post.name
-        when = post.published_at.isoformat() if post.published_at else "onbekend"
+        when = dutch_clock(post.published_at)
         body = _clip_text(post.text, POST_TEXT_CHARS)
         cut = post.clipped or len(body) < len(post.text)
         lines = [f"Bericht op {post.platform} van {who}"]

@@ -60,7 +60,7 @@ class _Client(BaseLLMClient):
 
     async def generate_json(self, prompt: str, schema_class, *, correlation_id=None):
         payload = FactualPayload(summary=SUMMARY, timeline=[], clusters=[], contradictions=[])
-        if schema_class is not FactualPayload:
+        if not issubclass(schema_class, FactualPayload):
             payload = schema_class(
                 unsubstantiated_claims=[
                     UnsubstantiatedClaim(

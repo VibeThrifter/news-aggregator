@@ -213,7 +213,7 @@ def test_the_block_names_writer_profile_time_and_text_after_the_note():
     assert block.startswith(POST_NOTE)
     assert "Bericht op X van SGP (@SGPnieuws)" in block
     assert 'Profiel: "Politiek bij een open Bijbel."' in block
-    assert "Geplaatst: 2026-11-18T08:36:00+00:00" in block
+    assert "Geplaatst: 2026-11-18T09:36+01:00" in block
     assert "   Tekst:\n    Kabinet, ga de oppositie" in block
     assert block.rstrip().endswith(f"URL: {X_URL}")
 

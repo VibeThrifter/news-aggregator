@@ -87,6 +87,8 @@ export interface ExploreArticle {
   outletKey: string;
   outletName: string;
   publishedAt: string | null;
+  /** When the app read the text (Story 14.59): a text can change after it is published */
+  fetchedAt?: string | null;
   isInternational: boolean;
   sourceCountry: string | null;
   /** Dutch gist of a foreign article (backend job "Article Digest"), or null */

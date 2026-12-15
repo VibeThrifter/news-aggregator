@@ -68,7 +68,7 @@ class _Client(BaseLLMClient):
         return LLMResult(provider="mistral", model="m", payload=payload, raw_content="{}")
 
     async def generate_json(self, prompt: str, schema_class, *, correlation_id=None):
-        payload = self.factual if schema_class is FactualPayload else self.critical
+        payload = self.factual if issubclass(schema_class, FactualPayload) else self.critical
         return LLMGenericResult(
             provider="mistral",
             model="mistral-small-latest",
