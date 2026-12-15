@@ -80,6 +80,13 @@ _REGISTER_OFFICIAL = re.compile(
     re.IGNORECASE,
 )
 COMMON_SURNAME = 3
+# Story 14.60: a writer is linked to a person of the model with a tie to his outlet, or with the
+# exact full name and one of these roles; never on the name alone ("M. van der Spek (wethouder
+# Vijfheerenlanden)" is no NOS correspondent)
+JOURNALIST_ROLES: frozenset[str] = frozenset(
+    {"journalist", "hoofdredacteur", "onderzoeksjournalist", "columnist_opiniemaker"}
+)
+MEDIA_TYPES: frozenset[str] = frozenset({"mediaorganisatie", "omroep", "persbureau", "platform"})
 _TUSSENVOEGSELS = frozenset(
     {"van", "de", "der", "den", "ter", "ten", "te", "het", "in", "t", "op", "la", "le"}
 )
@@ -151,6 +158,12 @@ class PmCoverageIndex:
     fingerprint: str | None = None
     # surname key -> local office holders from the register (Epic 15)
     officials: dict[str, list[RegisterOfficial]] = field(default_factory=dict)
+    # Story 14.60: the primary role per entity, the entities each one has an approved relation
+    # with, and media outlets by the slug of their name before a parenthesis ("AD (Algemeen
+    # Dagblad)" -> "ad")
+    roles: dict[int, str] = field(default_factory=dict)
+    neighbors: dict[int, set[int]] = field(default_factory=dict)
+    outlets: dict[str, set[int]] = field(default_factory=dict)
 
     @classmethod
     def load(cls, path: Path | str) -> PmCoverageIndex:
@@ -160,13 +173,18 @@ class PmCoverageIndex:
             entities = [
                 dict(row)
                 for row in connection.execute(
-                    "SELECT id, name, type FROM entities "
+                    "SELECT id, name, type, primary_role_id FROM entities "
                     "WHERE status = 'goedgekeurd' AND NOT vervangen ORDER BY id"
                 )
             ]
+            role_names = {
+                row["id"]: str(row["name"])
+                for row in connection.execute("SELECT id, name FROM roles")
+            }
             abbreviations = _abbreviations(connection)
             approved = {row["id"] for row in entities}
             degree: dict[int, int] = defaultdict(int)
+            neighbors: dict[int, set[int]] = defaultdict(set)
             for row in connection.execute(
                 "SELECT source_id, target_id FROM relations "
                 "WHERE status = 'goedgekeurd' AND NOT vervangen"
@@ -176,11 +194,23 @@ class PmCoverageIndex:
                     degree[source] += 1
                     if target != source:
                         degree[target] += 1
+                    neighbors[source].add(target)
+                    neighbors[target].add(source)
             auto = _auto_approvals(connection)
             pending = _pending_scout_names(connection)
         finally:
             connection.close()
         index = cls(fingerprint=db_fingerprint(db_path), pending_slugs=pending)
+        index.neighbors = dict(neighbors)
+        outlets: dict[str, set[int]] = defaultdict(set)
+        for row in entities:
+            if row.get("primary_role_id") in role_names:
+                index.roles[row["id"]] = role_names[row["primary_role_id"]]
+            if str(row["type"]) in MEDIA_TYPES:
+                for name in {str(row["name"]), str(row["name"]).split(" (")[0]}:
+                    if slug := slugify(name):
+                        outlets[slug].add(row["id"])
+        index.outlets = dict(outlets)
         for row in entities:
             index.entities[row["id"]] = PmEntityInfo(
                 row["id"],
@@ -269,6 +299,43 @@ class PmCoverageIndex:
         if not enough or len({c.entity_id for c in candidates}) != 1:
             return None
         return self.entities.get(candidates[0].entity_id)
+
+    def outlet_ids(self, outlet: str) -> set[int]:
+        """The model's entities of a news outlet ("de Volkskrant", "AD", "NU.nl")."""
+
+        slug = slugify(outlet)
+        ids = set(self.outlets.get(slug, ()))
+        for entity_id in self.aliases.get(slug, ()):
+            info = self.entities.get(entity_id)
+            if info is not None and info.type in MEDIA_TYPES:
+                ids.add(entity_id)
+        return ids
+
+    def lookup_writer(self, name: str, outlets: Iterable[str]) -> PmEntityInfo | None:
+        """The model's person who is this writer (Story 14.60): a person of that name with an
+        approved tie to one of his outlets; else one with exactly his full name and a journalist's
+        role. Never on the name alone: one candidate of each kind, else None."""
+
+        slug = slugify(name)
+        if not slug or "-" not in slug:
+            return None
+        people = [
+            info
+            for entity_id in self.aliases.get(slug, ())
+            if (info := self.entities.get(entity_id)) is not None and info.is_person
+        ]
+        outlet_ids = {entity_id for outlet in outlets for entity_id in self.outlet_ids(outlet)}
+        tied = {info.id: info for info in people if outlet_ids & self.neighbors.get(info.id, set())}
+        if len(tied) == 1:
+            return next(iter(tied.values()))
+        if tied:
+            return None
+        exact = {
+            info.id: info
+            for info in people
+            if _fold(info.name) == _fold(name) and self.roles.get(info.id) in JOURNALIST_ROLES
+        }
+        return next(iter(exact.values())) if len(exact) == 1 else None
 
     def is_pending(self, aliases: Iterable[str]) -> bool:
         return any((slugify(alias) or alias) in self.pending_slugs for alias in aliases)

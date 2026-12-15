@@ -6,7 +6,8 @@ Per news item, from its Dutch articles (``docs/beoordelingskader.md`` names the 
 - ``details``: the numbers an outlet gives and the outlets that tell the news without them
   (``nlp/details.py``);
 - ``articles``: per article its length, its kind (opinie, column, analyse, liveblog …, from the
-  address, the feed's sections or the headline) and the author the feed names;
+  address, the feed's sections or the headline) and its writers (``authors``: name, function,
+  author page; Story 14.60), ``author`` the first of them;
 - ``silent``: main sources ("Hoofdbron") without an article in a news item that at least
   ``SILENT_MIN_MAIN_SOURCES`` main sources bring. An outlet counts as silent only when it published
   in those days and none of its headlines shares the item's distinctive words: an article that was
@@ -47,6 +48,7 @@ from backend.app.db.models import (
     NewsSource,
     OutletPattern,
 )
+from backend.app.ingestion.bylines import stored_authors
 from backend.app.nlp.details import event_details
 from backend.app.nlp.sourcing import item_sourcing
 from backend.app.nlp.voices import VERB_COLOUR, VoiceArticle, event_voices, fold
@@ -179,8 +181,16 @@ def article_form(article: dict[str, Any]) -> dict[str, Any]:
     kind = article_kind(article.get("url"), article.get("title"), sections)
     if kind:
         form["kind"] = kind
+    # Wie schreef het? (Story 14.60): every writer with his function and author page; an article
+    # stored before the writers were read gets the feed's author, cleaned
+    writers = stored_authors(meta, article.get("source_name"))
+    if writers:
+        form["authors"] = writers
+        form["author"] = writers[0]["name"]
     # A feed that names the outlet as the author names nobody
-    if author and fold(author) != fold(str(article.get("source_name") or "")) and len(author) <= 80:
+    elif (
+        author and fold(author) != fold(str(article.get("source_name") or "")) and len(author) <= 80
+    ):
         form["author"] = author
     return form
 

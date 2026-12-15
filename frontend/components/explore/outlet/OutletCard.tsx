@@ -3,11 +3,12 @@
 import { Fragment, useEffect, useState } from "react";
 import { ChevronRight, ExternalLink, Pin, Scale } from "lucide-react";
 
-import { articleFormLine, getOutletPattern, type OutletPattern } from "@/lib/explore/texts";
+import { articleFormHead, getOutletPattern, type OutletPattern } from "@/lib/explore/texts";
 import { TAB_BY_ID } from "@/lib/explore/labels";
 import { outletIndex, type IndexLine } from "@/lib/explore/lens-index";
 import { OWNERSHIP_TYPE_LABELS } from "@/lib/explore/media-landscape";
 import { perspectiveEstimates } from "@/lib/explore/nearest";
+import { articleWriters } from "@/lib/explore/writers";
 import { outletSentences } from "@/lib/explore/outlet-sentences";
 import { useExploreStore } from "@/lib/explore/store";
 import { getCountryFlag } from "@/lib/format";
@@ -15,6 +16,7 @@ import type { ExploreOutlet } from "@/lib/explore/types";
 
 import { dossierIds, useExplore } from "../ExploreContext";
 import { ArticleRow, articleDate } from "../entity/ArticleMentions";
+import { ArticleWriters } from "../entity/ArticleWriters";
 import { Balloon } from "../ui/Balloon";
 import { Chip, SubHeading, Favicon, Tag } from "../ui/primitives";
 import { OwnTag } from "../map/OwnForm";
@@ -102,6 +104,11 @@ export function OutletCard({ outletKey, onNavigate }: { outletKey: string; onNav
   const ownership = outlet.profile?.ownershipType;
   const canCompare = exploration.input.outlets.length >= 2;
   const pinId = dossierIds.outlet(outletKey);
+  // Story 14.60: who wrote an article, every name tappable
+  const byline = (articleId: number) => {
+    const writers = articleWriters(exploration.input, articleId);
+    return writers.length ? <ArticleWriters writers={writers} outletKey={outletKey} onNavigate={onNavigate} /> : undefined;
+  };
   // Straight to the original article (the first, when there are more); demo articles do not exist
   const original = exploration.input.event.isDemo ? null : articleLink(articles[0]?.url);
 
@@ -220,7 +227,8 @@ export function OutletCard({ outletKey, onNavigate }: { outletKey: string; onNav
                   key={article.id}
                   article={{ id: article.id, title: article.title, url: article.url, source_name: article.outletName, published_at: article.publishedAt }}
                   showSource={false}
-                  note={article.isInternational ? "alleen de kop" : (articleFormLine(exploration.input, article.id) ?? undefined)}
+                  note={article.isInternational ? "alleen de kop" : (articleFormHead(exploration.input, article.id) ?? undefined)}
+                  byline={article.isInternational ? undefined : byline(article.id)}
                 />
               ),
             )}

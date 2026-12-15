@@ -38,6 +38,9 @@ class ArticleParseResult:
     # The section the page gives itself (JSON-LD ``articleSection``, else ``article:section``):
     # NRC's opinion pieces stand under /nieuws/ like its news, only the page says "opinie"
     section: Optional[str] = None
+    # The writers the page names (Story 14.60, ``bylines.extract_authors``); None when no page
+    # was read, so the repository takes the feed's author
+    authors: Optional[list[dict]] = None
 
 
 def _fallback_summary(text: str, max_chars: int = 320) -> str:

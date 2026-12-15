@@ -9,6 +9,7 @@ import { getSupabase } from "@/lib/supabase";
 
 import { slugify } from "./normalize";
 import type { ExploreInput, ExploreOutlet } from "./types";
+import { articleWriters, writerText } from "./writers";
 
 export interface CoverageCell {
   outlet: string;
@@ -33,10 +34,22 @@ export interface CoverageDetail {
   without: string[];
 }
 
+/** A writer of an article as the page names him (Story 14.60, backend/app/ingestion/bylines.py) */
+export interface ArticleAuthor {
+  name: string;
+  /** The function as the outlet gives it ("correspondent Mexico en Midden-Amerika") */
+  role?: string;
+  /** His author page at the outlet */
+  url?: string;
+}
+
 export interface ArticleForm {
   words?: number;
   kind?: string;
+  /** The first writer's name (older rows have only this) */
   author?: string;
+  /** Every writer with his function (Story 14.60); missing on older rows */
+  authors?: ArticleAuthor[];
   /** What the article names as its source (Story 14.59, backend/app/nlp/sourcing.py) */
   via?: SourceReading[];
 }
@@ -162,11 +175,20 @@ export function numberLines(input: ExploreInput): CoverageDetail[] {
   return (input.coverage?.details ?? []).filter((detail) => detail.outlets.length > 0 && detail.without.length > 0);
 }
 
-/** "opinie · 540 woorden · Alexander Bakker", or null when nothing is known. */
-export function articleFormLine(input: ExploreInput, articleId: number): string | null {
+/** "opinie · 540 woorden" (kind and length, without the writers), or null when neither is known. */
+export function articleFormHead(input: Pick<ExploreInput, "coverage">, articleId: number): string | null {
   const form = input.coverage?.articles?.[String(articleId)];
   if (!form) return null;
-  const parts = [form.kind, form.words ? `${form.words.toLocaleString("nl-NL")} woorden` : null, form.author].filter(Boolean);
+  const parts = [form.kind, form.words ? `${form.words.toLocaleString("nl-NL")} woorden` : null].filter(Boolean);
+  return parts.length ? parts.join(" · ") : null;
+}
+
+/**
+ * "opinie · 540 woorden · Alexander Bakker", every writer with his function (Story 14.60: "Boris van
+ * der Spek, correspondent Mexico en Midden-Amerika"), or null when nothing is known.
+ */
+export function articleFormLine(input: Pick<ExploreInput, "coverage" | "articles">, articleId: number): string | null {
+  const parts = [articleFormHead(input, articleId), ...articleWriters(input, articleId).map(writerText)].filter(Boolean);
   return parts.length ? parts.join(" · ") : null;
 }
 

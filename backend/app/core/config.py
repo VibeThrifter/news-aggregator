@@ -1157,6 +1157,16 @@ class Settings(BaseSettings):
             "cycle tops the queue up with the names of the newest news (the scout takes 3 a round)"
         ),
     )
+    entity_research_daily_writers: int = Field(
+        default=5,
+        ge=0,
+        le=2000,
+        description=(
+            "Writers of articles (Story 14.60) that go before the other names per day: past "
+            "this number a writer takes only a place of the queue no other name asks for (the "
+            "scout finished 13 to 20 targets a day, and a writer outranks a name of the news)"
+        ),
+    )
     entity_research_daily_requests: int = Field(
         default=30,
         ge=0,

@@ -35,10 +35,12 @@ import {
   type BehindParty,
   type GovernanceRoute,
 } from "@/lib/explore/why";
+import { mergePaths, writerOutlets, writerRoutes } from "@/lib/explore/writers";
 import { exploreAuxSwrOptions } from "@/lib/swr-config";
 import type { PmEntity, RelationResearch } from "@/lib/types";
 
 import { useExplore } from "../ExploreContext";
+import { useWriterPeople, useWriterTies } from "../entity/useWriters";
 import { AutoApprovedTag } from "../network/MiniEgoNetwork";
 import { PmAttribution } from "../network/PmSection";
 import { stepLabel } from "../network/RouteList";
@@ -63,7 +65,9 @@ const TOGETHER_SHOWN = 3;
  * handed to the propaganda model to research (their status shows under the line). Story 14.23: a
  * link without a source, or money whose evidence does not name the outlet, is left out; people
  * first, best supported next; outlets with the same link and support share one line. Loaded once
- * the block scrolls into view; gone when nothing is left.
+ * the block scrolls into view; gone when nothing is left. Story 14.60: a writer of an article who is a
+ * person of the model (tied to his outlet) has a place in that outlet: his job there is no line, his
+ * ties outside the newsroom stand like those of any person with a place there.
  */
 export function WhoIsBehind() {
   const { exploration, eventId } = useExplore();
@@ -88,8 +92,13 @@ export function WhoIsBehind() {
   const why = useWhyRoutes(inView && seeds.length > 0);
   const demo = input.event.isDemo;
   const soleOutlet = useMemo(() => (id: number) => why.soleOutlets.get(id), [why.soleOutlets]);
+  // The writers of this news in the model, and from their outlet over them to their other ties
+  const writerLookup = useWriterPeople(inView && seeds.length > 0);
+  const writerTies = useWriterTies(writerLookup.people, inView);
+  const writers = useMemo(() => writerOutlets(writerLookup.people.values()), [writerLookup.people]);
+  const paths = useMemo(() => mergePaths(why.paths, writerRoutes(writerLookup.people.values(), writerTies.hoods)), [why.paths, writerLookup.people, writerTies.hoods]);
   // The lines without evidence first: they tell which relations to look up (one call)
-  const draft = useMemo(() => behindParties(why.paths, why.newsOutletIds, undefined, soleOutlet), [why.paths, why.newsOutletIds, soleOutlet]);
+  const draft = useMemo(() => behindParties(paths, why.newsOutletIds, undefined, soleOutlet, writers), [paths, why.newsOutletIds, soleOutlet, writers]);
   const ids = useMemo(() => lineRelationIds(draft), [draft]);
   const discussion = useSWR(ids.length ? ["pm-relation-arguments", demo, ids.join(",")] : null, () => pmRelationArguments(ids, { demo }), exploreAuxSwrOptions);
   // Null before migration 010 (or when the lookup failed): the lines show the model's description
@@ -98,35 +107,40 @@ export function WhoIsBehind() {
     [discussion.data, ids],
   );
   // The model's own verdict on a link (its score) next to what the arguments show
-  const certainty = useMemo(() => new Map((why.paths?.relations ?? []).map((relation) => [relation.id, relation.certainty_label ?? null])), [why.paths]);
-  const entities = useMemo(() => new Map((why.paths?.entities ?? []).map((entity) => [entity.id, entity])), [why.paths]);
+  const certainty = useMemo(() => new Map((paths?.relations ?? []).map((relation) => [relation.id, relation.certainty_label ?? null])), [paths]);
+  const entities = useMemo(() => new Map((paths?.entities ?? []).map((entity) => [entity.id, entity])), [paths]);
   // Story 14.23: only links whose evidence is about these two parties, and never an unproven one
   const parties = useMemo(() => {
     if (!evidence || !discussion.data) return draft;
     const args = discussion.data;
     const verdict = (id: number) => (evidence.has(id) ? verdictOf(evidence.get(id) as Evidence, certainty.get(id)) : null);
     const ranked = behindParties(
-      why.paths,
+      paths,
       why.newsOutletIds,
       (id) => {
         const known = verdict(id);
         return known ? VERDICT_RANK[known] : undefined;
       },
       soleOutlet,
+      writers,
     );
     return specificParties(ranked, (id) => (ids.includes(id) ? args.get(id) ?? [] : undefined), (id) => entityName(entities, id))
       .map((party) => ({ ...party, lines: party.lines.filter((line) => verdict(line.explain[0]) !== "onbewezen") }))
       .filter((party) => party.lines.length > 0);
-  }, [evidence, discussion.data, certainty, draft, ids, entities, why.paths, why.newsOutletIds, soleOutlet]);
-  // Thin links this page shows go to the propaganda model to be researched; their status comes back
+  }, [evidence, discussion.data, certainty, draft, ids, entities, paths, why.newsOutletIds, soleOutlet, writers]);
+  // Thin links this page shows go to the propaganda model to be researched; their status comes back.
+  // Not the ties only a writer of the news brings in (Story 14.60): the scout researches him as a name
+  const newsRelations = useMemo(() => new Set((why.paths?.relations ?? []).map((relation) => relation.id)), [why.paths]);
   const thin = useMemo(() => {
     if (!evidence) return [];
     const telling = parties.flatMap((party) => party.lines.map((line) => line.explain[0]));
-    return Array.from(new Set(telling)).filter((id) => evidence.has(id) && VERDICT_RANK[verdictOf(evidence.get(id) as Evidence, certainty.get(id))] > VERDICT_RANK.stevig);
-  }, [evidence, certainty, parties]);
+    return Array.from(new Set(telling)).filter(
+      (id) => newsRelations.has(id) && evidence.has(id) && VERDICT_RANK[verdictOf(evidence.get(id) as Evidence, certainty.get(id))] > VERDICT_RANK.stevig,
+    );
+  }, [evidence, certainty, parties, newsRelations]);
   const slug = input.event.slug ?? null;
   const research = useSWR(thin.length ? ["relation-research-request", demo, slug, thin.join(",")] : null, () => requestRelationResearch(thin, slug, { demo }), exploreAuxSwrOptions);
-  const loading = why.loading || (ids.length > 0 && discussion.isLoading);
+  const loading = why.loading || writerLookup.loading || writerTies.loading || (ids.length > 0 && discussion.isLoading);
   // Epic 15: how the parties of this news hang together through decision-making
   const between = useBetweenRoutes(why.actorIds, inView);
   const together = useMemo(() => governanceRoutes(between.paths), [between.paths]);

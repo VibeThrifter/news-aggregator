@@ -15,6 +15,7 @@ from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_excep
 from backend.app.core.logging import get_logger
 from backend.app.db.models import Article
 from backend.app.feeds.base import FeedItem
+from backend.app.ingestion.bylines import authors_from_feed
 from backend.app.ingestion.headlines import headline_change, normalize_headline, with_title_change
 from backend.app.ingestion.parser import ArticleParseResult
 from backend.app.nlp.sponsored_research import sponsored_research
@@ -137,6 +138,16 @@ class ArticleRepository:
             metadata["sponsored"] = sponsored
         if parsed.section:
             metadata["page_section"] = parsed.section
+        # Wie schreef het? (Story 14.60): the writers the page names, else the feed's author
+        # cleaned (no desk, agency or outlet); ``author`` stays the first writer's name
+        authors = (
+            parsed.authors
+            if parsed.authors is not None
+            else authors_from_feed(metadata.get("author"), metadata.get("name"))
+        )
+        if authors:
+            metadata["authors"] = authors
+            metadata["author"] = authors[0]["name"]
         # A column, opinion piece or review joins news that is there and never starts a news item
         # (owner 2026-12-12: "Columns en dat soort dingen hoeven niet als hoofdbron")
         opinion = opinion_kind(feed_item.url, feed_item.title, metadata)

@@ -76,6 +76,16 @@ from backend.app.services.entity_research.wikidata import (
     WikidataVerdict,
 )
 from backend.app.services.entity_research.wikidata import verdict as wikidata_verdict
+from backend.app.services.entity_research.writers import (
+    Writer,
+    is_writer_row,
+    name_token,
+    newest,
+    own_name_line,
+    writers_of,
+)
+from backend.app.services.entity_research.writers import ask_again as ask_writer_again
+from backend.app.services.entity_research.writers import changed as writer_changed
 from backend.app.services.website_requests import pull_requests
 
 logger = get_logger(__name__).bind(component="EntityResearchService")
@@ -362,6 +372,10 @@ class Candidate:
     canonical: str | None = None  # an actor key resolved to an entity key
     authorities: list[Mapping[str, Any]] = field(default_factory=list)
     event_types: set[str] = field(default_factory=set)
+    # Story 14.60: the articles this person wrote (the byline), and whether the news also names
+    # him (else his role is the byline's, not a guess from the text)
+    writer: Writer | None = None
+    mentioned: bool = True
 
     @property
     def sport_only(self) -> bool:
@@ -418,6 +432,34 @@ def aggregate_candidates(
     return candidates
 
 
+def writer_candidate(writer: Writer, max_article_ids: int = 40) -> Candidate:
+    """A writer the news does not name (Story 14.60): a candidate from his bylines, with the
+    articles and news items he wrote for as his prominence."""
+
+    candidate = Candidate(
+        key=writer.key,
+        name=writer.name,
+        kind="person",
+        aliases={key_slug(writer.key)},
+        writer=writer,
+        mentioned=False,
+    )
+    for article in writer.articles:
+        if len(candidate.article_ids) < max_article_ids:
+            candidate.article_ids.append(article.article_id)
+        candidate.outlets.add(article.outlet)
+        if article.event_id not in candidate.event_ids:
+            candidate.event_ids.append(article.event_id)
+            candidate.event_types.add(article.event_type or "")
+            if len(candidate.events) < 3:
+                candidate.events.append({"slug": article.event_slug, "titel": article.event_title})
+        seen = _utc(article.event_last_updated_at)
+        if seen and (candidate.last_seen is None or seen > candidate.last_seen):
+            candidate.last_seen = seen
+    candidate.articles = len(writer.articles)
+    return candidate
+
+
 def not_a_name(name: str, articles: Sequence[Mapping[str, Any]]) -> str | None:
     """Why an organisation's name is no name, read from the articles that have it: one word (or
     words in capitals) that the text also uses as an ordinary lowercase word ("Kom", "Verder",
@@ -472,6 +514,9 @@ def doel_payload(row: EntityResearch, base_url: str | None = None) -> dict[str, 
         },
         "prioriteit": round(float(row.priority or 0.0), 2),
     }
+    if context.get("schrijver"):
+        # Story 14.60: the writer of the articles, with his outlet and function
+        payload["context"]["schrijver"] = context["schrijver"]
     if row.pm_entity_id:
         payload["entity_id"] = row.pm_entity_id
     return payload
@@ -639,6 +684,21 @@ class EntityResearchService:
                 actor_requests.append(row)
             else:
                 entity_keys.add(row.entity_key)
+        # Story 14.60: the writers of the news, new since their last assessment (and tapped ones);
+        # a writer the news also names is assessed with his mentions
+        writers = await self._writers(repo, since, requests)
+        assessed = await repo.get_many(writers)
+        first = {row.entity_key for row in requests} | set(stale)
+        changed_writers = [
+            writer.key
+            for writer in sorted(newest(list(writers.values())), key=lambda w: w.key not in first)
+            if writer.key in first
+            or writer_changed(
+                writer,
+                assessed[writer.key].triaged_at if writer.key in assessed else None,
+            )
+        ][:batch]
+        entity_keys.update(changed_writers)
         # Tapped names are assessed over all their events (the tap may come from an older event)
         rows = await repo.entity_rows(sorted(entity_keys), updated_after=None)
         # tapped and stale names are assessed over all their events
@@ -650,6 +710,12 @@ class EntityResearchService:
             or (_utc(row.event_last_updated_at) or since) >= since
         ]
         candidates = aggregate_candidates(filtered)
+        for key, writer in writers.items():
+            if key in candidates:
+                candidates[key].writer = writer
+        for key in changed_writers:
+            if key not in candidates:
+                candidates[key] = writer_candidate(writer=writers[key])
 
         missing: list[str] = []
         for request in actor_requests:
@@ -663,6 +729,27 @@ class EntityResearchService:
                 missing.append(request.entity_key)
         existing = await repo.get_many([*candidates, *missing, *stale])
         return candidates, existing, missing, stale
+
+    async def _writers(
+        self,
+        repo: EntityResearchRepository,
+        since: datetime,
+        requests: Sequence[EntityResearch],
+    ) -> dict[str, Writer]:
+        """The writers of the Dutch articles of the window (Story 14.60), plus a tapped writer's
+        articles outside it."""
+
+        writers = writers_of(await repo.writer_articles(fetched_after=since))
+        for request in requests:
+            key = request.entity_key
+            if not key.startswith("person:") or key in writers:
+                continue
+            name = request.name or key_slug(key).replace("-", " ")
+            rows = await repo.writer_articles(name_like=name_token(name), limit=200)
+            found = writers_of(rows).get(key)
+            if found is not None:
+                writers[key] = found
+        return writers
 
     async def _resolve_actor(
         self, repo: EntityResearchRepository, request: EntityResearch
@@ -725,6 +812,8 @@ class EntityResearchService:
         ref_ids: set[int] = set()
         event_ids: set[int] = set()
         for candidate in candidates.values():
+            if not candidate.mentioned:
+                continue  # a writer only: his role is the byline's (Story 14.60)
             event_ids.update(candidate.event_ids[:5])
             if candidate.kind == "person":
                 person_ids.update(candidate.article_ids[:max_articles])
@@ -738,6 +827,9 @@ class EntityResearchService:
 
         results: dict[str, tuple[RoleAssessment, dict[int, dict[str, Any]]]] = {}
         for key, candidate in candidates.items():
+            if not candidate.mentioned and candidate.writer is not None:
+                results[key] = (candidate.writer.assessment(), {})
+                continue
             matched = list(candidate.authorities)
             for event_id in candidate.event_ids[:5]:
                 matched.extend(
@@ -761,6 +853,20 @@ class EntityResearchService:
                 assessment = assess_person(contexts, matched)
             else:
                 assessment = assess_organisation(matched)
+            if candidate.writer is not None and candidate.kind == "person":
+                if own_name_line(
+                    candidate.writer,
+                    outlets=candidate.outlets,
+                    category=assessment.category,
+                    has_role=bool(assessment.label or assessment.no_network_role),
+                ):
+                    # only his own outlet names him, as its journalist or without a role: the
+                    # name line read as a name in the text. He is the writer
+                    candidate.mentioned = False
+                    assessment = candidate.writer.assessment(named=assessment)
+                else:
+                    # the news names him and someone of that name writes: the mention's role stays
+                    assessment.evidence = [*assessment.evidence, candidate.writer.also_writes()]
             results[key] = (assessment, own)
         return results
 
@@ -784,8 +890,18 @@ class EntityResearchService:
                 )
                 kind = candidate.kind if candidate.kind in ("person", "org") else "unknown"
                 lookup_aliases = {*candidate.aliases, slugify(candidate.name)}
-                info = coverage.lookup(lookup_aliases, kind) if coverage else None
-                if info is None and coverage and kind == "person":
+                writer_only = not candidate.mentioned and candidate.writer is not None
+                if writer_only:
+                    # a writer is linked only with a tie to his outlet (or the exact name and a
+                    # journalist's role), never on the name alone (Story 14.60)
+                    info = (
+                        coverage.lookup_writer(candidate.name, candidate.writer.outlets)
+                        if coverage
+                        else None
+                    )
+                else:
+                    info = coverage.lookup(lookup_aliases, kind) if coverage else None
+                if info is None and coverage and kind == "person" and not writer_only:
                     # a local office holder the register names with initials (Epic 15)
                     info = coverage.lookup_official(
                         candidate.name, assessment.label, assessment.organisations
@@ -812,6 +928,8 @@ class EntityResearchService:
                     ),
                     min_relations=self.settings.entity_research_min_pm_relations,
                     auto_threshold=self.settings.entity_research_auto_threshold,
+                    # a guest writer has a public voice: the agent may look him up on request
+                    known_public=writer_only,
                 )
                 values = self._triage_values(
                     candidate,
@@ -994,6 +1112,10 @@ class EntityResearchService:
             for article in articles.values()
             if (moment := _utc(article.get("published_at"))) is not None
         ]
+        writer_only = not candidate.mentioned and candidate.writer is not None
+        if writer_only:
+            artikelen = candidate.writer.article_refs()
+            published = [moment] if (moment := candidate.writer.newest_published) else []
         prominence: dict[str, Any] = {
             "articles": candidate.articles,
             "outlets": len(candidate.outlets),
@@ -1013,6 +1135,8 @@ class EntityResearchService:
                 ),
             },
         }
+        if writer_only:
+            prominence["context"]["schrijver"] = candidate.writer.context()
         if published:
             prominence["newest_article"] = _iso(max(published))
         if decision.decision == prio.ON_REQUEST and decision.reason:
@@ -1060,7 +1184,11 @@ class EntityResearchService:
                     continue
                 kind = row.kind if row.kind in ("person", "org") else None
                 info = None
-                if coverage:
+                if coverage and is_writer_row(row.prominence):
+                    # a writer: only with a tie to his outlet (Story 14.60)
+                    context = (row.prominence or {}).get("context") or {}
+                    info = coverage.lookup_writer(row.name, context.get("organisaties") or [])
+                elif coverage:
                     names = {row.name, clean_person_name(row.name), key_slug(row.entity_key)}
                     info = coverage.lookup(names, kind)
                     if info is None and kind == "person":
@@ -1178,9 +1306,44 @@ class EntityResearchService:
                 return now - moment
         return None
 
+    @staticmethod
+    def _newest_article(row: EntityResearch) -> datetime | None:
+        value = (row.prominence or {}).get("newest_article")
+        try:
+            return _utc(datetime.fromisoformat(str(value))) if value else None
+        except ValueError:
+            return None
+
     def _is_fresh(self, row: EntityResearch, now: datetime) -> bool:
         age = self._news_age(row, now)
         return age is not None and age <= FRESH_NEWS
+
+    @staticmethod
+    def _writers_in_turn(
+        candidates: list[tuple[bool, EntityResearch]], room: int
+    ) -> list[tuple[bool, EntityResearch]]:
+        """The order with the writers past the day's number at the end (Story 14.60): a writer
+        outranks a name of the news (a journalist with an outlet scores 85 to 105, a name 60
+        to 65), so without it the writers of the day take every free place. At the end they
+        get the places no other name asks for. A tapped writer keeps his turn."""
+
+        in_turn: list[tuple[bool, EntityResearch]] = []
+        after: list[tuple[bool, EntityResearch]] = []
+        for item in candidates:
+            row = item[1]
+            if row.last_requested_at is None and is_writer_row(row.prominence):
+                if room <= 0:
+                    after.append(item)
+                    continue
+                room -= 1
+            in_turn.append(item)
+        return [*in_turn, *after]
+
+    @staticmethod
+    async def _writers_queued(repo: EntityResearchRepository, since: datetime) -> int:
+        """How many writers went to the queue by themselves since a moment."""
+
+        return sum(1 for row in await repo.queued_since(since) if is_writer_row(row.prominence))
 
     async def enqueue(self, only_key: str | None = None, *, force: bool = False) -> dict[str, Any]:
         """Queue research targets in the propaganda model within the daily budgets."""
@@ -1230,7 +1393,19 @@ class EntityResearchService:
                             row.pm_degree is None
                             or row.pm_degree < self.settings.entity_research_min_pm_relations
                         )
-                        if not (researched and now - researched >= cooldown and thin):
+                        if is_writer_row(row.prominence):
+                            # a writer: only when he wrote again since and a quarter went by
+                            # (the agent often finds only his place at the outlet, Story 14.60)
+                            if not (
+                                thin
+                                and ask_writer_again(
+                                    researched_at=researched,
+                                    newest_article=self._newest_article(row),
+                                    now=now,
+                                )
+                            ):
+                                continue
+                        elif not (researched and now - researched >= cooldown and thin):
                             continue
                     if row.status == "fout":
                         researched = _utc(row.researched_at)
@@ -1258,6 +1433,12 @@ class EntityResearchService:
                     -(item[1].priority or 0.0),
                     item[1].entity_key,
                 )
+            )
+            # the day's writers first, the other writers after every other name
+            candidates = self._writers_in_turn(
+                candidates,
+                self.settings.entity_research_daily_writers
+                - await self._writers_queued(repo, today),
             )
             for again, row in candidates:
                 requested = row.last_requested_at is not None
@@ -1385,9 +1566,20 @@ class EntityResearchService:
                 row = (await repo.get_many([key])).get(key)
                 if row is None:
                     rows = await repo.entity_rows([key])
-                    if not rows and not key.startswith("actor:"):
+                    writer = None
+                    if not rows and key.startswith("person:"):
+                        # the writer of an article (Story 14.60)
+                        found = await repo.writer_articles(
+                            name_like=name_token(key_slug(key).replace("-", " ")), limit=200
+                        )
+                        writer = writers_of(found).get(key)
+                    if not rows and writer is None and not key.startswith("actor:"):
                         return {"key": key, "found": False, "reason": NOT_IN_NEWS}
-                    name = rows[0].name if rows else key_slug(key).replace("-", " ")
+                    name = (
+                        rows[0].name
+                        if rows
+                        else writer.name if writer else key_slug(key).replace("-", " ")
+                    )
                     await repo.upsert(key, {"name": name, "kind": key_kind(key)})
                     await session.commit()
             async with self._write() as session:
@@ -1440,6 +1632,7 @@ class EntityResearchService:
             today = self._start_of_day(now)
             queued_auto = await repo.count_queued_since(today, requested=False)
             queued_requests = await repo.count_queued_since(today, requested=True)
+            queued_writers = await self._writers_queued(repo, today)
         return {
             "enabled": self.enabled,
             "pm_db": str(self.db_path),
@@ -1450,6 +1643,9 @@ class EntityResearchService:
             "budget": {
                 "auto_today": queued_auto,
                 "auto_max": self.settings.entity_research_daily_targets,
+                # of the automatic ones: writers, and how many go before the other names
+                "writers_today": queued_writers,
+                "writers_first": self.settings.entity_research_daily_writers,
                 "requests_today": queued_requests,
                 "requests_max": self.settings.entity_research_daily_requests,
             },

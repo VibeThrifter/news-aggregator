@@ -1,4 +1,4 @@
-import { articleFormLine, numberLines, verbLines, verbWord, voiceRows, type EventCoverage } from "@/lib/explore/texts";
+import { articleFormHead, articleFormLine, numberLines, verbLines, verbWord, voiceRows, type EventCoverage } from "@/lib/explore/texts";
 import type { ExploreInput, ExploreOutlet } from "@/lib/explore/types";
 
 const outlet = (key: string, name: string): ExploreOutlet =>
@@ -57,5 +57,39 @@ describe("what the texts show (Story 14.49)", () => {
 
   it("is empty without coverage", () => {
     expect(voiceRows({ ...input, coverage: null })).toEqual([]);
+  });
+});
+
+describe("the writers' line (Story 14.60)", () => {
+  const nos = { id: 7, outletName: "NOS", outletKey: "nos" };
+  const lineOf = (form: Record<string, unknown>) =>
+    articleFormLine({ articles: [nos], coverage: { voices: [], details: [], articles: { "7": form } } } as unknown as ExploreInput, 7);
+
+  it("gives every writer with his function", () => {
+    expect(
+      lineOf({
+        words: 812,
+        kind: "nieuws",
+        author: "Boris van der Spek",
+        authors: [
+          { name: "Boris van der Spek", role: "correspondent Mexico en Midden-Amerika", url: "https://nos.nl/auteur/boris-van-der-spek" },
+          { name: "Victoria Lamers Bocaranda", role: "redacteur Online" },
+        ],
+      }),
+    ).toBe("nieuws · 812 woorden · Boris van der Spek, correspondent Mexico en Midden-Amerika · Victoria Lamers Bocaranda, redacteur Online");
+  });
+
+  it("reads an older row with only the first name, and a row with neither", () => {
+    expect(lineOf({ words: 300, author: "Jan Jansen" })).toBe("300 woorden · Jan Jansen");
+    expect(lineOf({ words: 300 })).toBe("300 woorden");
+    expect(lineOf({ authors: [] })).toBeNull();
+    // An empty list next to an older name: the name still stands
+    expect(lineOf({ author: "Jan Jansen", authors: [] })).toBe("Jan Jansen");
+  });
+
+  it("keeps the head without the writers for the tappable line", () => {
+    const withWriters = { articles: [nos], coverage: { voices: [], details: [], articles: { "7": { kind: "column", words: 640, author: "A. Bakker" } } } } as unknown as ExploreInput;
+    expect(articleFormHead(withWriters, 7)).toBe("column · 640 woorden");
+    expect(articleFormHead(withWriters, 8)).toBeNull();
   });
 });

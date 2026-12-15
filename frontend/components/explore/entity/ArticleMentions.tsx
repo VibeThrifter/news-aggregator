@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import useSWR from "swr";
 import { ChevronDown, ChevronRight, Search } from "lucide-react";
@@ -33,16 +33,20 @@ export function ArticleRow({
   showEvent = false,
   showSource = true,
   note,
+  byline,
 }: {
   article: ArticleRef;
   showEvent?: boolean;
   showSource?: boolean;
   /** Extra text after the date ("alleen de kop") */
   note?: string;
+  /** The writers, after the note (Story 14.60: their names can be tapped) */
+  byline?: ReactNode;
 }) {
   const { exploration } = useExplore();
   const demo = exploration.input.event.isDemo;
   const href = showEvent ? eventHref(article) : null;
+  const meta = [showSource ? article.source_name : null, articleDate(article.published_at), note].filter(Boolean).join(" · ");
   return (
     <li className="flex gap-2 py-1.5 text-sm">
       {showSource ? <Favicon name={article.source_name ?? "?"} size={16} className="mt-0.5 shrink-0" /> : null}
@@ -55,7 +59,13 @@ export function ArticleRow({
           </a>
         )}
         <p className="text-xs text-ink-500">
-          {[showSource ? article.source_name : null, articleDate(article.published_at), note].filter(Boolean).join(" · ")}
+          {meta}
+          {byline ? (
+            <>
+              {meta ? " · " : null}
+              {byline}
+            </>
+          ) : null}
           {href && article.event_id !== exploration.input.event.id ? (
             <>
               {" · "}

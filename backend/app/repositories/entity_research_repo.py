@@ -15,7 +15,14 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.core.logging import get_logger
-from backend.app.db.models import Article, EntityResearch, EventEntity, LLMInsight
+from backend.app.db.models import (
+    Article,
+    EntityResearch,
+    Event,
+    EventArticle,
+    EventEntity,
+    LLMInsight,
+)
 
 logger = get_logger(__name__)
 
@@ -134,6 +141,16 @@ class EntityResearchRepository:
         )
         return int(result.scalar_one())
 
+    async def queued_since(self, since: datetime) -> list[EntityResearch]:
+        """The targets queued by themselves (without a tap) since a moment."""
+
+        result = await self.session.execute(
+            select(EntityResearch).where(
+                EntityResearch.queued_at >= since, EntityResearch.last_requested_at.is_(None)
+            )
+        )
+        return list(result.scalars())
+
     async def counts_by_status(self) -> dict[str, int]:
         result = await self.session.execute(
             select(EntityResearch.status, func.count()).group_by(EntityResearch.status)
@@ -176,6 +193,57 @@ class EntityResearchRepository:
             rows.extend((await self.session.execute(query)).scalars())
         rows.sort(key=_recency, reverse=True)
         return rows
+
+    # ------------------------------------------------------------------ writers (Story 14.60)
+    async def writer_articles(
+        self,
+        *,
+        fetched_after: datetime | None = None,
+        name_like: str | None = None,
+        limit: int | None = None,
+    ) -> list[dict[str, Any]]:
+        """The Dutch articles of news items with what their writers need: the stored writers (or
+        the feed's author), the opinion kind, the headline and the news item; newest first.
+        ``name_like`` finds the articles of one writer outside the window (a tapped name)."""
+
+        meta = Article.source_metadata
+        query = (
+            select(
+                Article.id,
+                Article.source_name,
+                Article.title,
+                Article.url,
+                Article.published_at,
+                Article.fetched_at,
+                meta["authors"].label("authors"),
+                meta["author"].as_string().label("author"),
+                meta["opinion"].as_string().label("opinion"),
+                meta["page_section"].as_string().label("page_section"),
+                meta["categories"].label("categories"),
+                meta["media_type"].as_string().label("media_type"),
+                Event.id.label("event_id"),
+                Event.slug.label("event_slug"),
+                Event.title.label("event_title"),
+                Event.event_type.label("event_type"),
+                Event.last_updated_at.label("event_last_updated_at"),
+            )
+            .join(EventArticle, EventArticle.article_id == Article.id)
+            .join(Event, Event.id == EventArticle.event_id)
+            .where(Article.is_international.is_not(True))
+            .order_by(Article.fetched_at.desc(), Article.id.desc())
+        )
+        if fetched_after is not None:
+            query = query.where(Article.fetched_at >= fetched_after)
+        if name_like:
+            pattern = f"%{name_like}%"
+            query = query.where(
+                meta["authors"].as_string().ilike(pattern)
+                | meta["author"].as_string().ilike(pattern)
+            )
+        if limit is not None:
+            query = query.limit(limit)
+        result = await self.session.execute(query)
+        return [dict(row._mapping) for row in result.all()]
 
     async def event_rows_by_slug(self, event_slug: str) -> list[EventEntity]:
         """Entities of one event (resolving an actor key tapped on that event page)."""

@@ -33,7 +33,8 @@ export function EntityLinksProvider({ children }: { children: ReactNode }) {
       }),
     [input],
   );
-  const openEntity = useCallback((key: string, name: string) => open(`entiteit:${key}`, { n: name }), [open]);
+  // `s` marks a writer's panel (Story 14.60): a name in the text is the name, not the writer
+  const openEntity = useCallback((key: string, name: string) => open(`entiteit:${key}`, { n: name, s: null }), [open]);
   const value = useMemo(() => ({ links, openEntity }), [links, openEntity]);
 
   return <EntityLinksContext.Provider value={value}>{children}</EntityLinksContext.Provider>;

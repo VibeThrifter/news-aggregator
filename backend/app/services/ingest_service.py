@@ -55,6 +55,7 @@ from backend.app.ingestion import (
     naive_extract_text,
     parse_article_html,
 )
+from backend.app.ingestion.bylines import extract_authors
 from backend.app.ingestion.parser import links_of_refs
 from backend.app.db.models import Article
 from backend.app.repositories import ArticleRepository, NewsSourceRepository
@@ -642,6 +643,8 @@ class IngestService:
                 if (item.guid or item.url) in self._too_short:
                     continue
 
+                # The page this item fetched (its writers are read from it, Story 14.60)
+                page_html: Optional[str] = None
                 # Check if feed already provides full content (e.g., GeenStijl Atom feed);
                 # a feed whose pages hold no text (YouTube) never has its page fetched
                 full_text_from_feed = item.source_metadata.get("full_text_from_feed")
@@ -699,6 +702,7 @@ class IngestService:
                             yield {"status": "fetch_failures", "article_id": None}
                             continue
                     else:
+                        page_html = html
                         # Only parse HTML if fetch succeeded
                         try:
                             parsed = parse_article_html(
@@ -750,6 +754,19 @@ class IngestService:
                                 )
                                 yield {"status": "parse_failures", "article_id": None}
                                 continue
+
+                # Wie schreef het? (Story 14.60): the writers the page names, else the feed's
+                # author; no page read -> the repository takes the feed's author
+                if page_html:
+                    parsed = replace(
+                        parsed,
+                        authors=extract_authors(
+                            page_html,
+                            url=item.url,
+                            source_name=item.source_metadata.get("name"),
+                            feed_author=item.source_metadata.get("author"),
+                        ),
+                    )
 
                 # A page that shows only the start of the article without its lead (the Nederlands
                 # Dagblad): the feed's lead goes before it (feeds/magazines.py, ``paywalled``)

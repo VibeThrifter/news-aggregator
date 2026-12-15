@@ -125,6 +125,7 @@ def decide(
     not_a_name: str | None = None,
     min_relations: int = 3,
     auto_threshold: float = 60.0,
+    known_public: bool = False,
 ) -> Decision:
     """Decide whether (and how urgently) an entity should be researched.
 
@@ -138,7 +139,11 @@ def decide(
     (an ordinary word, a person's surname).
 
     ``not_in_network`` is the reason a person has no place in the network ("Sporter zonder rol in
-    het netwerk", "Verzonnen personage (Wikidata)"), from the role cues or from Wikidata."""
+    het netwerk", "Verzonnen personage (Wikidata)"), from the role cues or from Wikidata.
+
+    ``known_public``: the person has a public voice without a known role (the writer of an
+    opinion piece in a newspaper, Story 14.60): an unknown role goes on request instead of waiting
+    for more news, so a tap sends him to the agent."""
 
     coverage = coverage_factor(pm_degree, min_relations)
     if coverage == 0.0:
@@ -162,7 +167,7 @@ def decide(
 
     base = BASE_PRIORITY.get(category, 0.0)
     if category == ONBEKEND:
-        if not prominence.is_prominent:
+        if not prominence.is_prominent and not known_public:
             return Decision(WAIT, 0.0, "Rol nog onbekend")
         base = PROMINENT_UNKNOWN_BASE
     priority = base * (0.6 + 0.4 * prominence.score) * coverage

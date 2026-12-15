@@ -151,6 +151,19 @@ function belongsTo(relation: PmRelation, groupType: string | null | undefined): 
 }
 
 /**
+ * Story 14.60: a tie of a writer of this news outside the newsroom, who he is besides the writer of
+ * the article: any office (also one of many seats: a raadslid who writes the news says who writes
+ * it), a board seat, a job, a spokesman or an advisory role, a membership of a party or another group,
+ * a move, lobbying, money (owning, investing, funding, donating, control).
+ */
+function writerTie(relation: PmRelation, otherType: string | null | undefined): boolean {
+  const type = relation.relation_type;
+  if (type === "ambt" || type === "lobbyt" || OWNER_TYPES.has(type)) return true;
+  if (type === "lidmaatschap") return GROUP_TYPES.has(otherType ?? "");
+  return PM_AFFILIATIONS.has(type);
+}
+
+/**
  * Story 14.25: whether a route from an outlet (`nodes[0]`) to a party of the news says who is behind
  * the outlet, not who stood in front of its microphone. Being a source, an expert, an interview, a
  * copy of the ANP or an attack is contact: every outlet has it with every party, so it says nothing
@@ -165,12 +178,17 @@ function belongsTo(relation: PmRelation, groupType: string | null | undefined): 
  * - Not the outlet's own reporter or columnist when only their own outlet names them (`soleOutlet`):
  *   they bring the news.
  * - Not when both ties have ended: history says nothing about today's news.
+ * Story 14.60: `writers` holds the persons who wrote an article of this news, with the outlets they
+ * wrote for. A writer is a person with a place in that outlet: his newsroom job there is no line (he
+ * brings the news), and over him every tie outside the newsroom counts (writerTie), not only those of
+ * belonging.
  */
 export function behindRoute(
   route: Pick<PmPathRoute, "nodes" | "relations">,
   relations: ReadonlyMap<number, PmRelation>,
   typeOf: TypeOf,
   soleOutlet?: (entityId: number) => number | undefined,
+  writers?: ReadonlyMap<number, readonly number[]>,
 ): boolean {
   const steps = route.relations.map((id) => relations.get(id));
   if (steps.length === 0 || steps.length > 2 || steps.some((step) => !step)) return false;
@@ -182,10 +200,12 @@ export function behindRoute(
   // An advertiser pays the outlet; the outlet advertising somewhere else is not who is behind it
   const money = OWNER_TYPES.has(type) || (type === "adverteerder" && influenceOf(atOutlet)?.to === outlet);
   if (!position && !money) return false;
-  if (!atParty) return !(typeOf(party) === "persoon" && NEWSROOM_JOBS.has(type) && soleOutlet?.(party) === outlet);
+  const wroteFor = (person: number) => Boolean(writers?.get(person)?.includes(outlet));
+  if (!atParty) return !(typeOf(party) === "persoon" && NEWSROOM_JOBS.has(type) && (soleOutlet?.(party) === outlet || wroteFor(party)));
   const station = route.nodes[1];
   if (typeOf(station) === "persoon") {
-    if (!position || !belongsTo(atParty, typeOf(party))) return false;
+    const tie = wroteFor(station) ? writerTie(atParty, typeOf(party)) : belongsTo(atParty, typeOf(party));
+    if (!position || !tie) return false;
     if (NEWSROOM_TYPES.has(typeOf(party) ?? "") && NEWSROOM_JOBS.has(type) && NEWSROOM_JOBS.has(atParty.relation_type)) return false;
   } else if (!OWNER_TYPES.has(type) || !(OWNER_TYPES.has(atParty.relation_type) || belongsTo(atParty, typeOf(station)))) {
     return false;
@@ -212,12 +232,14 @@ const UNKNOWN_RANK = 1.5;
  * weakest tie. `soleOutlet` gives the one outlet that names a party, when only one does. People with
  * a place in the outlet first (LineTier), then best supported, then the parties that reach most
  * outlets, then those with a direct link, then the order of pm_paths (strongest route first).
+ * `writers`: the writers of this news in the model with the outlets they wrote for (Story 14.60).
  */
 export function behindParties(
   paths: Pick<PmPaths, "routes" | "relations" | "entities"> | null | undefined,
   newsOutletIds: readonly number[],
   rankOf?: (relationId: number) => number | undefined,
   soleOutlet?: (entityId: number) => number | undefined,
+  writers?: ReadonlyMap<number, readonly number[]>,
 ): BehindParty[] {
   if (!paths) return [];
   const relations = new Map(paths.relations.map((relation) => [relation.id, relation]));
@@ -225,7 +247,7 @@ export function behindParties(
   const newsOrder = (id: number) => newsOutletIds.indexOf(id);
   const lines = new Map<string, BehindLine & { partyId: number; order: number }>();
   paths.routes.forEach((route, order) => {
-    if (!newsOutletIds.includes(route.from) || !behindRoute(route, relations, typeOf, soleOutlet)) return;
+    if (!newsOutletIds.includes(route.from) || !behindRoute(route, relations, typeOf, soleOutlet, writers)) return;
     if (route.relations.some((id) => relations.get(id)?.source_count === 0)) return;
     const nodes = [...route.nodes].reverse();
     const steps = [...route.relations].reverse().map((id, index) => readStep(relations.get(id) as PmRelation, nodes[index], nodes[index + 1], typeOf));

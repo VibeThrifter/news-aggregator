@@ -1,10 +1,12 @@
 "use client";
 
+import { useMemo } from "react";
 import { Pin, UserRound } from "lucide-react";
 import useSWR from "swr";
 
 import { actorKeys } from "@/lib/explore/normalize";
 import { researchTarget } from "@/lib/explore/research";
+import { newsWriters, writerFor, writerLabel } from "@/lib/explore/writers";
 import type { EventEntity } from "@/lib/types";
 
 import { dossierIds, useExplore } from "../ExploreContext";
@@ -35,12 +37,17 @@ function findEntity(entities: EventEntity[], key: string): EventEntity | undefin
 export function EntitySheet({ entityKey }: { entityKey: string }) {
   const { exploration, panel, pin, eventId } = useExplore();
   const { input } = exploration;
-  const entity = findEntity(input.entities, entityKey);
-  const name = entity?.name ?? panel.param("n") ?? entityKey.replace(/-/g, " ");
+  const named = findEntity(input.entities, entityKey);
+  // Story 14.60: the writer of an article (tapped in its line, `s` = his outlet). He is not the name
+  // of the same spelling in the text: the model links him only over a tie with his outlet.
+  const writers = useMemo(() => newsWriters(input), [input]);
+  const writer = writerFor(writers, entityKey, panel.param("s"), Boolean(named));
+  const entity = writer ? undefined : named;
+  const name = writer?.name ?? entity?.name ?? panel.param("n") ?? entityKey.replace(/-/g, " ");
   const keys = actorKeys(name, { person: entity?.kind === "person" });
   const aliases = Array.from(new Set([...(entity?.aliases ?? []), ...keys.aliases, entityKey]));
 
-  const news = useNewsText();
+  const news = useNewsText(writer?.role, writer?.outlets.map((outlet) => outlet.name).join(", "));
   // "Wie is dit?" calls them a private person: no Wikipedia page (same SWR key as the research block)
   const target = researchTarget({ entity, panelKey: entityKey, name, kindHint: entity?.kind ?? null });
   const researchKeys = target ? [target.key] : [];
@@ -58,7 +65,7 @@ export function EntitySheet({ entityKey }: { entityKey: string }) {
       open
       onOpenChange={(open) => (!open ? panel.close() : undefined)}
       title={name}
-      subtitle={entity ? KIND_LABELS[entity.kind] : undefined}
+      subtitle={writer ? writerLabel(writer) : entity ? KIND_LABELS[entity.kind] : undefined}
       icon={<UserRound size={22} />}
       footer={
         <button
@@ -70,7 +77,7 @@ export function EntitySheet({ entityKey }: { entityKey: string }) {
               eventId: null,
               refId: entity?.entity_key ?? keys.slug,
               title: name,
-              subtitle: entity ? KIND_LABELS[entity.kind] : undefined,
+              subtitle: writer ? writerLabel(writer) : entity ? KIND_LABELS[entity.kind] : undefined,
               iso: entity?.iso_code ?? undefined,
               keys: [...aliases.map((alias) => `alias:${alias}`), ...(entity ? [`entity:${entity.entity_key}`] : [`actor:${keys.slug}`])],
             })
@@ -106,7 +113,7 @@ export function EntitySheet({ entityKey }: { entityKey: string }) {
           />
         </section>
 
-        <PmSection aliases={aliases} name={name} kind={entity?.kind ?? null} entityKey={entityKey} entity={entity} />
+        <PmSection aliases={aliases} name={name} kind={writer ? "person" : entity?.kind ?? null} entityKey={entityKey} entity={entity} writer={writer} />
 
         <EntityCoverage aliases={aliases} kind={entity?.kind ?? null} excludeEventId={eventId} title="Ook in ander nieuws" />
 

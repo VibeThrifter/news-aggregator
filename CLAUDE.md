@@ -383,6 +383,40 @@ make clean             # Clean up generated files
     influence still needs two clusters.
   - Relations carry their origin (`origin`/`added_at`, sync format 9, migration 017).
   - The pm's own voice states what happened. An evaluation only appears as an attributed quote.
+- **Schrijvers in het netwerk (Story 14.60, 2026-12-15)**: owner: the writers of the articles go to the
+  propaganda model like other figures ("dit is geen wikipedia zoeking maar een propaganda model zoeking"). The
+  ingest reads them from the page without AI (`backend/app/ingestion/bylines.py`: JSON-LD, then an outlet rule,
+  then meta author, then the feed's author; no outlet, desk, agency or organisation; "A en B" split; a pen name
+  stays) into `source_metadata.authors` (`name`, `role`, `url`, `outlet` when a byline names another title,
+  "Remco Meijer / VK") with `author` = the first name; `event_coverage` gives them per article. NOS has its
+  writers only in the page data (`__NEXT_DATA__`): since the template of October 2026 the name and function are
+  spans that the text extraction glues ("Noor de Kortredacteur Online") or drops (a byline with a photo). Outlet
+  rules: NOS, NU.nl (older pages: `<address>` "Door …"), NieuwRechts (the pen-nib line); NRC's readers' rubric
+  signs "Jan Jansen" (`PLACEHOLDER_NAMES`). Own check on 423 pages of 14 outlets (2026-12-15, the visible byline,
+  not blind, the rules tuned on that sample): no wrong person, every outlet 100 % (gate 95 %, `OFF_OUTLETS`
+  empty); RTL Nieuws names a writer on 4 of 30 pages, NOS 7 of 32, De Telegraaf 9 of 30. Stored articles:
+  `scripts/backfill_authors.py` (from the feed's author and old NOS texts; `--refetch` reads the pages). Entity
+  Research takes the writers of the window as candidates (`backend/app/services/entity_research/writers.py`),
+  never as `event_entities` (a shared writer would tie news items together): category journalist with the byline
+  as role ("correspondent Mexico en Midden-Amerika (NOS)", else "schrijft voor <outlet>"), a guest opinion piece
+  "schrijver van een opiniestuk in <outlet>" (onbekend, on request), a name the news also names keeps that role
+  and gets the line "schrijft ook voor", unless only outlets he writes for name him, as their journalist or
+  without a role: that is his own name line in the text ("Jeroen Visser is verslaggever van de Volkskrant", a
+  live blog signature), and he is the writer (`own_name_line`; in 45 days 132 writers, every one read the
+  writer himself, own reading); the target carries `context.schrijver` (the scout brief says what to do
+  with it), a pm person only with a tie to the outlet or the exact name and a journalist's role
+  (`lookup_writer`), and a researched writer comes back only after 90 days with a new article. A tapped writer
+  key (`person:<slug>`, the website's `slugify`) is found through `source_metadata.authors` at any age. Dry run
+  `scripts/writer_candidates.py` (read only). The backfill of 2026-12-15 gave 1,463 of the 4,497
+  articles of 45 days a writer (610 writers, 386 go to research by themselves). A writer outranks a name of
+  the news (priority 85-105 against 60-65), so only `ENTITY_RESEARCH_DAILY_WRITERS` (5, my default) writers a
+  day keep their turn in the automatic queue; the others come after every other name and take the places no
+  other name asks for (`_writers_in_turn`, owner 2026-12-16 on a maximum per day: "doe maar allemaal"). The
+  gate on the agent (five writers, 5 of 5 the right person) was not run on 12-15: the scout stood on its
+  brake for the assessment backlog since 12-11 (390 proposals wait, 386 of them the register positions
+  submitted on 12-11; the count looks 14 days back). The owner had the limit raised for the time being
+  (550 instead of 150 in the pm's `agent_schedule.py`, back to 150 when those are decided or on 12-25 out
+  of the count); the five wait as the first targets
 - **Aanvullende bronnen (2026-12-07)**: the opinion and background magazines (owner: "voeg alles behalve jalta toe
   als aanvullende bronnen", not as main sources): EW, Wynia's Week, Vrij Nederland, De Groene Amsterdammer, Follow
   the Money, OneWorld and De Correspondent, one class each in `backend/app/feeds/magazines.py`. Their article joins
