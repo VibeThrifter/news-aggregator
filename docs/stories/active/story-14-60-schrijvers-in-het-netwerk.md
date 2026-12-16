@@ -256,6 +256,29 @@ block "Doel met `context.schrijver`":
   Not built, the owner decides: the pm reads DPG pages past the gate (the news app's fetcher
   does), or DPG writers wait until it can. The scout also logged that
   `linkedin_naar_model.py --persoon-rol` crashes (`/api/roles` gives a list); not repaired.
+- **The outlet is not always the employer (owner 2026-12-16)**: "de zoeking carla van der wal het
+  parool ging mis.. maar als je alleen carla van der wal zoekt krijg je wel [Verslaggever AD] … dus
+  dit gaat fout met deze methode.. wellicht daarna nog een check welke de goeie is en of het
+  kloppend lijkt". The app read two of her three pieces of the week in Het Parool (one the English
+  translation of the other) and one in the AD, so the target said Het Parool; titles of one
+  publisher share articles. The pm's LinkedIn search put the outlet behind the name, and LinkedIn
+  looks for every word in the profile. Changed in the propaganda model: a search with the context
+  that gives nothing is followed by one on the name alone, inside the same rate brake (both count;
+  `zoek_met_terugval` in `tools/linkedin/extract.py`, results marked `zonder_context`), and the
+  brief tells the scout to go on searching (the other outlets of the context, then the name alone)
+  and then to check which candidate is the writer: a journalist's function, at the target's
+  outlet, another outlet of the context or a title of the same publisher, the subject and the
+  time; exactly one fits = the writer, with the place at the outlet the source names; more or
+  none = `twijfel`. Where the outlet's pages cannot be read (DPG), the LinkedIn profile is the
+  source (self-reported), and a refused search becomes `vervolg: linkedin` instead of
+  `niets_gevonden`. Also repaired: `linkedin_naar_model.py --persoon-rol` crashed on the list
+  `/api/roles` returns. Tests of the tool pass (no network). A target that waits for LinkedIn must
+  be `klaar` with `vervolg: linkedin` (the pm hands out only those again), so the brief says that
+  too. Carla van der Wal is sent again, first in the scout's queue. The scout had made its 6
+  rounds of 2026-12-16 (no fresh measurement of the subscription while the news is paused); the
+  owner ("agent draaien mag nu") let it run again that afternoon: one extra round at 14:11 and,
+  when she still waits for LinkedIn, one at 14:45 when the brake of 2 searches an hour (left as
+  it is, the owner's choice) lets it search.
 - **Found after the build, fixed**: a writer whom only his own outlet names in the text was handled
   as a name of the news. The text keeps the line a paper puts under a piece ("Jeroen Visser is
   verslaggever van de Volkskrant"), the signature under a live blog update and "onze verslaggever
