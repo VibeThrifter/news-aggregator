@@ -416,7 +416,10 @@ make clean             # Clean up generated files
   brake for the assessment backlog since 12-11 (390 proposals wait, 386 of them the register positions
   submitted on 12-11; the count looks 14 days back). The owner had the limit raised for the time being
   (550 instead of 150 in the pm's `agent_schedule.py`, back to 150 when those are decided or on 12-25 out
-  of the count); the five wait as the first targets
+  of the count). The gate ran on 12-16: no wrong person; the two NOS writers got their place at the NOS
+  with the article as source, the writer who was in the model was recognised, and the two of de Volkskrant
+  and AD ended `niets_gevonden`: the scout's fetch gets only DPG's privacy gate (69 of the 136 writers that
+  wait write for a DPG title; not solved, the owner decides)
 - **Aanvullende bronnen (2026-12-07)**: the opinion and background magazines (owner: "voeg alles behalve jalta toe
   als aanvullende bronnen", not as main sources): EW, Wynia's Week, Vrij Nederland, De Groene Amsterdammer, Follow
   the Money, OneWorld and De Correspondent, one class each in `backend/app/feeds/magazines.py`. Their article joins

@@ -2,7 +2,9 @@
 
 Status: built 2026-12-15 (backend, brief and website), live on the backend since that evening, backfill
 run. 2026-12-16 (owner: "doe maar allemaal"): the writers past five a day go after the other names, the
-scout's brake is raised for the time being so the gate "the agent" can run, committed (see Wrap up).
+scout's brake is raised for the time being, committed 6ad939f. The gate "the agent" ran that morning:
+no wrong person, 3 of 5 handled right, 2 of 5 (de Volkskrant, AD) nothing found behind DPG's privacy
+gate (see Wrap up).
 Owner 2026-12-15, about a NOS article by "Boris van der Spek,
 correspondent Mexico en Midden-Amerika" and "Victoria Lamers Bocaranda, redacteur Online": "is het
 interessant om voor achter het nieuws ook journalisten erin te zetten (connected met propagandamodel) …
@@ -229,6 +231,31 @@ block "Doel met `context.schrijver`":
   586): Boris van der Spek and Victoria Lamers Bocaranda (NOS), Jeroen Visser (de Volkskrant, the
   common name), Sebastiaan Quekel (AD), Michael van der Galien (De Dagelijkse Standaard). Read what
   the scout submits for them when it runs again: 5 of 5 the right person, a wrong one is a stop.
+- **Gate the agent: run on 2026-12-16** (rounds 1 and 2 of the scout, 08:50 and 09:06, 64 s and
+  370 s; the five were its first targets). No wrong person. Per writer:
+  - Boris van der Spek (NOS): new person #5506, NOS → him `dienstverband`, function "correspondent
+    Mexico en Midden-Amerika", source the NOS article of 2026-04-28 with the name line from the
+    page data (relation #9507). The LinkedIn follow-up found his profile with the NOS context (it
+    gives the same function) and added `personeel` NRC, freelance, from 2024-02 (#9509). The stored
+    profile reads shifted (function and organisation swapped in two rows), so that period may be
+    the period of another row: the right person, the dates of #9509 not sure.
+  - Victoria Lamers Bocaranda (NOS): new person #5507, NOS → her `dienstverband`, "redacteur
+    Online", source the NOS article of 2025-12-06 (#9508). Nothing found outside the name line.
+  - Michael van der Galien (De Dagelijkse Standaard): recognised as the person already in the
+    model (#5086, relations 8923 and 8970); nothing new, so the target ends `niets_gevonden`.
+  - Jeroen Visser (de Volkskrant) and Sebastiaan Quekel (AD): `niets_gevonden`. The scout's fetch
+    of the author page and the articles got only DPG's privacy gate, so it could not check the
+    name line word for word, and its web search gave nothing. Nothing submitted, no namesake.
+  Read: the right person in 3 of 3 where the scout named one; the gate "5 of 5" is not met
+  because of the 2 it could not read. Everything it submitted is `voorgesteld` and still goes
+  through the pm's assessment. **Open: DPG.** The propaganda model has no code for DPG's privacy
+  gate, so its source check probably meets the same wall. Of the 136 writers that go to research
+  now, 69 write for a DPG title (de Volkskrant 26, Trouw 22, Het Parool 13, AD 8; NRC 36, De
+  Telegraaf 10, NU.nl 9, NOS 4): until the pm can read those pages they end `niets_gevonden`, each
+  costs part of a round, and such a writer is asked again only after 90 days with a new article.
+  Not built, the owner decides: the pm reads DPG pages past the gate (the news app's fetcher
+  does), or DPG writers wait until it can. The scout also logged that
+  `linkedin_naar_model.py --persoon-rol` crashes (`/api/roles` gives a list); not repaired.
 - **Found after the build, fixed**: a writer whom only his own outlet names in the text was handled
   as a name of the news. The text keeps the line a paper puts under a piece ("Jeroen Visser is
   verslaggever van de Volkskrant"), the signature under a live blog update and "onze verslaggever
