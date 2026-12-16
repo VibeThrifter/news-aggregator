@@ -272,13 +272,26 @@ block "Doel met `context.schrijver`":
   none = `twijfel`. Where the outlet's pages cannot be read (DPG), the LinkedIn profile is the
   source (self-reported), and a refused search becomes `vervolg: linkedin` instead of
   `niets_gevonden`. Also repaired: `linkedin_naar_model.py --persoon-rol` crashed on the list
-  `/api/roles` returns. Tests of the tool pass (no network). A target that waits for LinkedIn must
-  be `klaar` with `vervolg: linkedin` (the pm hands out only those again), so the brief says that
-  too. Carla van der Wal is sent again, first in the scout's queue. The scout had made its 6
-  rounds of 2026-12-16 (no fresh measurement of the subscription while the news is paused); the
-  owner ("agent draaien mag nu") let it run again that afternoon: one extra round at 14:11 and,
-  when she still waits for LinkedIn, one at 14:45 when the brake of 2 searches an hour (left as
-  it is, the owner's choice) lets it search.
+  `/api/roles` returns. Tests of the tool pass (no network).
+- **A target that waits for LinkedIn never came back (found 2026-12-16)**: the scout wrote eleven
+  targets since 18 November as `niets_gevonden` with `vervolg: linkedin` (the other sources gave
+  nothing and the brake refused the search), and the pm handed back only `klaar` with that
+  follow-up. They were mostly writers and columnists whose outlet's pages cannot be read (Marcia
+  Luyten, Maarten van Gestel, Sophie van Leeuwen), so LinkedIn was their source. The pm now hands
+  back both (`_VERVOLG_SQL` in its `server.py`, test 9d in `scripts/test_nieuws_doelen.py`), the
+  brief says so, and of several waiting targets in a round the highest priority goes first.
+- **The owner's case, run the same afternoon** ("agent draaien mag nu"; the scout had made its 6
+  rounds of the day, the limit without a fresh measurement of the subscription, so two extra
+  rounds were started by hand; the brake of 2 searches an hour stayed, the owner's choice). 14:11:
+  the hour's searches were used, she waited. 14:45: the search with the outlet gave nothing, the
+  tool searched the name alone, one candidate ("Verslaggever AD"), which fits the AD article of
+  the target and the publisher Het Parool shares with it; the scout read the profile and proposed
+  her place at the AD (pm person #5512, relation #9514, verslaggever since 2014-02, source her
+  LinkedIn profile, self-reported). In the same round a second AD writer got his place from a page
+  the scout could read (DPG Media's list of its editorial staff of 2024), so DPG writers are not
+  all behind the wall. Jeroen Visser and Sebastiaan Quekel, who ended `niets_gevonden` in the
+  morning, are sent again. Committed in the pm: 68c49e3 and d287009; its `server.py`, the test and
+  `agent_schedule.py` hold this work inside older open work and are not committed there.
 - **Found after the build, fixed**: a writer whom only his own outlet names in the text was handled
   as a name of the news. The text keeps the line a paper puts under a piece ("Jeroen Visser is
   verslaggever van de Volkskrant"), the signature under a live blog update and "onze verslaggever

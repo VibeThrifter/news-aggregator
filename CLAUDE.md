@@ -419,7 +419,15 @@ make clean             # Clean up generated files
   of the count). The gate ran on 12-16: no wrong person; the two NOS writers got their place at the NOS
   with the article as source, the writer who was in the model was recognised, and the two of de Volkskrant
   and AD ended `niets_gevonden`: the scout's fetch gets only DPG's privacy gate (69 of the 136 writers that
-  wait write for a DPG title; not solved, the owner decides)
+  wait write for a DPG title; not solved, the owner decides). The outlet in the target is where the app read
+  the piece, not always the employer (owner 2026-12-16: the search for Carla van der Wal with "Het Parool"
+  gave nothing, the name alone "Verslaggever AD"; titles of one publisher share articles): the pm's LinkedIn
+  search falls back to the name alone when the search with the outlet is empty, inside its brake of 2
+  searches an hour, and the scout then checks which candidate is the writer (function, outlet or sister
+  title, subject, time; one fits = the writer, else `twijfel`); where an outlet's pages cannot be read the
+  LinkedIn profile is the source (self-reported). A target that waits for LinkedIn comes back whatever its
+  status (the pm handed back only `klaar`; eleven stood as `niets_gevonden` since 11-18). Run that
+  afternoon: she got her place at the AD (verslaggever since 2014, proposed)
 - **Aanvullende bronnen (2026-12-07)**: the opinion and background magazines (owner: "voeg alles behalve jalta toe
   als aanvullende bronnen", not as main sources): EW, Wynia's Week, Vrij Nederland, De Groene Amsterdammer, Follow
   the Money, OneWorld and De Correspondent, one class each in `backend/app/feeds/magazines.py`. Their article joins
