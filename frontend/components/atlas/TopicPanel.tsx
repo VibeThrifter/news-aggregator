@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import { useMemo, useState } from "react";
+import { ChevronRight } from "lucide-react";
 import useSWR from "swr";
 
 import {
@@ -14,6 +15,7 @@ import {
   type AtlasItem,
   type AtlasTopic,
 } from "@/lib/atlas/data";
+import { conflictHref, conflictOfTopic, fetchConflicts } from "@/lib/conflicts/data";
 
 interface Props {
   topic: AtlasTopic;
@@ -40,6 +42,13 @@ export function TopicPanel({ topic, area, near, marked, onTopic }: Props) {
     dedupingInterval: 5 * 60 * 1000,
   });
 
+  // Conflicten (Story 14.61): the conflict at least half of this topic's items carry
+  const { data: conflicts } = useSWR("conflicts", () => fetchConflicts(false), {
+    revalidateOnFocus: false,
+    dedupingInterval: 10 * 60 * 1000,
+  });
+  const conflict = useMemo(() => (conflicts ? conflictOfTopic(conflicts, topic.id) : null), [conflicts, topic.id]);
+
   const shown = useMemo(() => mainSpan(items ?? [], (item) => isoToDay(item.firstSeenAt)), [items]);
   const days = useMemo(() => shown.map((item) => isoToDay(item.firstSeenAt)), [shown]);
   const biggest = useMemo(
@@ -61,6 +70,16 @@ export function TopicPanel({ topic, area, near, marked, onTopic }: Props) {
         {days.length ? ` · ${spanLabel(Math.min(...days), Math.max(...days))}` : ""}
         {area ? ` · ${area.label}` : ""}
       </p>
+      {conflict ? (
+        <Link
+          href={conflictHref(conflict.id)}
+          className="mt-3 inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-paper-300 bg-paper-50 px-3.5 text-sm font-semibold text-ink-800 transition-colors hover:bg-paper-200"
+        >
+          Conflict: {conflict.label}
+          <span className="font-normal text-ink-500">{conflict.count}</span>
+          <ChevronRight size={16} aria-hidden="true" />
+        </Link>
+      ) : null}
 
       {shown.length > 1 ? <Verloop items={shown} marked={marked} /> : null}
 

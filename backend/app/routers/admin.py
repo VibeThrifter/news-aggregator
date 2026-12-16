@@ -1004,6 +1004,67 @@ async def atlas_status():
     return await get_event_atlas_service().status()
 
 
+# Conflicten (Story 14.61): every conflict of the register a label on its news
+@router.post("/trigger/conflicts")
+async def trigger_conflicts(rebuild: bool = False, dry_run: bool = False, clear: bool = False):
+    """Ask about new candidate items within the day's cap (the exploration refresh does this
+    too), the whole archive without the cap (``rebuild``), or take the labels off the website
+    (``clear``; the verdicts stay, so nothing is asked again)."""
+
+    from backend.app.services.event_conflicts import get_event_conflicts_service
+
+    service = get_event_conflicts_service()
+    if clear:
+        return await service.clear()
+    if not dry_run and not await service.enabled():
+        raise HTTPException(status_code=409, detail="switch 'conflicts' is off")
+    if rebuild:
+        return await service.build(dry_run=dry_run)
+    return await service.refresh(dry_run=dry_run)
+
+
+@router.post("/trigger/conflicts/{event_id}")
+async def trigger_conflicts_event(event_id: int, conflict: str | None = None):
+    """By hand: ``conflict=<id>`` puts the item under that conflict (kept whatever the model
+    says), ``conflict=none`` takes it out of every conflict. Without ``conflict``: ask about this
+    item now (within the day's cap)."""
+
+    from backend.app.services.event_conflicts import get_event_conflicts_service
+
+    service = get_event_conflicts_service()
+    if conflict is None:
+        if not await service.enabled():
+            raise HTTPException(status_code=409, detail="switch 'conflicts' is off")
+        return await service.refresh([event_id])
+    try:
+        return await service.set(event_id, None if conflict == "none" else conflict)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get("/conflicts/status")
+async def conflicts_status():
+    """How many conflicts, labelled items and verdicts there are, and whether the switch is on."""
+
+    from backend.app.services.conflict_sources import get_conflict_sources_service
+    from backend.app.services.event_conflicts import get_event_conflicts_service
+
+    status = await get_event_conflicts_service().status()
+    return {**status, "sources": await get_conflict_sources_service().status()}
+
+
+@router.post("/trigger/conflict-sources")
+async def trigger_conflict_sources(force: bool = True):
+    """Check Wikipedia's list and UCDP's deaths now (``force=false``: only what is due, as the
+    weekly job does) and put class and deaths in ``conflicts``. No AI."""
+
+    from backend.app.services.conflict_sources import get_conflict_sources_service
+
+    return await get_conflict_sources_service().run(force=force)
+
+
 # Kaart (Epic 14, Story 14.38): where a news item takes place, without AI
 @router.post("/trigger/event-places")
 async def trigger_event_places(days: int = 45, dry_run: bool = False):

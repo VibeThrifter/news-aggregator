@@ -246,6 +246,12 @@ class Settings(BaseSettings):
     )
     # Bron voorstellen (Story 14.42): readers give the web address of a newspaper or website they
     # miss (table source_suggestions, migration 027); the backend notes what is there. No AI
+    # Conflicten (Story 14.61): Wikipedia's list (the class) and UCDP's deaths per month, once a
+    # week; no AI, no news (it goes on while the news is paused)
+    conflict_sources_enabled: bool = Field(
+        default=True,
+        description="Scheduled job that checks Wikipedia's list of conflicts and UCDP's deaths"
+    )
     source_suggestions_enabled: bool = Field(
         default=True,
         description="Scheduled job that checks the sites readers asked for (reachable, feed, text)"

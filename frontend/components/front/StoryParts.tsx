@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { Globe } from "lucide-react";
 
+import { ConflictBadge, useConflictLabel } from "@/components/conflicts/ConflictLabels";
 import { eventCategory, newsTime, plural } from "@/components/EventMeta";
 import { Favicon } from "@/components/explore/ui/primitives";
 import { GROUP_COLORS } from "@/lib/explore/colors";
@@ -27,18 +28,22 @@ export function StoryImage({ src, sizes, className = "", priority = false }: { s
 }
 
 /**
- * Category and time, like the head of the event page. `full` adds who brought it and the number of
+ * Category (or the item's conflict) and time, like the head of the event page. `full` adds who brought it and the number of
  * articles; `timeOnly` leaves out the day (the news is under its day).
  */
 export function StoryMeta({ event, full = false, timeOnly = false }: { event: EventListItem; full?: boolean; timeOnly?: boolean }) {
   const category = eventCategory(event.event_type);
+  // Conflicten (Story 14.61): the label of its conflict stands where the category stood
+  const conflict = useConflictLabel(event.id);
   const moment = parseIsoDate(event.last_updated_at);
   const time = timeOnly ? (moment ? clock.format(moment) : null) : newsTime(event.last_updated_at);
   const outlets = full ? outletsLine(dutchOutletNames(event), foreignOutletCount(event)) : "";
   const parts = [time, outlets, full ? plural(event.article_count, "artikel", "artikelen") : null].filter(Boolean);
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-500">
-      {category ? (
+      {conflict ? (
+        <ConflictBadge conflict={conflict} inLink />
+      ) : category ? (
         <span
           data-testid="category-badge"
           className={`rounded-full border px-2 py-0.5 font-semibold ${category.color} ${category.bgColor} ${category.borderColor}`}

@@ -550,6 +550,85 @@ class EventAtlas(Base):
     )
 
 
+class Conflict(Base):
+    """A conflict of the register (Story 14.61, migration 043; ``backend/app/data/conflicts.yaml``)
+    with what its pages show. The id is the address and never changes. Published."""
+
+    __tablename__ = "conflicts"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    label: Mapped[str] = mapped_column(Text, nullable=False)
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
+    intensity: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    intensity_of_row: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    since_year: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    current_since: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    until_year: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    region: Mapped[str | None] = mapped_column(Text, nullable=True)
+    countries: Mapped[list[str]] = mapped_column(JSONBType, nullable=False, default=list)
+    involved: Mapped[list[str]] = mapped_column(JSONBType, nullable=False, default=list)
+    fronts: Mapped[list[str]] = mapped_column(JSONBType, nullable=False, default=list)
+    source: Mapped[str] = mapped_column(Text, nullable=False, default="wikipedia")
+    source_page: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source_row: Mapped[str | None] = mapped_column(Text, nullable=True)
+    position: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0)
+    item_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    recent_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    first_item_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_item_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_item_title: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_item_slug: Mapped[str | None] = mapped_column(Text, nullable=True)
+    weeks: Mapped[dict[str, int]] = mapped_column(JSONBType, nullable=False, default=dict)
+    facets: Mapped[dict[str, int]] = mapped_column(JSONBType, nullable=False, default=dict)
+    topics: Mapped[list[dict[str, Any]]] = mapped_column(JSONBType, nullable=False, default=list)
+    # Deaths per month from UCDP (migration 045, ``conflict_sources.py``)
+    deaths: Mapped[dict[str, int]] = mapped_column(JSONBType, nullable=False, default=dict)
+    deaths_names: Mapped[list[str]] = mapped_column(JSONBType, nullable=False, default=list)
+    deaths_until: Mapped[str | None] = mapped_column(Text, nullable=True)
+    deaths_source: Mapped[str | None] = mapped_column(Text, nullable=True)
+    computed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+
+
+class EventConflict(Base):
+    """A news item under a conflict (Story 14.61, migration 043): at most two per item. No
+    foreign key: the conflict's page also lists older news (title, day, outlets). Published."""
+
+    __tablename__ = "event_conflicts"
+    __table_args__ = (Index("idx_event_conflicts_conflict", "conflict_id", "first_seen_at"),)
+
+    event_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    conflict_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    facet: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decided_by: Mapped[str] = mapped_column(Text, nullable=False, default="llm")
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    slug: Mapped[str | None] = mapped_column(Text, nullable=True)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    outlets: Mapped[list[str]] = mapped_column(JSONBType, nullable=False, default=list)
+    outlet_count: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0)
+    image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    computed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+
+
+class EventConflictCheck(Base):
+    """Every (news item, conflict) pair the model was asked (Story 14.61, migration 043), so
+    nothing is asked twice. ``provider`` 'hand' = set by hand. Local only."""
+
+    __tablename__ = "event_conflict_checks"
+
+    event_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    conflict_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    belongs: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    facet: Mapped[str | None] = mapped_column(Text, nullable=True)
+    provider: Mapped[str | None] = mapped_column(Text, nullable=True)
+    asked_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc)
+    )
+
+
 class EventCoverage(Base):
     """What the article texts of a news item show, without AI (Story 14.49, migration 030).
 

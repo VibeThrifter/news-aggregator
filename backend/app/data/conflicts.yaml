@@ -1,0 +1,832 @@
+# Register van conflicten (Story 14.61). Elk conflict is een label op het nieuws en een pagina op
+# /conflicten/<id>. Dit bestand verandert alleen met de hand; `scripts/conflicts.py register` legt de
+# lijst van Wikipedia ernaast en meldt wat nieuw is, weg is of van klasse wisselde.
+#
+# Bron: Wikipedia, "List of ongoing armed conflicts", gelezen op 2026-12-15: 49 rijen in vier klassen
+# naar doden in dit of vorig jaar. Een rij is daar een paraplu met deelconflicten; hier is één label
+# wat een lezer als één conflict kent (Gaza, Libanon en Iran apart; Sudan en Zuid-Sudan apart; de oorlog
+# tussen Afghanistan en Pakistan apart). Drie labels zijn eigen toevoegingen (bron: hand): spanning om
+# grondgebied zonder (veel) doden staat niet op de lijst.
+#
+# Velden:
+#   id         vast kenmerk en adres; verandert nooit, ook niet als de naam verandert
+#   label      de naam op de site (eigen keuze, zoals een krant een dossier noemt)
+#   soort      oorlog | burgeroorlog | opstand | bende | grens
+#   klasse     1 = 10.000+ doden per jaar, 2 = 1.000-9.999, 3 = 100-999, 4 = minder dan 100;
+#              null = niet op de lijst
+#   van_rij    true: de klasse is die van de hele rij op Wikipedia, niet van dit label alleen
+#   sinds, nu  het beginjaar van de rij; nu = het jaar van de huidige oorlog als de lijst dat noemt
+#   tot        het jaar dat het conflict ophield (het blijft staan, zodat oud nieuws zijn label houdt)
+#   werelddeel Europa | Azië | Afrika | Noord-Amerika | Zuid-Amerika | Oceanië
+#   landen     ISO-codes van waar gevochten wordt (die kleuren de wereldbol)
+#   betrokken  ISO-codes van andere landen die de lijst noemt (kleuren niet)
+#   gaat_voor  een bericht bij dit label telt niet ook bij deze bredere labels
+#   wikipedia  de pagina waar het label voor staat; rij = de rij op de lijst
+#   fronten    deelconflicten, als namen bij het label (de keuring krijgt ze mee)
+#   woorden    reguliere expressie (Python) op kleine letters zonder accenten ("oekraine", "haiti"):
+#              een bericht dat ze noemt in titel, beschrijving, Nederlandse koppen of namen is een
+#              kandidaat. Ruim mag: de keuring door Haiku beslist.
+#   bron       hand = eigen toevoeging; anders de lijst van Wikipedia
+#   ucdp       waar de doden per maand vandaan komen (UCDP, CC BY 4.0; job Conflict Sources):
+#              land = al het georganiseerde geweld in `landen`, behalve de UCDP-conflicten die een
+#              ander label met nummer telt (alleen als geen ander label met `land` dat land heeft);
+#              een lijst = die UCDP-conflicten (conflict_new_id) in `landen` en `betrokken`.
+#              Leeg = geen dodental (Noord-Kaukasus, Sabah, Westelijke Sahara: UCDP telt per land).
+#              Gekoppeld op 2026-12-16 met GED 26.1 en de maandbestanden van 2026.
+
+conflicten:
+  - id: oekraine
+    label: "Oorlog in Oekraïne"
+    soort: oorlog
+    klasse: 1
+    sinds: 2014
+    nu: 2022
+    werelddeel: Europa
+    landen: [UA]
+    ucdp: [13243, 453]
+    betrokken: [RU, BY, KP]
+    wikipedia: "Russo-Ukrainian war"
+    rij: "Russo-Ukrainian war"
+    fronten: ["Aanvallen in Rusland", "Bezet gebied", "Wit-Rusland", "Noord-Koreaanse troepen"]
+    woorden: "oekrain|zelensk|kyiv|kiev|donbas|\\bkrim\\b|krimbrug|charkov|charkiv|zaporizj|odesa|odessa|koersk|cherson|rusland|russisch|\\brussen\\b|moskou|kremlin|poetin"
+
+  - id: gaza
+    label: "Oorlog in Gaza"
+    soort: oorlog
+    klasse: 1
+    van_rij: true
+    sinds: 1948
+    nu: 2023
+    werelddeel: Azië
+    landen: [PS, IL]
+    ucdp: [234, 483]
+    betrokken: []
+    wikipedia: "Gaza war"
+    rij: "Arab–Israeli conflict"
+    fronten: ["Gazastrook", "Westelijke Jordaanoever", "Geweld van kolonisten", "Strijd tussen Palestijnse groepen"]
+    woorden: "\\bgaza|hamas|westelijke jordaanoever|westoever|palestijn|\\bidf\\b|\\bisrael|netanyahu"
+
+  - id: libanon
+    label: "Oorlog in Libanon"
+    soort: oorlog
+    klasse: 1
+    van_rij: true
+    sinds: 1948
+    nu: 2026
+    werelddeel: Azië
+    landen: [LB, IL]
+    ucdp: [426]
+    betrokken: []
+    wikipedia: "2026 Lebanon war"
+    rij: "Arab–Israeli conflict"
+    fronten: ["Israël en Hezbollah"]
+    woorden: "libanon|libanees|libanese|hezbollah|beiroet"
+
+  - id: iran
+    label: "Oorlog met Iran"
+    soort: oorlog
+    klasse: 1
+    van_rij: true
+    sinds: 2026
+    werelddeel: Azië
+    landen: [IR, IL]
+    ucdp: [14609, 16905]
+    betrokken: [US, IQ, JO, SA, KW, BH, QA, AE, OM, SY]
+    wikipedia: "2026 Iran war"
+    rij: "Arab–Israeli conflict"
+    fronten: ["Straat van Hormuz", "Iraanse aanvallen op Israël", "Iraanse aanvallen op de Golfstaten"]
+    woorden: "\\biran\\b|iraans|iraanse|teheran|hormuz|khamenei|chamenei"
+
+  - id: jemen
+    label: "Oorlog in Jemen"
+    soort: burgeroorlog
+    klasse: 1
+    sinds: 2011
+    werelddeel: Azië
+    landen: [YE]
+    ucdp: land
+    betrokken: [SA, AE, IL]
+    wikipedia: "Yemeni civil war (2014–present)"
+    rij: "Yemeni civil war (2014–present)"
+    fronten: ["Rode Zee", "Houthi's en Saudi-Arabië", "Bab al-Mandab", "Al-Qaida in Jemen"]
+    woorden: "jemen|houthi|rode zee|bab al-mandab|\\bsanaa"
+
+  - id: sudan
+    label: "Burgeroorlog in Sudan"
+    soort: burgeroorlog
+    klasse: 1
+    van_rij: true
+    sinds: 1955
+    nu: 2023
+    werelddeel: Afrika
+    landen: [SD]
+    ucdp: land
+    betrokken: [TD, EG, LY, ET, CF]
+    wikipedia: "Sudanese civil war (2023–present)"
+    rij: "Sudanese Civil War"
+    fronten: ["Kordofan", "Blauwe Nijl", "Darfur"]
+    woorden: "\\bs(oe|u)dan|darfur|khartoem|chartoem|\\brsf\\b|al-fasher|el fasher"
+
+  - id: zuid-sudan
+    label: "Geweld in Zuid-Sudan"
+    soort: burgeroorlog
+    klasse: 1
+    van_rij: true
+    sinds: 1955
+    werelddeel: Afrika
+    landen: [SS]
+    ucdp: land
+    betrokken: []
+    gaat_voor: [sudan]
+    wikipedia: "Ethnic violence in South Sudan"
+    rij: "Sudanese Civil War"
+    fronten: ["Abyei", "Jonglei"]
+    woorden: "zuid-s(oe|u)dan|abyei|jonglei|\\bjuba\\b"
+
+  - id: myanmar
+    label: "Burgeroorlog in Myanmar"
+    soort: burgeroorlog
+    klasse: 1
+    sinds: 1948
+    nu: 2021
+    werelddeel: Azië
+    landen: [MM]
+    ucdp: land
+    betrokken: [IN, BD, TH, CN]
+    wikipedia: "Myanmar civil war (2021–present)"
+    rij: "Myanmar conflict"
+    fronten: ["Rohingya en Rakhine", "Karen", "Kachin"]
+    woorden: "myanmar|rohingya|birma"
+
+  - id: congo
+    label: "Oorlog in Oost-Congo"
+    soort: burgeroorlog
+    klasse: 1
+    sinds: 1960
+    werelddeel: Afrika
+    landen: [CD]
+    ucdp: [283, 506, 16101, 16179, 14745, 16066, 467, 14692, 374, 472, 15029, 16647, 265, 16401, 15044]
+    betrokken: [RW, UG, BI, CF, SS]
+    wikipedia: "Kivu conflict"
+    rij: "Congolese Civil War (disambiguation)"
+    fronten: ["M23", "Ituri", "Congo en Rwanda", "ADF"]
+    woorden: "congo|\\bm23\\b|\\bgoma\\b|kivu"
+
+  - id: somalie
+    label: "Burgeroorlog in Somalië"
+    soort: burgeroorlog
+    klasse: 1
+    sinds: 1978
+    nu: 2009
+    werelddeel: Afrika
+    landen: [SO]
+    ucdp: land
+    betrokken: [KE, ET]
+    wikipedia: "Somali Civil War"
+    rij: "Somali Civil War"
+    fronten: ["Al-Shabaab", "Puntland", "Piraterij"]
+    woorden: "somali|al-shabaab|mogadishu|puntland"
+
+  - id: sahel
+    label: "Jihadistische opstand in de Sahel"
+    soort: opstand
+    klasse: 1
+    sinds: 2002
+    werelddeel: Afrika
+    landen: [ML, BF, NE]
+    ucdp: land
+    betrokken: [TD, BJ, DZ, LY, CM, CI]
+    wikipedia: "War in the Sahel"
+    rij: "War in the Sahel"
+    fronten: ["Mali", "Burkina Faso", "Niger", "Tsjaad", "Benin"]
+    woorden: "\\bmali\\b|malinees|malinese|burkina|\\bniger\\b|sahel|jnim|bamako"
+
+  - id: mexico
+    label: "Drugsoorlog in Mexico"
+    soort: bende
+    klasse: 1
+    sinds: 2006
+    werelddeel: Noord-Amerika
+    landen: [MX]
+    ucdp: land
+    betrokken: [US, GT, HN, SV, BZ, NI]
+    wikipedia: "Mexican drug war"
+    rij: "Mexican drug war"
+    fronten: ["Sinaloa-kartel", "Golfkartel"]
+    woorden: "kartel.{0,60}mexic|mexic.{0,80}(kartel|drugsbende|drugsoorlog|narco|onveiligheid)|sinaloa|jalisco|drugsoorlog"
+
+  - id: syrie
+    label: "Syrië na de burgeroorlog"
+    soort: burgeroorlog
+    klasse: 2
+    sinds: 2011
+    werelddeel: Azië
+    landen: [SY]
+    ucdp: land
+    betrokken: [IL, TR, LB, IQ]
+    wikipedia: "Aftermath of the Syrian civil war"
+    rij: "Aftermath of the Syrian civil war"
+    fronten: ["Israël in Zuid-Syrië", "West-Syrië", "Turkije en IS"]
+    woorden: "syrie|syrisch|damascus"
+
+  - id: afghanistan-pakistan
+    label: "Oorlog tussen Afghanistan en Pakistan"
+    soort: oorlog
+    klasse: 2
+    van_rij: true
+    sinds: 2026
+    werelddeel: Azië
+    landen: [AF, PK]
+    ucdp: [11639]
+    betrokken: []
+    gaat_voor: [afghanistan, pakistan]
+    wikipedia: "2026 Afghanistan–Pakistan war"
+    rij: "Terrorism in Pakistan"
+    fronten: []
+    woorden: "(afghan|talib).{0,90}pakista|pakista.{0,90}(afghan|talib)"
+
+  - id: pakistan
+    label: "Opstanden in Pakistan"
+    soort: opstand
+    klasse: 2
+    sinds: 1948
+    werelddeel: Azië
+    landen: [PK]
+    ucdp: land
+    betrokken: [AF, IR]
+    wikipedia: "Terrorism in Pakistan"
+    rij: "Terrorism in Pakistan"
+    fronten: ["Beloetsjistan", "Khyber Pakhtunkhwa", "Sindh"]
+    woorden: "pakista|beloetsjistan|balochistan|khyber"
+
+  - id: afghanistan
+    label: "Conflict in Afghanistan"
+    soort: opstand
+    klasse: 2
+    sinds: 1978
+    werelddeel: Azië
+    landen: [AF]
+    ucdp: land
+    betrokken: [PK, TJ]
+    wikipedia: "Afghan conflict"
+    rij: "Afghan conflict"
+    fronten: ["IS tegen de Taliban", "Verzet tegen de Taliban"]
+    woorden: "afghan|talib|kabul|kaboel"
+
+  - id: iran-opstanden
+    label: "Opstanden in Iran"
+    soort: opstand
+    klasse: 2
+    sinds: 1918
+    werelddeel: Azië
+    landen: [IR]
+    ucdp: [338]
+    betrokken: [IQ, TR]
+    gaat_voor: [iran]
+    wikipedia: "Terrorism in Iran"
+    rij: "Terrorism in Iran"
+    fronten: ["Koerden", "Khuzestan", "Sistan en Beloetsjistan"]
+    woorden: "(koerd|beloetsj|baloch|khuzestan|pjak).{0,80}iran|iran.{0,80}(koerd|beloetsj|separatist)"
+
+  - id: ethiopie
+    label: "Oorlogen in Ethiopië"
+    soort: burgeroorlog
+    klasse: 2
+    sinds: 1961
+    nu: 2018
+    werelddeel: Afrika
+    landen: [ET]
+    ucdp: land
+    betrokken: [ER, SO, SD]
+    wikipedia: "Ethiopian civil conflict (2018–present)"
+    rij: "Ethiopian civil war (disambiguation)"
+    fronten: ["Amhara", "Oromo", "Eritrea", "Gambela"]
+    woorden: "ethiopi|tigray|eritre|amhara|oromo"
+
+  - id: nigeria
+    label: "Geweld in Nigeria"
+    soort: opstand
+    klasse: 2
+    sinds: 1998
+    werelddeel: Afrika
+    landen: [NG]
+    ucdp: land
+    betrokken: [NE, CM, TD]
+    wikipedia: "Communal conflicts in Nigeria"
+    rij: "Communal conflicts in Nigeria"
+    fronten: ["Boko Haram", "Herders en boeren", "Bandieten", "Nigerdelta"]
+    woorden: "nigeria|boko haram|iswap"
+
+  - id: colombia
+    label: "Conflict in Colombia"
+    soort: opstand
+    klasse: 2
+    sinds: 1964
+    werelddeel: Zuid-Amerika
+    landen: [CO]
+    ucdp: land
+    betrokken: [VE, EC]
+    wikipedia: "Colombian conflict"
+    rij: "Colombian conflict"
+    fronten: ["Catatumbo"]
+    woorden: "colombia|\\bfarc\\b|\\beln\\b|catatumbo"
+
+  - id: venezuela
+    label: "Conflict rond Venezuela"
+    soort: oorlog
+    klasse: 2
+    sinds: 2010
+    werelddeel: Zuid-Amerika
+    landen: [VE]
+    ucdp: land
+    betrokken: [CO, US]
+    wikipedia: "Crisis in Venezuela"
+    rij: "Crisis in Venezuela"
+    fronten: ["Amerikaanse operatie Southern Spear"]
+    woorden: "venezuel|maduro|caracas"
+
+  - id: ecuador
+    label: "Drugsgeweld in Ecuador"
+    soort: bende
+    klasse: 2
+    sinds: 1993
+    nu: 2024
+    werelddeel: Zuid-Amerika
+    landen: [EC]
+    ucdp: land
+    betrokken: [CO]
+    wikipedia: "Ecuadorian conflict (2024–present)"
+    rij: "Terrorism in Ecuador"
+    fronten: []
+    woorden: "ecuador"
+
+  - id: kameroen
+    label: "Conflict in Kameroen"
+    soort: opstand
+    klasse: 2
+    sinds: 2012
+    werelddeel: Afrika
+    landen: [CM]
+    ucdp: land
+    betrokken: [NG]
+    wikipedia: "Anglophone Crisis"
+    rij: "Cameroonian Civil War (disambiguation)"
+    fronten: ["Engelstalig Kameroen", "Boko Haram"]
+    woorden: "kameroen|ambazoni"
+
+  - id: centraal-afrika
+    label: "Burgeroorlog in de Centraal-Afrikaanse Republiek"
+    soort: burgeroorlog
+    klasse: 2
+    sinds: 2012
+    werelddeel: Afrika
+    landen: [CF]
+    ucdp: land
+    betrokken: []
+    wikipedia: "Central African Republic Civil War"
+    rij: "Central African Republic Civil War"
+    fronten: []
+    woorden: "centraal-afrikaanse republiek|bangui"
+
+  - id: haiti
+    label: "Bendeoorlog in Haïti"
+    soort: bende
+    klasse: 2
+    sinds: 2018
+    werelddeel: Noord-Amerika
+    landen: [HT]
+    ucdp: land
+    betrokken: []
+    wikipedia: "Haitian crisis"
+    rij: "Haitian crisis"
+    fronten: ["Salvadoraanse militairen in Haïti"]
+    woorden: "haiti|port-au-prince"
+
+  - id: koerden
+    label: "Koerdische conflicten"
+    soort: opstand
+    klasse: 3
+    sinds: 1918
+    werelddeel: Azië
+    landen: [TR, IQ, SY, IR]
+    ucdp: [13809, 14803, 354, 205]
+    betrokken: []
+    wikipedia: "Timeline of Kurdish uprisings"
+    rij: "Timeline of Kurdish uprisings"
+    fronten: ["Turkije", "Irak", "Iran"]
+    woorden: "\\bpkk\\b|koerd"
+
+  - id: turkije
+    label: "Opstanden in Turkije"
+    soort: opstand
+    klasse: 3
+    sinds: 1921
+    werelddeel: Azië
+    landen: [TR]
+    ucdp: land
+    betrokken: [SY, IQ]
+    wikipedia: "Terrorism in Turkey"
+    rij: "Terrorism in Turkey"
+    fronten: []
+    woorden: "turk.{0,60}(aanslag|opstand|\\bis\\b)|(aanslag).{0,60}turk"
+
+  - id: kasjmir
+    label: "Kasjmir"
+    soort: grens
+    klasse: 3
+    sinds: 1947
+    werelddeel: Azië
+    landen: [IN, PK]
+    ucdp: [364, 218, 522]
+    betrokken: [CN]
+    wikipedia: "Kashmir conflict"
+    rij: "Kashmir conflict"
+    fronten: ["India en Pakistan", "India en China"]
+    woorden: "kasjmir|india.{0,60}pakista|pakista.{0,60}india|ladakh"
+
+  - id: india
+    label: "Opstanden in India"
+    soort: opstand
+    klasse: 3
+    sinds: 1954
+    werelddeel: Azië
+    landen: [IN]
+    ucdp: land
+    betrokken: [MM, BT]
+    wikipedia: "Terrorism in India"
+    rij: "Terrorism in India"
+    fronten: ["Manipur", "Maoïsten", "Assam", "Nagaland"]
+    woorden: "manipur|naxal|maoist.{0,40}india|\\bassam\\b|nagaland"
+
+  - id: irak
+    label: "Conflict in Irak"
+    soort: opstand
+    klasse: 3
+    sinds: 2003
+    werelddeel: Azië
+    landen: [IQ]
+    ucdp: land
+    betrokken: []
+    wikipedia: "Iraqi conflict"
+    rij: "Iraqi conflict"
+    fronten: ["IS", "Koerdische regio"]
+    woorden: "\\birak\\b|iraaks|iraakse|bagdad"
+
+  - id: libie
+    label: "Crisis in Libië"
+    soort: burgeroorlog
+    klasse: 3
+    sinds: 2011
+    werelddeel: Afrika
+    landen: [LY]
+    ucdp: land
+    betrokken: [TR]
+    wikipedia: "Libyan crisis"
+    rij: "Libyan crisis"
+    fronten: []
+    woorden: "libie|libisch|tripoli|haftar"
+
+  - id: filipijnen
+    label: "Conflict in de Filipijnen"
+    soort: opstand
+    klasse: 3
+    sinds: 1969
+    werelddeel: Azië
+    landen: [PH]
+    ucdp: land
+    betrokken: []
+    wikipedia: "Civil conflict in the Philippines"
+    rij: "Civil conflict in the Philippines"
+    fronten: ["Communistische opstand", "IS", "Drugsoorlog"]
+    woorden: "filipijn|mindanao"
+
+  - id: bangladesh
+    label: "Geweld in Bangladesh"
+    soort: opstand
+    klasse: 3
+    sinds: 1972
+    werelddeel: Azië
+    landen: [BD]
+    ucdp: land
+    betrokken: [MM, IN]
+    wikipedia: "Terrorism in Bangladesh"
+    rij: "Terrorism in Bangladesh"
+    fronten: ["Chittagong Hill Tracts"]
+    woorden: "bangladesh"
+
+  - id: papoea
+    label: "Conflict in Papoea"
+    soort: opstand
+    klasse: 3
+    sinds: 1962
+    werelddeel: Oceanië
+    landen: [ID]
+    ucdp: [291, 493, 833]
+    betrokken: []
+    wikipedia: "Papua conflict"
+    rij: "Papua conflict"
+    fronten: []
+    woorden: "west-papoea|papoea.{0,40}indonesi|indonesi.{0,60}papoea"
+
+  - id: papoea-nieuw-guinea
+    label: "Stammengeweld in Papoea-Nieuw-Guinea"
+    soort: opstand
+    klasse: 3
+    sinds: 1988
+    werelddeel: Oceanië
+    landen: [PG]
+    ucdp: land
+    betrokken: []
+    wikipedia: "Ethnic violence in Papua New Guinea"
+    rij: "Ethnic violence in Papua New Guinea"
+    fronten: []
+    woorden: "papoea-nieuw-guinea"
+
+  - id: brazilie
+    label: "Drugsoorlog in Brazilië"
+    soort: bende
+    klasse: 3
+    sinds: 1992
+    werelddeel: Zuid-Amerika
+    landen: [BR]
+    ucdp: land
+    betrokken: []
+    wikipedia: "Brazilian drug war"
+    rij: "Brazilian drug war"
+    fronten: []
+    woorden: "brazili.{0,80}(drugs|bende|favela|politie-inval)|favela|comando vermelho"
+
+  - id: jamaica
+    label: "Bendegeweld in Jamaica"
+    soort: bende
+    klasse: 3
+    sinds: 1943
+    werelddeel: Noord-Amerika
+    landen: [JM]
+    ucdp: land
+    betrokken: []
+    wikipedia: "Jamaican political conflict"
+    rij: "Jamaican political conflict"
+    fronten: []
+    woorden: "jamaica"
+
+  - id: honduras
+    label: "Bendegeweld in Honduras"
+    soort: bende
+    klasse: 3
+    sinds: 2022
+    werelddeel: Noord-Amerika
+    landen: [HN]
+    ucdp: land
+    betrokken: []
+    wikipedia: "Honduran gang crackdown"
+    rij: "Honduran gang crackdown"
+    fronten: []
+    woorden: "hondur"
+
+  - id: mozambique
+    label: "Opstand in Mozambique"
+    soort: opstand
+    klasse: 3
+    sinds: 2017
+    werelddeel: Afrika
+    landen: [MZ]
+    ucdp: [14845, 506, 700, 15756]
+    betrokken: [TZ]
+    wikipedia: "Insurgency in Cabo Delgado"
+    rij: "Insurgency in Cabo Delgado"
+    fronten: ["Cabo Delgado"]
+    woorden: "mozambique|cabo delgado"
+
+  - id: cabinda
+    label: "Cabinda (Angola)"
+    soort: opstand
+    klasse: 3
+    sinds: 1975
+    werelddeel: Afrika
+    landen: [AO]
+    ucdp: [387]
+    betrokken: []
+    wikipedia: "Cabinda War"
+    rij: "Cabinda War"
+    fronten: []
+    woorden: "cabinda|angola"
+
+  - id: armenie-azerbeidzjan
+    label: "Armenië en Azerbeidzjan"
+    soort: grens
+    klasse: 4
+    sinds: 1988
+    werelddeel: Azië
+    landen: [AM, AZ]
+    ucdp: land
+    betrokken: []
+    wikipedia: "Nagorno-Karabakh conflict"
+    rij: "Nagorno-Karabakh conflict"
+    fronten: ["Nagorno-Karabach", "Grens"]
+    woorden: "armeni|azerbeidzjan|nagorno|karabach"
+
+  - id: westelijke-sahara
+    label: "Westelijke Sahara"
+    soort: grens
+    klasse: 4
+    sinds: 1970
+    nu: 2020
+    werelddeel: Afrika
+    landen: [EH]
+    betrokken: [MA]
+    wikipedia: "Western Sahara conflict"
+    rij: "Western Sahara conflict"
+    fronten: []
+    woorden: "westelijke sahara|polisario"
+
+  - id: noord-kaukasus
+    label: "Noord-Kaukasus"
+    soort: opstand
+    klasse: 4
+    sinds: 1991
+    werelddeel: Europa
+    landen: []
+    betrokken: [RU, AZ, GE]
+    wikipedia: "Wars in the Caucasus"
+    rij: "Wars in the Caucasus"
+    fronten: []
+    woorden: "tsjetsjeni|dagestan|ingoesjeti|noord-kaukasus"
+
+  - id: zuid-thailand
+    label: "Opstand in Zuid-Thailand"
+    soort: opstand
+    klasse: 4
+    sinds: 2004
+    werelddeel: Azië
+    landen: [TH]
+    ucdp: [423]
+    betrokken: []
+    wikipedia: "Southern Thailand insurgency"
+    rij: "Southern Thailand insurgency"
+    fronten: []
+    woorden: "zuid-thailand|pattani"
+
+  - id: egypte
+    label: "Islamitische opstand in Egypte"
+    soort: opstand
+    klasse: 4
+    sinds: 2013
+    werelddeel: Afrika
+    landen: [EG]
+    ucdp: land
+    betrokken: []
+    wikipedia: "Timeline of terrorism in Egypt (2013–present)"
+    rij: "Timeline of terrorism in Egypt (2013–present)"
+    fronten: ["Sinaï"]
+    woorden: "sinai\\b|egypt.{0,60}(aanslag|jihadist|opstand)"
+
+  - id: ghana
+    label: "Etnisch conflict in Ghana"
+    soort: opstand
+    klasse: 4
+    sinds: 1957
+    werelddeel: Afrika
+    landen: [GH]
+    ucdp: land
+    betrokken: []
+    wikipedia: "Ethnic conflict in Ghana"
+    rij: "Ethnic conflict in Ghana"
+    fronten: ["Bawku"]
+    woorden: "ghana|bawku"
+
+  - id: casamance
+    label: "Casamance (Senegal)"
+    soort: opstand
+    klasse: 4
+    sinds: 1982
+    werelddeel: Afrika
+    landen: [SN]
+    ucdp: land
+    betrokken: [GM]
+    wikipedia: "Casamance conflict"
+    rij: "Casamance conflict"
+    fronten: []
+    woorden: "casamance"
+
+  - id: sabah
+    label: "Aanvallen in Sabah (Maleisië)"
+    soort: opstand
+    klasse: 4
+    sinds: 1962
+    werelddeel: Azië
+    landen: []
+    betrokken: [MY, PH]
+    wikipedia: "Cross border attacks in Sabah"
+    rij: "Cross border attacks in Sabah"
+    fronten: []
+    woorden: "sabah.{0,60}(aanval|ontvoer|milit)|(aanval|ontvoer).{0,60}sabah"
+
+  - id: laos
+    label: "Opstand in Laos"
+    soort: opstand
+    klasse: 4
+    sinds: 1975
+    werelddeel: Azië
+    landen: [LA]
+    ucdp: land
+    betrokken: []
+    wikipedia: "Insurgency in Laos"
+    rij: "Insurgency in Laos"
+    fronten: []
+    woorden: "\\blaos\\b"
+
+  - id: peru
+    label: "Conflict in Peru"
+    soort: opstand
+    klasse: 4
+    sinds: 1980
+    nu: 2021
+    werelddeel: Zuid-Amerika
+    landen: [PE]
+    ucdp: land
+    betrokken: []
+    wikipedia: "Internal conflict in Peru"
+    rij: "Internal conflict in Peru"
+    fronten: []
+    woorden: "\\bperu\\b|lichtend pad"
+
+  - id: paraguay
+    label: "Opstand in Paraguay"
+    soort: opstand
+    klasse: 4
+    sinds: 2005
+    werelddeel: Zuid-Amerika
+    landen: [PY]
+    ucdp: land
+    betrokken: []
+    wikipedia: "Insurgency in Paraguay"
+    rij: "Insurgency in Paraguay"
+    fronten: []
+    woorden: "paraguay"
+
+  - id: el-salvador
+    label: "Bendes in El Salvador"
+    soort: bende
+    klasse: 4
+    sinds: 2022
+    werelddeel: Noord-Amerika
+    landen: [SV]
+    ucdp: land
+    betrokken: []
+    wikipedia: "Salvadoran gang crackdown"
+    rij: "Salvadoran gang crackdown"
+    fronten: []
+    woorden: "el salvador|salvadora|bukele"
+
+  - id: sri-lanka
+    label: "Drugsoorlog in Sri Lanka"
+    soort: bende
+    klasse: 4
+    sinds: 2023
+    werelddeel: Azië
+    landen: [LK]
+    betrokken: []
+    wikipedia: "Operation Yukthiya"
+    rij: "Operation Yukthiya"
+    fronten: []
+    woorden: "sri lanka.{0,80}(drugs|bende)|(drugs|bende).{0,80}sri lanka"
+
+  - id: taiwan
+    label: "Spanning rond Taiwan"
+    soort: grens
+    klasse: null
+    werelddeel: Azië
+    landen: [TW]
+    betrokken: [CN]
+    wikipedia: "Cross-strait relations"
+    rij: null
+    fronten: []
+    woorden: "taiwan"
+    bron: hand
+
+  - id: korea
+    label: "Noord- en Zuid-Korea"
+    soort: grens
+    klasse: null
+    werelddeel: Azië
+    landen: [KP, KR]
+    betrokken: []
+    wikipedia: "Korean conflict"
+    rij: null
+    fronten: []
+    woorden: "noord-korea|kim jong"
+    bron: hand
+
+  - id: kosovo
+    label: "Kosovo en Servië"
+    soort: grens
+    klasse: null
+    werelddeel: Europa
+    landen: [XK, RS]
+    betrokken: []
+    wikipedia: "Kosovo–Serbia relations"
+    rij: null
+    fronten: []
+    woorden: "kosovo"
+    bron: hand

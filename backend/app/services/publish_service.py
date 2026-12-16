@@ -82,7 +82,9 @@ def _shown(event_id: str) -> str:
         " OR w.id = ANY(CAST(:window_pinned AS integer[]))"
         # an item of a topic of Onderwerpen (Story 14.55) keeps its page: the topic links to it
         " OR EXISTS (SELECT 1 FROM public.event_atlas wt WHERE wt.event_id = w.id"
-        " AND wt.topic_id IS NOT NULL)))"
+        " AND wt.topic_id IS NOT NULL)"
+        # an item of a conflict (Story 14.61) keeps its page: the conflict's page links to it
+        " OR EXISTS (SELECT 1 FROM public.event_conflicts wc WHERE wc.event_id = w.id)))"
     )
 
 
@@ -165,6 +167,9 @@ PUBLISHED_TABLES: tuple[PublishedTable, ...] = (
     # (title, day, outlets; about 300 bytes an item)
     PublishedTable("atlas_topics", key=("id",)),
     PublishedTable("event_atlas", key=("event_id",)),
+    # Conflicten (Story 14.61): no window, the page of a conflict lists all its news
+    PublishedTable("conflicts", key=("id",)),
+    PublishedTable("event_conflicts", key=("event_id", "conflict_id")),
     PublishedTable("pm_entities"),
     PublishedTable("pm_relations"),
     PublishedTable("pm_sources"),

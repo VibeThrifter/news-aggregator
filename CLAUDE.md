@@ -551,6 +551,42 @@ make clean             # Clean up generated files
   topic item, `recentTopics`, `components/front/FrontTopics.tsx`), "Alles over <onderwerp>" in "Dichtbij dit nieuws". Measure first:
   `scripts/measure_atlas.py`, `scripts/measure_atlas_ai.py` (data in `data/atlas-measure/`, not in git). Spec:
   `docs/stories/active/story-14-55-atlas-van-het-nieuws.md`
+- **Conflicten (Story 14.61, 2026-12-16)**: owner: "een pagina voor conflicten en categorisatie voor elk
+  geografisch conflict", "conflict zoals oekraine oorlog of haiti gang oorlog aparte label". Every conflict of a
+  fixed register is a label on its news: `backend/app/data/conflicts.yaml` (56: the rows of Wikipedia's "List of
+  ongoing armed conflicts", some split as readers know them, plus Taiwan, Korea and Kosovo by hand; class =
+  deaths a year in four steps; changes only by hand, `scripts/conflicts.py register` reports what the list
+  changed). Candidates without AI (`conflict_register.py`: the register's words, folded, in title, description,
+  Dutch headlines and names; naming a country is not enough, about half of such items are other news), the verdict
+  by Haiku per conflict, 40 items a call, every pair once (step `conflict_check`, `provider_conflict_check`,
+  `backend/app/llm/conflict_check.py`; local table `event_conflict_checks`); a specific label goes before the
+  broader one (`gaat_voor`), at most two per item, a row set by hand stays (`backend/app/services/event_conflicts.py`).
+  Tables `conflicts` (counts, weeks, the atlas topics inside) and `event_conflicts`, migration 043, published
+  without window; an item of a conflict keeps its page in Supabase (`_shown`). Blind (two judges, 160 pairs):
+  approved 91.6 / 93.7 %, rejected but belonging 6.2 / 10.8 %, hard news without a candidate word 1 and 0 of 100,
+  two runs agree 94.5 %; the kind of piece (gevechten, diplomatie, ...) failed its gate (85.1 / 78.9 %) and is
+  not asked (`ASK_FACETS`). Archive 2026-12-16: 767 items under 31 conflicts (Oekraïne 319, Gaza 175, Iran 96,
+  Haïti 1), about 100 Haiku calls. Switch `conflicts` (Beheer, Nieuwsitems, cost tokens; on since 2026-12-16):
+  the exploration refresh asks about the candidates of a new analysis and the daily round about the rest, at most
+  `conflicts_daily_calls` (60) a day (`data/conflicts_state.json`). Website: `/conflicten` (globe: colour = class,
+  blue dot = our news; list by most news or heaviest), `/conflicten/<id>` (Het verloop, all items, the topics
+  inside), the label instead of the category on cards and the event page, "Alles over <label>" in Dichtbij dit
+  nieuws, a pill in the topic panel of Onderwerpen (`frontend/components/conflicts/`, `lib/conflicts/`; fixture
+  behind `?demo=1`). Measure: `scripts/measure_conflicts.py` (data in `data/conflict-measure/`, not in git).
+  Kept current without AI (owner 2026-12-16: "worden die aantal doden … dynamisch bijgehouden?" → "ja maak 1 en
+  2"; job Conflict Sources, daily look, weekly check, goes on during the pause, needs the switch `conflicts`;
+  `backend/app/services/conflict_sources.py`): the class comes from Wikipedia's list (`live_classes`, used by
+  `sync_register`; a new or vanished row is reported in Beheer, never added), the deaths per month from UCDP's
+  free downloads (CC BY 4.0, no token: the API needs one, the files do not): the last whole year from the final
+  GED (`ged261-csv.zip`), later months from the monthly candidate files (`GEDEvent_v26_0_<m>.csv`, a month
+  behind, preliminary). The register says per conflict which UCDP violence counts (`ucdp`: `land` = all of its
+  countries minus what another label counts by number; a list = those UCDP conflicts in its countries; UCDP's
+  candidate months put new violence under a placeholder per country, "XXX475", which only `land` catches).
+  Local table `ucdp_months`, `conflicts.deaths` (+ names, until, source; migration 045, both databases). The
+  conflict page shows "Doden" (last year, this year so far, twelve months); Beheer (Nieuwsitems) lists UCDP
+  violence no label counts (2026-12-16: "Government of Iran - Civilians", 19,893 in 2026, belongs to no label,
+  the owner's choice). The front page has "Conflicten in het nieuws" (counts of 30 days) under Onderwerpen
+  Spec: `docs/stories/active/story-14-61-conflicten.md`
 - **Article text**: trafilatura reads the text from the page (`backend/app/ingestion/parser.py`). NU.nl is read
   from the page's own data instead (JSON-LD `articleBody`; `parser: page_data` in `source_profiles.yaml`,
   `page_data_text`, since 2026-11-19): the extraction returned a block of the page whenever one held enough text
@@ -583,6 +619,7 @@ make clean             # Clean up generated files
 | Bias Requests | 5 s | Gekleurde zinnen op verzoek (Story 10.7): a code with role admin or pro starts the per-sentence bias of one news item under "Hoe gebracht?" (`bias_requests`, migration 019, Supabase only; 20 per code a day, 100 in all). The job listens (`LISTEN bias_request`, else every 5 minutes) and analyses the Dutch articles with text and no analysis, the newest of every outlet first, at most `BIAS_REQUEST_ARTICLE_CAP` (16). The analyses are published, so every reader sees them (`backend/app/services/bias_requests.py`) |
 | Post Searches | 5 s | Vind meer op X (Story 14.50): a code with role admin or pro starts the search for posts about one news item on X, Bluesky and Mastodon (`post_searches`, migration 032, Supabase only). The job listens (`LISTEN post_search`, else every 5 minutes) and runs one search at a time (`PostFinder.find`, minutes); what it keeps is published with the news. Goes on during the pause (`POST_SEARCH_*`, `backend/app/services/post_search_requests.py`) |
 | Source Suggestions | 5 min | Bron voorstellen (Story 14.42): a reader gives the web address of a newspaper or website they miss under "Alle bronnen en artikelen" (`source_suggestions`, migration 027, Supabase only; per domain, others join with a tap; 10 per device a day). The job looks in Supabase for sites it has not checked and notes whether the site answers, its feed and the words of its newest article (a paywall leaves few). The address comes from a stranger: only public addresses are fetched, also after a redirect (`is_public_host`; never loosen it). Others see a domain only once the site answered; Beheer lists them ("Voorgestelde bronnen"), most asked first. No AI, goes on during the pause (`SOURCE_SUGGESTIONS_*`, `backend/app/services/source_suggestions.py`) |
+| Conflict Sources | 24 hours (checks weekly) | Conflicten (Story 14.61): the class of every conflict from Wikipedia's list and the deaths per month from UCDP's downloads into `conflicts`; a new or vanished conflict and UCDP violence no label counts are reported in Beheer. No AI, goes on during the pause, needs the switch `conflicts` (`CONFLICT_SOURCES_ENABLED`, `job_conflict_sources`, `backend/app/services/conflict_sources.py`, state in `data/conflict_sources_state.json`) |
 | Exploration Refresh | 24 hours (na Event Maintenance) | Event Maintenance → daarna Exploration refresh (entiteiten + gerelateerde events, Epic 11; daarna de plekken van de kaart, Story 14.38) |
 | Entity Research | 15 min | Wie is dit? (Epic 12): triage van namen in het nieuws (rol + belang; kunstenaars, sporters en verzonnen personages zonder rol in het netwerk gaan er niet heen: uit de tekst, anders Wikidata, nooit op "overleden"; `wikidata.py`), onderzoeksdoelen naar het propagandamodel en resultaten ophalen. Sinds 2026-11-17 (er wachtten 5.311 namen, 12 per dag gaan eruit): een zinsdeel of opmaakrest is geen naam (`name_defect`), een organisatie gaat alleen vanzelf met een rol in de analyse of twee artikelen (anders op verzoek, net als clubs die alleen in sportnieuws staan), vanzelf gaat alleen nieuws van de laatste 7 dagen en dat van de laatste 24 uur eerst, en elk doel krijgt hoogstens drie zinnen uit de artikelen mee die de naam noemen (`context.zinnen`: "Cultureel Centrum" zegt op zichzelf niets). Sinds 2026-11-18 (de agent wees de helft van wat hij kreeg zelf af): buitenlandse personen gaan mee, na de Nederlandse (eigenaar: "buitenlanders kunnen ook politiek verbonden zijn met wat er in Nederland gebeurt"; `FOREIGN_FACTOR` 0.8, de agent zoekt de band met Nederland), wie alleen in amusement- of sportnieuws staat gaat op verzoek (politici niet), en een organisatienaam die een gewoon woord is ("Kom") of de achternaam van een persoon in hetzelfde artikel ook (`not_a_name`). De rondes van de pm-agent `nieuws-scout` plant het propagandamodel zelf (launchd; sinds 2026-11-17 elke 10 minuten, max 90/dag, 08–22, op Sonnet met effort medium, met een abonnementsrem die de stand van `/admin/llm-usage` leest en een rem op de beoordelingsachterstand; de nieuws-app vult de wachtrij elke cyclus aan tot `ENTITY_RESEARCH_QUEUE_SIZE` (15) automatische doelen met de namen uit het nieuwste nieuws, plafond `ENTITY_RESEARCH_DAILY_TARGETS` 300); de nieuws-app start ze niet (sinds 2026-10-09 is die code weg) en toont in de status alleen wat de pm-runs melden. `ENTITY_RESEARCH_ENABLED`, `ENTITY_RESEARCH_*`; vereist migratie 006 + draaiende pm-server |
 | Article Digest | 15 min | "Wat schreef …?": haalt de tekst van nieuwe buitenlandse artikelen op (Google News geeft alleen de kop) en laat de LLM een Nederlandse kern van hoogstens twee zinnen schrijven in `source_metadata.digest`. Sinds Story 14.57 (2026-12-10) slaat de stap die het artikel toevoegt de tekst op en schrijft hij de kern meteen op de achtergrond (`digest_soon` in `foreign_text.py`, ook tijdens de pauze); de job leest dan de opgeslagen tekst en is alleen nog de inhaalslag. Alleen artikelen van de laatste 72 uur, oudere via de admin-backfill (`ARTICLE_DIGEST_*`; provider: `llm_config.provider_digest`, anders die van de feitenanalyse) |
@@ -802,6 +839,16 @@ curl -X POST "http://localhost:8000/admin/trigger/event-coverage/{event_id}"
 curl "http://localhost:8000/admin/atlas/status"
 curl -X POST "http://localhost:8000/admin/trigger/atlas"
 curl -X POST "http://localhost:8000/admin/trigger/atlas?rebuild=true&relayout=false"
+
+# Conflicten (Story 14.61): status, ask about new candidates (within the day's cap), the whole archive, by hand
+# per item (conflict=<id> or none), take off the website. Without the backend:
+# PYTHONPATH=. .venv/bin/python scripts/conflicts.py register|status|build|refresh|set|clear|publish|sources
+curl "http://localhost:8000/admin/conflicts/status"
+curl -X POST "http://localhost:8000/admin/trigger/conflicts"
+curl -X POST "http://localhost:8000/admin/trigger/conflicts?rebuild=true"
+curl -X POST "http://localhost:8000/admin/trigger/conflicts/{event_id}?conflict=haiti"
+# Conflicten: Wikipedia's class and UCDP's deaths now (force=false: only what is due, as the weekly job)
+curl -X POST "http://localhost:8000/admin/trigger/conflict-sources?force=true"
 
 # Kaart (Story 14.38): places of the news items of the last N days (dry_run=true only counts), or of one news item
 curl -X POST "http://localhost:8000/admin/trigger/event-places?days=45&dry_run=true"

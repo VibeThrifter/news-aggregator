@@ -2,40 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { geoCentroid, geoContains, geoGraticule10, geoOrthographic, geoPath, type GeoPermissibleObjects } from "d3-geo";
-import { feature } from "topojson-client";
-import type { Feature, FeatureCollection, Geometry } from "geojson";
-import type { GeometryCollection, Topology } from "topojson-specification";
 
 import { tintStep, type Spot } from "@/lib/kaart/data";
-
-type Country = Feature<Geometry, { name?: string }> & { iso: string | null };
-
-interface World {
-  countries: Country[];
-  byIso: Map<string, Country>;
-}
-
-let worldCache: World | null = null;
-
-async function loadWorld(): Promise<World> {
-  if (worldCache) return worldCache;
-  const [topoModule, isoModule] = await Promise.all([
-    import("@/lib/kaart/geo/world-110m.json"),
-    import("@/lib/kaart/geo/iso-numeric.json"),
-  ]);
-  const topology = (topoModule.default ?? topoModule) as unknown as Topology<{ countries: GeometryCollection }>;
-  const isoNumeric = (isoModule.default ?? isoModule) as unknown as Record<string, string>;
-  const isoOf = new Map(Object.entries(isoNumeric).map(([iso, numeric]) => [numeric, iso]));
-  const collection = feature(topology, topology.objects.countries) as FeatureCollection<Geometry, { name?: string }>;
-  const countries = collection.features.map((country) => ({
-    ...country,
-    iso: isoOf.get(String(country.id ?? "").padStart(3, "0")) ?? null,
-  }));
-  const byIso = new Map<string, Country>();
-  for (const country of countries) if (country.iso) byIso.set(country.iso, country);
-  worldCache = { countries, byIso };
-  return worldCache;
-}
+import { cachedWorld, loadWorld, type World } from "@/lib/kaart/world";
 
 /** White sea, grey land, countries with news in five blues, the chosen one black. */
 const TINTS = ["#ebebeb", "#dbe7f5", "#bcd3ee", "#8fb5e3", "#5b92d6", "#1F75CE"];
@@ -73,7 +42,7 @@ export function WorldGlobe({
 }) {
   const wrapper = useRef<HTMLDivElement | null>(null);
   const canvas = useRef<HTMLCanvasElement | null>(null);
-  const [world, setWorld] = useState<World | null>(worldCache);
+  const [world, setWorld] = useState<World | null>(cachedWorld());
   const [size, setSize] = useState(0);
   const rotation = useRef<[number, number]>([-5, -30]);
   const animation = useRef<number | null>(null);

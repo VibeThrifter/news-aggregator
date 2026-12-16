@@ -79,6 +79,7 @@ BIAS_REQUEST_TIMEOUT_SECONDS = 1800
 POST_SEARCH_TIMEOUT_SECONDS = 1500
 # Story 14.42: a few sites, each a handful of pages with a 12 s timeout
 SOURCE_SUGGESTIONS_TIMEOUT_SECONDS = 240
+CONFLICT_SOURCES_TIMEOUT_SECONDS = 900
 # Maximum time allowed for the propaganda-model sync (Story 11.17)
 PROPAGANDA_SYNC_TIMEOUT_SECONDS = 600
 # Maximum time allowed for one entity research cycle (Epic 12)
@@ -208,6 +209,7 @@ class NewsAggregatorScheduler:
         self._bias_request_last_run: dict | None = None
         # Story 14.42: the last check of sites readers asked for that checked something
         self._source_suggestions_last_run: dict | None = None
+        self._conflict_sources_last_run: dict | None = None
         self._bias_listener: SupabaseListener | None = (
             SupabaseListener("bias_request", self.settings.bias_request_fallback_seconds)
             if self.settings.supabase_database_url
@@ -542,6 +544,21 @@ class NewsAggregatorScheduler:
             )
         else:
             logger.info("Post search job disabled (set POST_SEARCH_ENABLED=true to enable)")
+
+        # Conflicten (Story 14.61) - Wikipedia's list of conflicts and UCDP's deaths, checked once a
+        # week (the job looks every day what is due). No AI and no news: it goes on during the pause
+        if self.settings.conflict_sources_enabled:
+            self.scheduler.add_job(
+                func=self._conflict_sources_job,
+                trigger=IntervalTrigger(hours=24),
+                id="conflict_sources",
+                name="Conflict Sources",
+                replace_existing=True,
+                max_instances=1,
+                coalesce=True,
+                next_run_time=datetime.now(timezone.utc) + timedelta(minutes=10),
+            )
+            logger.info("Conflict sources job enabled")
 
         # Bron voorstellen (Story 14.42) - what is there on the sites readers asked for. No AI and
         # no news: it goes on while the news is paused
@@ -1270,6 +1287,33 @@ class NewsAggregatorScheduler:
         ):
             self._post_search_last_run = run
 
+    async def _conflict_sources_job(self) -> None:
+        """Wikipedia's list and UCDP's deaths for the conflicts (Story 14.61). Never raises."""
+
+        from ..services.conflict_sources import get_conflict_sources_service
+        from ..services.event_conflicts import get_event_conflicts_service
+
+        job_logger = logger.bind(correlation_id=str(uuid.uuid4()), job="conflict_sources")
+        run: dict = {"started_at": datetime.now(timezone.utc).isoformat(), "success": False}
+        try:
+            if not await get_event_conflicts_service().enabled():
+                run.update(success=True, result={"skipped": "switch conflicts off"})
+            else:
+                stats = await asyncio.wait_for(
+                    get_conflict_sources_service().run(), timeout=CONFLICT_SOURCES_TIMEOUT_SECONDS
+                )
+                run.update(success=True, result=stats)
+                if stats:
+                    job_logger.info("Conflict sources job completed", **stats)
+        except asyncio.TimeoutError:
+            run["error"] = f"timed out after {CONFLICT_SOURCES_TIMEOUT_SECONDS} seconds"
+            job_logger.error("Conflict sources job timed out")
+        except Exception as exc:
+            run["error"] = str(exc) or type(exc).__name__
+            job_logger.error("Conflict sources job failed", error=run["error"])
+        run["finished_at"] = datetime.now(timezone.utc).isoformat()
+        self._conflict_sources_last_run = run
+
     async def _source_suggestions_job(self) -> None:
         """Check the sites readers asked for (Story 14.42). Never raises."""
 
@@ -1754,6 +1798,7 @@ class NewsAggregatorScheduler:
                 "bias_request_last_run": self._bias_request_last_run,
                 "post_search_last_run": self._post_search_last_run,
                 "source_suggestions_last_run": self._source_suggestions_last_run,
+                "conflict_sources_last_run": self._conflict_sources_last_run,
                 "copy_detection_last_run": self._copy_detection_last_run,
                 "background_documents_last_run": self._background_documents_last_run,
             "official_sources_last_run": self._official_sources_last_run,
@@ -1789,6 +1834,7 @@ class NewsAggregatorScheduler:
             "bias_request_last_run": self._bias_request_last_run,
             "post_search_last_run": self._post_search_last_run,
             "source_suggestions_last_run": self._source_suggestions_last_run,
+            "conflict_sources_last_run": self._conflict_sources_last_run,
             "copy_detection_last_run": self._copy_detection_last_run,
             "background_documents_last_run": self._background_documents_last_run,
             "official_sources_last_run": self._official_sources_last_run,

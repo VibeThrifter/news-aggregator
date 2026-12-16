@@ -4,8 +4,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { ArrowLeft, ChevronDown, ChevronUp, FolderOpen } from "lucide-react";
+import useSWR from "swr";
 
+import { ConflictBadge } from "@/components/conflicts/ConflictLabels";
 import { getCategoryForEventType } from "@/lib/categories";
+import { getEventConflicts } from "@/lib/conflicts/data";
 import { originLine, sourceChain } from "@/lib/explore/chain";
 import { newsStart, storyThread } from "@/lib/explore/chronology";
 import { useFocusStore } from "@/lib/explore/focus";
@@ -28,6 +31,11 @@ export function ExploreHeader() {
   const focus = useFocusStore((state) => state.focus);
 
   const category = getCategoryForEventType(input.event.eventType);
+  // Conflicten (Story 14.61): the label of its conflict stands where the category stood
+  const { data: conflicts } = useSWR(input.event.isDemo ? null : ["event-conflicts", String(input.event.id)], () => getEventConflicts([input.event.id]), {
+    revalidateOnFocus: false,
+  });
+  const conflict = conflicts?.get(input.event.id)?.[0] ?? null;
   const dutch = input.outlets.filter((outlet) => !outlet.isInternational).map((outlet) => outlet.name);
   const foreign = input.outlets.filter((outlet) => outlet.isInternational).length;
   const thread = useMemo(() => storyThread(input), [input]);
@@ -95,7 +103,9 @@ export function ExploreHeader() {
       </div>
 
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-500">
-        {input.event.eventType && input.event.eventType !== "other" ? (
+        {conflict ? (
+          <ConflictBadge conflict={conflict} />
+        ) : input.event.eventType && input.event.eventType !== "other" ? (
           <span className={`rounded-full border px-2 py-0.5 font-semibold ${category.color} ${category.bgColor} ${category.borderColor}`}>{category.label}</span>
         ) : null}
         <span>{formatEventTimeframe(start, input.event.lastUpdatedAt)}</span>

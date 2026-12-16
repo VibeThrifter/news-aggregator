@@ -91,6 +91,10 @@ data/event-assignment-measure/*
 # Atlas (Story 14.55): Stap 0 metingen, bevatten titels
 data/atlas-measure/
 data/atlas_state.json
+# Conflicten (Story 14.61): Stap 0 metingen (titels) en de dagteller van de aanroepen
+data/conflict-measure/
+data/conflicts_state.json
+data/conflict_sources_state.json
 data/foreign-source-measure/
 # Geheugen van de analyse (Story 14.58): dry run and blind packet, hold article texts
 data/reanalysis-measure/

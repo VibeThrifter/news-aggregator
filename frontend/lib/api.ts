@@ -1603,3 +1603,35 @@ export async function getEventImages(eventIds: number[]): Promise<Map<number, st
     return images;
   }
 }
+
+/** Conflicten (Story 14.61): what the weekly check of Wikipedia's list and UCDP found (Beheer). */
+export interface ConflictSourcesStatus {
+  list: {
+    checked_at: string | null;
+    rows: number | null;
+    new: { rij: string; klasse: number; sinds: number | null }[];
+    gone: { id: string; label: string; rij: string | null }[];
+    class: { id: string; label: string; was: number; nu: number }[];
+  };
+  ucdp: {
+    checked_at: string | null;
+    until: string | null;
+    months: number;
+    with_deaths: number;
+    unmapped: { ucdp: number; name: string; country: string; year: string; deaths: number }[];
+  };
+}
+
+export async function getConflictSources(): Promise<ConflictSourcesStatus> {
+  const response = await fetch(buildUrl('/admin/conflicts/status'), { headers: { 'Accept': 'application/json' } });
+  if (!response.ok) throw new ApiClientError('Failed to load the conflict status', response.status);
+  const body = (await response.json()) as { sources?: ConflictSourcesStatus };
+  if (!body.sources) throw new ApiClientError('No conflict sources in the status', 500);
+  return body.sources;
+}
+
+export async function checkConflictSources(): Promise<unknown> {
+  const response = await fetch(buildUrl('/admin/trigger/conflict-sources?force=true'), { method: 'POST' });
+  if (!response.ok) throw new ApiClientError('The check failed', response.status);
+  return response.json();
+}

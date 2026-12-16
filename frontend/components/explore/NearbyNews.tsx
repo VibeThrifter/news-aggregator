@@ -3,9 +3,11 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronDown, ChevronRight } from "lucide-react";
+import useSWR from "swr";
 
 import { getNearbyRelations } from "@/lib/api";
 import { fetchEventTopic } from "@/lib/atlas/data";
+import { conflictHref, getEventConflicts } from "@/lib/conflicts/data";
 import { newsStart, storyThread } from "@/lib/explore/chronology";
 import { nearbyNews, type NearbyItem } from "@/lib/explore/nearby";
 
@@ -47,6 +49,12 @@ export function NearbyNews() {
     };
   }, [input.event.id, input.event.isDemo]);
 
+  // Conflicten (Story 14.61): the door to every item of its conflict (the same request as the header's)
+  const { data: conflicts } = useSWR(input.event.isDemo ? null : ["event-conflicts", String(input.event.id)], () => getEventConflicts([input.event.id]), {
+    revalidateOnFocus: false,
+  });
+  const conflict = conflicts?.get(input.event.id)?.[0] ?? null;
+
   // This item and its story; what already stands on the page is left out
   const { eventIds, exclude, span } = useMemo(() => {
     const story = (input.story ?? []).filter((item) => item.eventId !== input.event.id);
@@ -79,14 +87,27 @@ export function NearbyNews() {
   const nearby = useMemo(() => (loaded ? nearbyNews(loaded.relations, { exclude, span, existing: loaded.existing }) : null), [loaded, exclude, span]);
   const images = useEventImages(nearby ? [...nearby.near, ...nearby.further].map((item) => item.eventId) : []);
   const empty = !nearby || (nearby.near.length === 0 && nearby.further.length === 0);
-  const door = topic ? (
+  // A topic with the same name as the conflict is a part of it: the conflict's door is the whole
+  const topicDoor = topic && topic.label.toLowerCase() !== conflict?.label.toLowerCase() ? (
     <Link href={`/onderwerpen?onderwerp=${topic.id}&item=${input.event.id}`} className={PILL}>
       Alles over {topic.label} <ChevronRight size={16} aria-hidden="true" />
     </Link>
   ) : null;
+  const conflictDoor = conflict ? (
+    <Link href={conflictHref(conflict.id)} className={PILL}>
+      Alles over {conflict.label} <ChevronRight size={16} aria-hidden="true" />
+    </Link>
+  ) : null;
+  const door =
+    topicDoor || conflictDoor ? (
+      <>
+        {conflictDoor}
+        {topicDoor}
+      </>
+    ) : null;
   if (empty || !nearby) {
     return door ? (
-      <section aria-label="Onderwerp" className="pt-1">
+      <section aria-label="Onderwerp" className="flex flex-wrap gap-2 pt-1">
         {door}
       </section>
     ) : null;

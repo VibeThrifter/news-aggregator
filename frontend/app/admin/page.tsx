@@ -5,6 +5,7 @@ import { ChevronRight, SlidersHorizontal } from "lucide-react";
 
 import { AccessCodeForm } from "@/components/admin/AccessCodeForm";
 import { AiUsage } from "@/components/admin/AiUsage";
+import { ConflictSources } from "@/components/admin/ConflictSources";
 import { PauseSwitch } from "@/components/admin/PauseSwitch";
 import { ReportedShared } from "@/components/admin/ReportedShared";
 import { SettingsPanel } from "@/components/admin/SettingsPanel";
@@ -20,6 +21,7 @@ export default function AdminPage() {
       <SettingsPanel
         slots={{
           nieuws: <PauseSwitch />,
+          items: <ConflictSources />,
           lezers: (
             <div className="space-y-4">
               <AccessCodeForm />

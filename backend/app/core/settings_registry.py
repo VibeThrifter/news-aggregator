@@ -179,6 +179,35 @@ SETTINGS: tuple[Setting, ...] = (
         default=False,
         cost="tokens",
     ),
+    Setting(
+        "conflicts",
+        "items",
+        "Conflicten (elk conflict een label)",
+        "Nieuws over een conflict uit het register (de oorlog in Oekraïne, de bendeoorlog in "
+        "Haïti) krijgt dat conflict als label en staat op /conflicten. Kandidaten komen zonder AI "
+        "uit woorden; een klein AI-model (Haiku) zegt welke erbij horen, elk bericht één keer per "
+        "conflict. Uit: er wordt niets gevraagd en wat er staat blijft staan.",
+        default=False,
+        cost="tokens",
+    ),
+    Setting(
+        "conflicts_daily_calls",
+        "items",
+        "Conflicten: aanroepen per dag",
+        "Zoveel keuringen mag de dagelijkse ronde en de ronde na een analyse samen doen.",
+        kind="number",
+        default=60,
+        minimum=0,
+        maximum=500,
+        advanced=True,
+    ),
+    _job(
+        "conflict_sources",
+        "items",
+        "Conflicten: Wikipedia en UCDP",
+        "Eens per week: de klasse van elk conflict van de lijst op Wikipedia en de doden per "
+        "maand van UCDP (Uppsala). Zonder AI; een nieuw of verdwenen conflict staat hieronder.",
+    ),
     _job(
         "event_second_look",
         "items",
@@ -466,6 +495,7 @@ SETTINGS: tuple[Setting, ...] = (
     _provider("event_assignment", "Model: hetzelfde nieuws?", "items"),
     _provider("classification", "Model: soort nieuws", "items"),
     _provider("atlas_check", "Model: onderwerpen keuren en benoemen", "items"),
+    _provider("conflict_check", "Model: conflicten keuren", "items"),
     _provider("factual", "Model: feitenanalyse"),
     _provider("critical", "Model: kritische analyse"),
     _provider("digest", "Model: kern van buitenlandse artikelen"),
